@@ -88,6 +88,8 @@ test("the money of a day", async () => {
     await press(button(page, "Faturayı aç"));
     await press(button(page, "Faturayı kes"));
     await expect(page.getByText("Fatura kesildi.")).toBeVisible();
+    // The lodging tax stands among the amounts by its name.
+    await expect(page.getByText(/^Konaklama vergisi/i).first()).toBeVisible();
     await press(button(page, /^(Faturayı y|Y)azdır$/).first());
     within();
     await isPrintable(page);

@@ -11,7 +11,6 @@ is the plan.
 - Tests: units, scenarios and random worlds; `volume.test.ts` holds 200 rooms, 100,000 bookings and
   2,000,000 account lines (`VOLUME=1 npx vitest run volume`); `host/tests/money.e2e.ts` drives the
   money of a day in the built host within the presses the document gives.
-- Open: the volume run on a quiet machine; the host's QA gates (`npm run test:host`); the invoice's
-  page does not show the lodging tax among its totals (domain-commercial-document).
+- Open: the volume run on a quiet machine; the host's QA gates (`npm run test:host`).
 - Later: breakfast and guest list prints, housekeeping, night audit, agency contracts, channels,
   staff, attachments.
