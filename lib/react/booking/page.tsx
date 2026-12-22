@@ -27,6 +27,7 @@ import {
 } from "@handijitcom/engine-accommodation";
 import {
   Alert,
+  Button,
   DataTable,
   FormGrid,
   StatusBadge,
@@ -46,6 +47,7 @@ import {
   Fact,
   labelIn,
   moneyText,
+  useLanding,
   useOpen,
   wallText,
 } from "../kit";
@@ -54,9 +56,11 @@ import {
   AddRoomDialog,
   AssignDialog,
   ChangeRoomDialog,
-  CheckOutDialog,
   MoveDialog,
 } from "./room-dialogs";
+import { CheckOutDialog } from "../stay/check-out";
+import { BookingAccounts } from "./accounts";
+import { EndDialog } from "./end";
 import { partyText } from "./stay";
 import type { Booking, BookingDetail, BookingRoom } from "./types";
 
@@ -64,6 +68,8 @@ import type { Booking, BookingDetail, BookingRoom } from "./types";
 const bookingMessage = (
   row: Booking,
   rooms: readonly BookingRoom[],
+  /** With the lodging tax: what the guest will pay. */
+  total: number,
   address: string | null
 ): MessageTo => {
   const reservation = {
@@ -72,7 +78,7 @@ const bookingMessage = (
       giriş: formatDay(row.arrival_on),
       çıkış: formatDay(row.departure_on),
       oda: rooms.map(({ type_name: type }) => type).join(", "),
-      tutar: moneyText(row.total),
+      tutar: moneyText(total),
     },
   };
   const directions = {
@@ -92,7 +98,7 @@ const bookingMessage = (
   };
 };
 
-type RoomAct = "assign" | "change" | "checkOut" | "drop" | "move";
+type RoomAct = "assign" | "back" | "change" | "checkOut" | "drop" | "move";
 type Dialog =
   | {
       readonly kind:
@@ -111,8 +117,9 @@ const BookingPage = ({
   readonly id: string;
   readonly tab?: string;
 }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -126,6 +133,7 @@ const BookingPage = ({
   );
   const row = load.data?.booking ?? null;
   const rooms = load.data?.rooms ?? [];
+  const tax = load.data?.lodgingTax ?? 0;
   const today = todayIso();
   const close = (): void => setDialog(null);
   const changed = (): void => {
@@ -211,7 +219,15 @@ const BookingPage = ({
           ...(isOpen ? [write("edit", "Düzenle")] : []),
           ...(row === null
             ? []
-            : [{ ...write("message", "Mesaj yaz"), isWrite: false }]),
+            : [
+                { ...write("message", "Mesaj yaz"), isWrite: false },
+                {
+                  id: "print",
+                  label: "Teyidi yazdır",
+                  onSelect: () =>
+                    void print({ output: "confirmation", record: id }),
+                },
+              ]),
           ...(isOpen ? [write("add", "Oda ekle")] : []),
           ...(isBefore && row.arrival_on <= today
             ? [write("noShow", "Gelmedi")]
@@ -264,6 +280,11 @@ const BookingPage = ({
                       <Fact label="Tutar (KDV dahil)">
                         {moneyText(row.total)}
                       </Fact>
+                      {tax > 0 && (
+                        <Fact label="Konaklama vergisiyle">
+                          {moneyText(row.total + tax)}
+                        </Fact>
+                      )}
                       <Fact label="Nereden geldi">
                         {labelIn(CHANNELS, row.channel)}
                       </Fact>
@@ -327,11 +348,32 @@ const BookingPage = ({
             ),
           },
           {
+            id: "account",
+            label: "Hesap",
+            frame: "cards",
+            content:
+              row === null ? null : (
+                <BookingAccounts
+                  key={round}
+                  booking={id}
+                  name={row.contact_name}
+                  isOpen={isOpen}
+                />
+              ),
+          },
+          {
             id: "occupants",
             label: term("occupant.plural"),
             count: rooms.reduce((sum, { guests }) => sum + guests.length, 0),
             frame: "cards",
-            content: <SleepersCard rooms={rooms} />,
+            content: (
+              <SleepersCard
+                rooms={rooms}
+                onPrint={(stay) =>
+                  void print({ output: "registration-card", record: stay })
+                }
+              />
+            ),
           },
         ]}
       />
@@ -351,7 +393,12 @@ const BookingPage = ({
         />
       ) : dialog.kind === "message" ? (
         <Message
-          to={bookingMessage(row, rooms, company.data?.address ?? null)}
+          to={bookingMessage(
+            row,
+            rooms,
+            row.total + tax,
+            company.data?.address ?? null
+          )}
           onClose={close}
         />
       ) : dialog.kind === "add" ? (
@@ -361,28 +408,17 @@ const BookingPage = ({
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog.kind === "cancel" ? (
-        <ReasonDialog
-          title={`Rezervasyonu iptal et · ${row.contact_name}`}
-          description="Odaları boşa çıkar; rezervasyon nedeniyle birlikte kayıtta durur."
-          submitLabel="İptal et"
+      ) : dialog.kind === "cancel" || dialog.kind === "noShow" ? (
+        <EndDialog
+          booking={id}
+          name={row.contact_name}
+          isNoShow={dialog.kind === "noShow"}
           onClose={close}
-          onSubmit={async (reason) => {
-            await call("bookings.cancel", { booking: id, reason });
-            toast.success("Rezervasyon iptal edildi.");
+          onEnded={(hasMoney) => {
             changed();
-          }}
-        />
-      ) : dialog.kind === "noShow" ? (
-        <AskFirst
-          title="Misafir gelmedi mi?"
-          description="Girişi yapılmamış odaları boşa çıkar; rezervasyon “Gelmedi” olarak kayıtta durur."
-          confirmLabel="Gelmedi yaz"
-          onClose={close}
-          onConfirm={async () => {
-            await call("bookings.noShow", { booking: id });
-            toast.success("Gelmedi olarak yazıldı.");
-            changed();
+            // What is given back or asked for is on the account.
+            if (hasMoney)
+              landing.replace({ view: "booking", id, tab: "account" });
           }}
         />
       ) : dialog.kind === "remove" ? (
@@ -397,7 +433,7 @@ const BookingPage = ({
               version: row.version,
             });
             toast.success("Rezervasyon silindi.");
-            navigation.navigate({ view: "bookings" });
+            landing.navigate({ view: "bookings" });
           }}
         />
       ) : dialog.kind === "leave" ? (
@@ -411,6 +447,21 @@ const BookingPage = ({
           rooms={[dialog.room]}
           onClose={close}
           onSaved={changed}
+        />
+      ) : dialog.kind === "back" ? (
+        <AskFirst
+          title={`Oda ${dialog.room.room_title ?? ""} çıkışı geri alınsın mı?`}
+          description="Misafir yeniden içeride görünür. Kapanan hesabı açılır, kesilmemiş fatura taslağı silinir."
+          confirmLabel="Çıkışı geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await call("stays.checkOut.reverse", {
+              bookingRoom: dialog.room.id,
+            });
+            toast.success("Çıkış geri alındı.");
+            changed();
+          }}
         />
       ) : dialog.kind === "assign" ? (
         <AssignDialog room={dialog.room} onClose={close} onSaved={changed} />
@@ -468,6 +519,11 @@ const RoomsCard = ({
           : []),
         change,
       ];
+    if (
+      room.state === "checked_out" &&
+      room.guests.some(({ leftOn }) => leftOn === today)
+    )
+      return [{ label: "Çıkışı geri al", run: () => onAct("back", room) }];
     if (room.state !== "active") return [];
     return [
       ...(room.arrival_on <= today && !room.is_option
@@ -598,8 +654,11 @@ const NightsCard = ({
 /** Who slept in which room, from which day to which. */
 const SleepersCard = ({
   rooms,
+  onPrint,
 }: {
   readonly rooms: readonly BookingRoom[];
+  /** Prints the registration card of a stay, for the guest to sign. */
+  readonly onPrint: (stay: string) => void;
 }): ReactElement => (
   <TableCard title="Konaklayanlar">
     <DataTable<BookingRoom["guests"][number]>
@@ -624,6 +683,23 @@ const SleepersCard = ({
           key: "out",
           label: "Çıkış",
           render: (guest) => dayText(guest.leftOn) ?? "İçeride",
+        },
+        {
+          key: "actions",
+          srLabel: "İşlemler",
+          isAlwaysVisible: true,
+          isPrintHidden: true,
+          render: (guest) => (
+            <Button
+              type="button"
+              variant={UIVariant.SECONDARY}
+              size={UISize.XSMALL}
+              aria-label={`${guest.name}: Kayıt kartını yazdır`}
+              onClick={() => onPrint(guest.stay)}
+            >
+              Kayıt kartı
+            </Button>
+          ),
         },
       ]}
     />

@@ -44,12 +44,77 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         Girişte odayı seçin ve odada kalan herkesin kimliğini yazın; daha önce
         kalan misafirin bilgisi hazır gelir. Aynı anda birçok misafir geliyorsa
-        önce Odaları ata&apos;ya basın: program boş odaları önerir.
+        önce Odaları ata&apos;ya basın: program boş odaları önerir. Çıkışta
+        kalan tutar aynı pencerede tahsil edilir.
       </p>
     ),
     keywords: ["giriş", "çıkış", "kimlik", "oda atama", "konaklayan"],
     screens: ["occupants"],
     route: { view: "occupants" },
+  },
+  {
+    id: "accounts",
+    title: "Hesap, kapora ve ek hizmet",
+    summary: "Hesaplar ve kasa > Açık hesaplar; rezervasyonun Hesap sekmesi.",
+    body: (
+      <p>
+        Her rezervasyonun bir hesabı vardır; ilk kaporada ya da ilk gecede
+        açılır. Geçen gecelerin ücreti ve konaklama vergisi kendiliğinden
+        yazılır. Ek hizmeti Hesaba ekle ile yazın. Yanlış satırda Düzelt&apos;e
+        basın: satır silinmez, yanına geri alındığı yazılır.
+      </p>
+    ),
+    keywords: ["kapora", "tahsilat", "ek hizmet", "minibar", "indirim"],
+    screens: ["accounts"],
+    route: { view: "accounts" },
+  },
+  {
+    id: "split",
+    title: "Hesabı bölmek, firmaya yazmak",
+    summary: "Hesap sayfası: satırları işaretleyin, Taşı ya da Böl.",
+    body: (
+      <p>
+        Odayı firma ya da acenta, ek hizmetleri misafir ödeyecekse Kim
+        ödeyecek&apos;ten seçin; sonraki satırlar kendi hesabına yazılır.
+        Yazılmış satırları işaretleyip taşıyın. Firma hesabı borcuyla kapanır,
+        ödeme günü gelince Bugün ekranında görünür.
+      </p>
+    ),
+    keywords: ["firma", "acenta", "böl", "taşı", "ayrı hesap"],
+    screens: ["accounts"],
+    route: { view: "accounts" },
+  },
+  {
+    id: "invoice",
+    title: "Fatura kesmek",
+    summary: "Kapat ve fatura; Hesaplar ve kasa > Faturalar.",
+    body: (
+      <p>
+        Hesap kapanırken fatura taslağı hazırlanır; kontrol edip Faturayı
+        kes&apos;e basınca numara alır ve artık değişmez. Yanlış kesilen
+        faturanın iadesi kendi sayfasından hazırlanır. Program faturayı Gelir
+        İdaresi&apos;ne göndermez.
+      </p>
+    ),
+    keywords: ["fatura", "taslak", "iade faturası"],
+    screens: ["accounts"],
+    route: { view: "accounts", tab: "invoices" },
+  },
+  {
+    id: "day-end",
+    title: "Gün sonu ve gelir-gider defteri",
+    summary: "Hesaplar ve kasa > Kasa > Gün sonu.",
+    body: (
+      <p>
+        Akşam çekmecedeki parayı sayıp toplamını yazın; fark varsa nedenini
+        sorar. Elektrik, market gibi giderleri Yeni gider ya da gelir ile yazın;
+        Gelir-gider defteri seçtiğiniz günlerin toplamını türlerine göre
+        gösterir.
+      </p>
+    ),
+    keywords: ["kasa", "gün sonu", "gider", "gelir", "defter"],
+    screens: ["accounts"],
+    route: { view: "accounts", tab: "till" },
   },
   {
     id: "notices",

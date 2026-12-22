@@ -3,11 +3,13 @@ import {
   AccountState,
   ContentCard,
   RecordPage,
+  StatementTable,
   TableCard,
   useAccountStatus,
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
+import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
 import {
   PhoneWithMessage,
   ProgramRecordDialog,
@@ -38,7 +40,8 @@ import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog } from "../dialogs/guest";
 import { Message } from "../dialogs/message";
-import { act, dayText, Fact, labelIn } from "../kit";
+import { act, dayText, Fact, labelIn, useLanding } from "../kit";
+import { CollectFor, PayDialog } from "../money/collect";
 import { Related } from "../parts/related";
 import type { Route } from "../routes";
 
@@ -76,7 +79,22 @@ type Account = {
   readonly debts: readonly Debt[];
 };
 
-type Dialog = "edit" | "merge" | "message" | "preferences" | "remove";
+type StatementLine = Omit<StatementRow, "document"> & {
+  readonly label: string;
+};
+
+/** The statement's first range: from the first day of last month up to today. */
+const firstRange = (): StatementRange => {
+  const today = todayIso();
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  return {
+    from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
+    to: today,
+  };
+};
+
+type Dialog =
+  "collect" | "edit" | "merge" | "message" | "pay" | "preferences" | "remove";
 
 /** Misafir: the card, what they like, their bookings and the account. */
 const GuestPage = ({
@@ -86,8 +104,9 @@ const GuestPage = ({
   readonly id: string;
   readonly tab?: string;
 }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
@@ -146,6 +165,22 @@ const GuestPage = ({
             })}
         actions={[
           {
+            id: "collect",
+            label: "Tahsil et",
+            isWrite: true,
+            onSelect: () => setDialog("collect"),
+          },
+          ...(balance.balance < 0
+            ? [
+                {
+                  id: "pay",
+                  label: "Ödeme yap",
+                  isWrite: true,
+                  onSelect: () => setDialog("pay"),
+                },
+              ]
+            : []),
+          {
             id: "edit",
             label: "Düzenle",
             isWrite: true,
@@ -156,6 +191,12 @@ const GuestPage = ({
             label: "Tercihleri yaz",
             isWrite: true,
             onSelect: () => setDialog("preferences"),
+          },
+          {
+            id: "privacy",
+            label: "Aydınlatma metnini yazdır",
+            onSelect: () =>
+              void print({ output: "privacy-notice", record: id }),
           },
           {
             id: "merge",
@@ -289,7 +330,13 @@ const GuestPage = ({
             id: "account",
             label: "Hesap",
             frame: "cards",
-            content: <DebtsCard debts={load.data?.account.debts ?? []} />,
+            content: (
+              <AccountTab
+                key={round}
+                guest={id}
+                debts={load.data?.account.debts ?? []}
+              />
+            ),
           },
         ]}
       />
@@ -306,6 +353,21 @@ const GuestPage = ({
           title={dialog === "edit" ? guest.name : `Tercihler · ${guest.name}`}
           onClose={close}
           onSaved={changed}
+        />
+      ) : dialog === "collect" ? (
+        <CollectFor
+          to={{ guest: id }}
+          name={guest.name}
+          suggested={Math.max(0, balance.balance)}
+          onClose={close}
+          onCollected={changed}
+        />
+      ) : dialog === "pay" ? (
+        <PayDialog
+          guest={guest}
+          suggested={-balance.balance}
+          onClose={close}
+          onPaid={changed}
         />
       ) : dialog === "message" ? (
         <Message
@@ -330,7 +392,7 @@ const GuestPage = ({
               "party.account:remove",
               { id, version: guest.version }
             );
-            navigation.navigate({ view: "guests" });
+            landing.navigate({ view: "guests" });
             toast.success(`${guest.name} silindi.`, {
               action: {
                 label: "Geri al",
@@ -347,6 +409,50 @@ const GuestPage = ({
           }}
         />
       )}
+    </>
+  );
+};
+
+/** Hesap: the open debts, and every movement in a range with its document. */
+const AccountTab = ({
+  guest,
+  debts,
+}: {
+  readonly guest: string;
+  readonly debts: readonly Debt[];
+}): ReactElement => {
+  const { call, print, excel } = useEngine();
+  const [range, setRange] = useState<StatementRange>(firstRange);
+  const statement = useLoad(
+    () =>
+      call<{ rows: readonly StatementLine[] }>("party.account.statement", {
+        guest,
+        ...range,
+      }),
+    [guest, range.from, range.to]
+  );
+  const item = {
+    output: "account-statement",
+    record: guest,
+    params: { from: range.from, to: range.to },
+  };
+  return (
+    <>
+      {debts.length > 0 && <DebtsCard debts={debts} />}
+      <StatementTable
+        rows={(statement.data?.rows ?? []).map((line) => ({
+          ...line,
+          document: { label: line.label },
+        }))}
+        range={range}
+        onRangeChange={setRange}
+        onPrint={() => void print(item)}
+        onExport={() => void excel(item)}
+        isLoading={statement.isLoading && statement.data === null}
+        error={statement.error}
+        onRetry={statement.reload}
+        emptyText="Bu tarihler arasında hareket yok."
+      />
     </>
   );
 };

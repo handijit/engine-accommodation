@@ -45,6 +45,11 @@ import {
   useSeasonSettings,
   useWeekendSettings,
 } from "./settings-sections";
+import {
+  useCancelSettings,
+  useDueSettings,
+  useTaxSettings,
+} from "./money-settings";
 
 type Revision = {
   readonly id: string;
@@ -130,6 +135,9 @@ const PriceRules = (): ReactElement => (
       },
       { id: "weekend", label: "Hafta sonu geceleri", ...useWeekendSettings() },
       { id: "children", label: "Çocuk fiyatı", ...useChildSettings() },
+      { id: "cancel", label: "İptal kesintisi", ...useCancelSettings() },
+      { id: "tax", label: "Konaklama vergisi", ...useTaxSettings() },
+      { id: "due", label: "Firma ve acenta hesabı", ...useDueSettings() },
     ]}
   />
 );

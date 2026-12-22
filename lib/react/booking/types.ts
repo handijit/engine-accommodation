@@ -65,6 +65,8 @@ type BookingRoom = BookingRoomRow & {
 };
 type BookingDetail = {
   readonly booking: Booking;
+  /** Added to the rooms' price on the account. */
+  readonly lodgingTax: number;
   readonly rooms: readonly BookingRoom[];
 };
 /** A type on sale for the days asked (`rooms.availability`). */

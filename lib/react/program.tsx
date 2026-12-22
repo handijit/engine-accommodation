@@ -1,6 +1,7 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   createHelpScreenOf,
+  DayStart,
   EngineProvider,
   FirstStart,
   ImportPage,
@@ -25,6 +26,10 @@ import { BookingNewPage } from "./booking/new";
 import { BookingPage } from "./booking/page";
 import { HELP } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
+import { AccountPage } from "./money/account";
+import { AccountsPage } from "./money/accounts";
+import { DayEndPage, DayEndsPage } from "./money/day-end";
+import { InvoicePage } from "./money/invoice";
 import { GuestPage } from "./pages/GuestPage";
 import { GuestsPage } from "./pages/GuestsPage";
 import { PricesPage } from "./pages/PricesPage";
@@ -166,6 +171,16 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         return <OccupantsPage key={imports} {...omit(route, "view")} />;
       case "check-in":
         return <CheckInPage key={route.id} id={route.id} />;
+      case "accounts":
+        return <AccountsPage key={imports} {...omit(route, "view")} />;
+      case "account":
+        return <AccountPage key={route.id} id={route.id} />;
+      case "invoice":
+        return <InvoicePage key={route.id} id={route.id} />;
+      case "day-end":
+        return <DayEndPage />;
+      case "day-ends":
+        return <DayEndsPage />;
       case "guests":
         return (
           <GuestsPage
@@ -238,7 +253,8 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           {command !== null && (
             <RunCommand command={command} onDone={() => setCommand(null)} />
           )}
-          {screenOf(route)}
+          {/* The nights that are over are on the accounts before a screen counts them. */}
+          <DayStart channel="folio.postNights">{screenOf(route)}</DayStart>
         </EngineProvider>
       )}
     </ProgramFrame>

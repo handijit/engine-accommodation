@@ -10,6 +10,7 @@ import {
   People,
   PersonCheck,
   Tags,
+  Wallet2,
 } from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
@@ -45,6 +46,12 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     route: { view: "occupants" },
     matches: ["check-in"],
     icon: <PersonCheck />,
+  },
+  accounts: {
+    label: "Hesaplar ve kasa",
+    route: { view: "accounts" },
+    matches: ["account", "invoice", "day-end", "day-ends"],
+    icon: <Wallet2 />,
   },
   guests: {
     label: "Misafirler",

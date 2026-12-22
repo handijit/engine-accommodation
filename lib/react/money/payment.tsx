@@ -1,0 +1,148 @@
+import { formatDay, ProgramRefusalError } from "@handijitcom/app-kit";
+import {
+  PatternState,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { ReverseMovementDialog } from "@handijitcom/domain-treasury/react";
+import type { ReverseMovementDialogProps } from "@handijitcom/domain-treasury/react";
+import {
+  MOVEMENT_KINDS,
+  PAYMENT_WAYS,
+} from "@handijitcom/engine-accommodation";
+import { FormGrid, formatMoney, toast, UIVariant } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { Fact, labelIn } from "../kit";
+
+/** A movement of the till as `billing.payment.detail` answers it. */
+type Payment = Omit<ReverseMovementDialogProps["movement"], "undo"> & {
+  readonly number: string | null;
+  readonly method: string | null;
+  readonly partyName: string | null;
+  readonly description: string | null;
+  /** Null: nothing of it is left to take back. */
+  readonly undo: ReverseMovementDialogProps["movement"]["undo"] | null;
+  readonly isTakenBack: boolean;
+};
+
+/**
+ * Money that moved: its facts, its receipt to print and, while it can be, "Geri al" (the money
+ * goes back out of the same till and the debt opens again).
+ */
+const PaymentDialog = ({
+  movement,
+  onClose,
+  onChanged,
+}: {
+  readonly movement: string;
+  readonly onClose: () => void;
+  /** It was taken back. */
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const { call, print } = useEngine();
+  const [isReversing, setReversing] = useState(false);
+  const load = useLoad(
+    () => call<Payment>("billing.payment.detail", { movement }),
+    [movement]
+  );
+  const payment = load.data;
+  if (isReversing && payment !== null && payment.undo !== null)
+    return (
+      <ReverseMovementDialog
+        movement={{ ...payment, undo: payment.undo }}
+        port={{
+          takeBack: async (id, { reason }) => {
+            if (reason === null)
+              throw new ProgramRefusalError({
+                ok: false,
+                code: "INVALID",
+                message: "Nedenini yazın.",
+                fields: [{ field: "reason", message: "Nedenini yazın." }],
+              });
+            await call("billing.collect.reverse", { movement: id, reason });
+          },
+        }}
+        onClose={onClose}
+        onDone={() => {
+          toast.success("Geri alındı.");
+          onChanged();
+        }}
+      />
+    );
+  const kind = payment === null ? null : labelIn(MOVEMENT_KINDS, payment.kind);
+  return (
+    <WriteFormDialog
+      isOpen
+      isWrite={false}
+      onClose={onClose}
+      title={
+        payment === null
+          ? "Tahsilat"
+          : `${kind ?? "Kasa hareketi"} ${payment.number ?? formatDay(payment.date)}`
+      }
+      cancelLabel="Kapat"
+      submitLabel="Makbuzu yazdır"
+      onSubmit={async () => {
+        onClose();
+        await print({
+          output: payment?.kind === "down_payment" ? "down-payment" : "payment",
+          record: movement,
+        });
+      }}
+      {...(payment === null || payment.undo === null
+        ? {}
+        : {
+            footerNote: (
+              <WriteButton
+                type="button"
+                variant={UIVariant.DANGER}
+                onClick={() => setReversing(true)}
+              >
+                Geri al
+              </WriteButton>
+            ),
+          })}
+      size="compact"
+      testId="payment-dialog"
+    >
+      <PatternState
+        isLoading={payment === null}
+        error={load.error}
+        onRetry={load.reload}
+      >
+        {payment !== null && (
+          <FormGrid>
+            <Fact label="Tutar" span={6}>
+              {formatMoney(payment.amount)}
+            </Fact>
+            <Fact label="Tarih" span={6}>
+              {formatDay(payment.date)}
+            </Fact>
+            <Fact label="Kim" span={6}>
+              {payment.partyName}
+            </Fact>
+            <Fact label="Ödeme türü" span={6}>
+              {labelIn(PAYMENT_WAYS, payment.method)}
+            </Fact>
+            <Fact label="Hesap" span={6}>
+              {payment.accountName}
+            </Fact>
+            <Fact label="Açıklama" span={6}>
+              {payment.description}
+            </Fact>
+            {payment.isTakenBack && (
+              <Fact label="Durum" span={12}>
+                Geri alındı
+              </Fact>
+            )}
+          </FormGrid>
+        )}
+      </PatternState>
+    </WriteFormDialog>
+  );
+};
+
+export { PaymentDialog };

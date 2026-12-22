@@ -1,4 +1,5 @@
 import { useNavigation, Wizard } from "@handijitcom/app-kit/react";
+import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { CHANNELS, SEGMENTS } from "@handijitcom/engine-accommodation";
 import {
@@ -15,17 +16,23 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import {
+  act,
   ChoiceField,
   dayText,
   GuestField,
   labelIn,
+  METHOD_OF,
+  MoneyField,
   moneyText,
   nowWallTime,
   refusedFields,
   TextField,
+  useLanding,
   wallText,
 } from "../kit";
 import type { Named } from "../kit";
+import { MethodField, usePaper } from "../money/collect";
+import type { Paper } from "../money/collect";
 import type { BookingStart, Route } from "../routes";
 import { useHouse } from "./house";
 import type { House } from "./house";
@@ -55,6 +62,9 @@ type Draft = RoomDraft & {
   readonly isOption: boolean;
   readonly optionUntil: string;
   readonly note: string;
+  /** Money taken with the booking; null: none now. */
+  readonly deposit: number | null;
+  readonly method: PaymentMethod;
 };
 
 /** What a guest's card fills the form with. */
@@ -65,6 +75,8 @@ type GuestFacts = {
   readonly email: string | null;
 };
 
+/** The last step, where the whole price is told. */
+const SUMMARY = 3;
 /** The step each refused field is on. */
 const STEP_OF: Readonly<Record<string, number>> = {
   arrivalOn: 0,
@@ -123,6 +135,8 @@ const firstDraft = (
   isOption: false,
   optionUntil: nowWallTime(optionHours),
   note: "",
+  deposit: null,
+  method: "cash",
 });
 
 const BookingForm = ({
@@ -137,6 +151,8 @@ const BookingForm = ({
 }): ReactElement => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
+  const say = usePaper();
   const [initial] = useState(() => firstDraft(start, house, card));
   const [draft, setDraft] = useState(initial);
   // What "Müsaitlik sor" answered is not asked again: the wizard goes on with the guest.
@@ -156,6 +172,23 @@ const BookingForm = ({
   const price = choices.data === null ? null : listPrice(choices.data, draft);
   const type = choices.data?.types.find(({ id }) => id === draft.roomType);
   const each = draft.total ?? price ?? 0;
+  const asked = requestOf(draft, price);
+  const quote = useLoad(
+    () =>
+      draft.roomType === null || each === 0 || index !== SUMMARY
+        ? Promise.resolve(null)
+        : call<{ lodgingTax: number }>("pricing.quote", {
+            arrivalOn: asked["arrivalOn"],
+            departureOn: asked["departureOn"],
+            adults: asked["adults"],
+            childAges: asked["childAges"],
+            roomType: draft.roomType,
+            board: draft.board,
+            total: draft.total,
+          }),
+    [index, draft.total, draft.roomType, draft.board, JSON.stringify(asked)]
+  );
+  const tax = (quote.data?.lodgingTax ?? 0) * draft.count;
   const ages = agesOf(draft.ages) ?? [];
   const check = (found: Errors): string | null => {
     setErrors(found);
@@ -202,7 +235,19 @@ const BookingForm = ({
         }
       );
       toast.success(`${code} kaydedildi.`);
-      navigation.replace({ view: "booking", id });
+      // The booking stands whatever becomes of the money: a refused deposit is taken on its page.
+      if (draft.deposit !== null && draft.deposit > 0)
+        await act(async () =>
+          say(
+            `${moneyText(draft.deposit) ?? ""} kapora alındı.`,
+            await call<Paper>("billing.collect", {
+              booking: id,
+              amount: draft.deposit,
+              method: METHOD_OF[draft.method],
+            })
+          )
+        );
+      landing.replace({ view: "booking", id });
     } catch (cause) {
       const refused = Object.fromEntries(
         Object.entries(refusedFields(cause) ?? {}).map(([field, message]) => [
@@ -213,7 +258,7 @@ const BookingForm = ({
       const at = Object.keys(refused)
         .map((field) => STEP_OF[field])
         .find((step) => step !== undefined);
-      if (at === undefined) throw cause;
+      if (at === undefined || !landing.isHere()) throw cause;
       setErrors(refused);
       setIndex(at);
     }
@@ -253,7 +298,9 @@ const BookingForm = ({
                 price={price}
                 priceHint={
                   price === null
-                    ? "Fiyat listesinde yok; anlaşılan tutarı yazın."
+                    ? type === undefined
+                      ? "Oda tipini seçin; tutar fiyat listesinden gelir."
+                      : "Fiyat listesinde yok; anlaşılan tutarı yazın."
                     : draft.count > 1
                       ? "Bir odanın bütün gecelerinin toplamı."
                       : "Bütün gecelerin toplamı, fiyat listesinden."
@@ -423,42 +470,70 @@ const BookingForm = ({
       id: "summary",
       label: "Özet",
       render: () => (
-        <TotalsList
-          testId="booking-summary"
-          items={[
-            { term: term("guest"), description: draft.contactName },
-            {
-              term: "Tarih",
-              description: `${dayText(draft.arrivalOn) as string} – ${dayText(draft.departureOn) as string}`,
-            },
-            {
-              term: term("room"),
-              description: [
-                draft.count > 1 ? `${String(draft.count)} oda` : null,
-                type?.name,
-                choices.data?.rooms.find(({ id }) => id === draft.room)?.title,
-                labelIn(house.boards, draft.board),
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            },
-            {
-              term: "Kişi",
-              description: partyText(draft.adults ?? 0, ages.length),
-            },
-            {
-              term: "Durum",
-              description: draft.isOption
-                ? `Opsiyonlu, ${wallText(draft.optionUntil)} saatine kadar`
-                : "Kesin",
-            },
-            {
-              term: "Toplam (KDV dahil)",
-              description: moneyText(each * draft.count),
-              isTotal: true,
-            },
-          ]}
-        />
+        <>
+          <TotalsList
+            testId="booking-summary"
+            items={[
+              { term: term("guest"), description: draft.contactName },
+              {
+                term: "Tarih",
+                description: `${dayText(draft.arrivalOn) as string} – ${dayText(draft.departureOn) as string}`,
+              },
+              {
+                term: term("room"),
+                description: [
+                  draft.count > 1 ? `${String(draft.count)} oda` : null,
+                  type?.name,
+                  choices.data?.rooms.find(({ id }) => id === draft.room)
+                    ?.title,
+                  labelIn(house.boards, draft.board),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              },
+              {
+                term: "Kişi",
+                description: partyText(draft.adults ?? 0, ages.length),
+              },
+              {
+                term: "Durum",
+                description: draft.isOption
+                  ? `Opsiyonlu, ${wallText(draft.optionUntil)} saatine kadar`
+                  : "Kesin",
+              },
+              ...(tax > 0
+                ? [
+                    {
+                      term: "Oda ücreti (KDV dahil)",
+                      description: moneyText(each * draft.count),
+                    },
+                    { term: "Konaklama vergisi", description: moneyText(tax) },
+                  ]
+                : []),
+              {
+                term: "Toplam (KDV dahil)",
+                description: moneyText(each * draft.count + tax),
+                isTotal: true,
+              },
+            ]}
+          />
+          <FormGrid>
+            <FormGridItem span={6}>
+              <MoneyField
+                label="Kapora"
+                hint="Şimdi alınmıyorsa boş bırakın; sonra rezervasyonun Hesap sekmesinden alınır."
+                value={draft.deposit}
+                onChange={(deposit) => set({ deposit })}
+              />
+            </FormGridItem>
+            <FormGridItem span={6}>
+              <MethodField
+                value={draft.method}
+                onChange={(method) => set({ method })}
+              />
+            </FormGridItem>
+          </FormGrid>
+        </>
       ),
     },
   ];

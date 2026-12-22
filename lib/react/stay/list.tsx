@@ -29,12 +29,13 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { AutoAssignDialog, CheckOutDialog } from "../booking/room-dialogs";
+import { AutoAssignDialog } from "../booking/room-dialogs";
 import { partyText } from "../booking/stay";
 import type { BookingRoomRow } from "../booking/types";
 import { dayText, labelIn, TextField } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { OccupantsTab, Route } from "../routes";
+import { CheckOutDialog } from "./check-out";
 import { guestInput, newPerson, PersonFields } from "./person";
 import type { Person } from "./person";
 

@@ -134,13 +134,17 @@ const TodayPage = (): ReactElement => {
         meta: item.text,
         status: BADGES[item.tone],
         onOpen: () =>
-          navigation.navigate({
-            view: "booking",
-            id: item.record,
-            ...(item.group === "unassigned" || item.group === "overbooked"
-              ? { tab: "rooms" }
-              : {}),
-          }),
+          navigation.navigate(
+            ["owing", "overdue", "refund"].includes(item.group)
+              ? { view: "account", id: item.record }
+              : {
+                  view: "booking",
+                  id: item.record,
+                  ...(item.group === "unassigned" || item.group === "overbooked"
+                    ? { tab: "rooms" }
+                    : {}),
+                }
+          ),
       }))}
       nextUpTitle={
         items.length > WAITING
@@ -149,7 +153,7 @@ const TodayPage = (): ReactElement => {
       }
       emptyNextUp={{
         text: "Bekleyen iş yok.",
-        tip: "Opsiyonu dolan, gelmeyen, çıkış günü geçen ve odası atanmamış misafir burada görünür.",
+        tip: "Opsiyonu dolan, gelmeyen, çıkış günü geçen, odası atanmamış ya da ödemesi kalan misafir burada görünür.",
       }}
       {...(isStarting
         ? {

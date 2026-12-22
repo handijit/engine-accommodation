@@ -5,6 +5,8 @@
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
 @import "@handijitcom/report/styles.css";
+@import "@handijitcom/domain-commercial-document/styles.css";
+@import "@handijitcom/domain-treasury/styles.css";
 
 /* What is done with the ticked rows, or beside a row, in one line. */
 .accommodation-row-actions {

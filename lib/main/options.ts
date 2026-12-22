@@ -1,4 +1,7 @@
-import { engineProgramOptions } from "@handijitcom/app-kit/program";
+import {
+  createOperationJobs,
+  engineProgramOptions,
+} from "@handijitcom/app-kit/program";
 import type { ProgramOptions } from "@handijitcom/app-kit/program";
 import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommodation";
 import {
@@ -7,11 +10,11 @@ import {
 } from "@handijitcom/engine-accommodation";
 
 type AccommodationProgramOptions = ReturnType<typeof engineProgramOptions> &
-  Required<Pick<ProgramOptions, "outputs">>;
+  Required<Pick<ProgramOptions, "jobs" | "outputs">>;
 
 /**
  * The engine's part of app-kit's `startProgram`: the page's channels, those the licence guard
- * refuses in read-only mode, and the outputs' names.
+ * refuses in read-only mode, the outputs' names and the night's job.
  */
 const accommodationProgramOptions = (
   program: AccommodationProgramDefinition
@@ -20,6 +23,19 @@ const accommodationProgramOptions = (
     channels: ACCOMMODATION_CHANNELS,
     modules: program.modules,
   }),
+  jobs: (data) =>
+    createOperationJobs(
+      data,
+      [
+        {
+          channel: "folio.postNights",
+          label: "Oda ücretleri",
+          schedule: { kind: "daily", at: "00:05" },
+          module: "folio",
+        },
+      ],
+      program.modules
+    ),
   outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
 });
 

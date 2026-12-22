@@ -30,6 +30,10 @@ const ITEMS: Readonly<
     route: { view: "occupants" },
     text: "Gelecekler, içeridekiler ve çıkacaklar. Kimlik bildirimi bekleyenler de kendi sekmesindedir.",
   },
+  accounts: {
+    route: { view: "accounts" },
+    text: "Misafirin, firmanın ve acentanın borcu, faturalar, kasa ve gün sonu tek yerdedir.",
+  },
   guests: {
     route: { view: "guests" },
     text: "Misafirin tercihleri, eski rezervasyonları ve hesabı kendi sayfasındadır.",
@@ -48,7 +52,7 @@ const ITEMS: Readonly<
   },
 };
 
-/** The tours of the main tasks (ux G1, G3, G6). */
+/** The tours of the main tasks (ux G1, G2, G3, G5, G6, G9). */
 const TASKS: readonly (GuidedTour<Route> & {
   readonly needs: readonly MenuItemId[];
 })[] = [
@@ -107,6 +111,71 @@ const TASKS: readonly (GuidedTour<Route> & {
           "Bu düğme rezervasyonun durumuna göre değişir: Kesinleştir, Giriş yap, Çıkış yap.",
         route: { view: "bookings" },
         open: listRow,
+      },
+    ],
+  },
+  {
+    id: "account",
+    needs: ["bookings", "accounts"],
+    title: "Kaporayı ve ödemeyi alın",
+    summary: "Kapora alın, ek hizmet yazın, kalanı tahsil edin.",
+    steps: [
+      {
+        id: "list",
+        target: tab("Açık hesaplar"),
+        title: "Açık hesaplar",
+        content:
+          "İçerideki ve kaporası alınan misafirlerin hesabı buradadır. Geceler geçtikçe oda ücreti kendiliğinden yazılır.",
+        route: { view: "accounts", tab: "open" },
+      },
+      {
+        id: "account",
+        target: nextStep,
+        title: "Hesabın sıradaki adımı",
+        content:
+          "Satıra tıklayınca hesabın sayfası açılır. Bu düğme duruma göre Tahsil et, İade et ya da Kapat ve fatura olur; ek hizmeti yanındaki “Hesaba ekle” ile yazarsınız.",
+        route: { view: "accounts", tab: "open" },
+        open: listRow,
+      },
+    ],
+  },
+  {
+    id: "check-out",
+    needs: ["occupants", "accounts"],
+    title: "Çıkış yapın",
+    summary: "Kalanı alın, odayı boşaltın, faturayı hazırlayın.",
+    steps: [
+      {
+        id: "leaving",
+        target: tab("Çıkacaklar"),
+        title: "Çıkacaklar",
+        content:
+          "Satırdaki “Çıkış yap” kalan tutarı gösterir; ödeme türünü seçip tek düğmeyle tahsil eder, çıkışı yazarsınız.",
+        route: { view: "occupants", tab: "leaving" },
+      },
+      {
+        id: "invoices",
+        target: tab("Faturalar"),
+        title: "Fatura",
+        content:
+          "Çıkışta hazırlanan fatura taslağı burada bekler; kontrol edip “Faturayı kes”e basın.",
+        route: { view: "accounts", tab: "invoices" },
+      },
+    ],
+  },
+  {
+    id: "day-end",
+    needs: ["accounts"],
+    title: "Günü kapatın",
+    summary: "Kasayı sayın, farkı yazın.",
+    steps: [
+      {
+        id: "till",
+        target: tab("Kasa"),
+        title: "Kasa",
+        content:
+          "Gün içinde alınan ve verilen para burada durur. Akşam sağ üstteki “Gün sonu” ile kasayı bir kez sayarsınız.",
+        route: { view: "accounts", tab: "till" },
       },
     ],
   },

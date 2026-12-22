@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -7,7 +7,6 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   Alert,
-  Checkbox,
   DataTable,
   FormGrid,
   FormGridItem,
@@ -18,7 +17,6 @@ import { useState } from "react";
 
 import {
   ChoiceField,
-  labelIn,
   LIST_LIMIT,
   moneyText,
   refusedFields,
@@ -584,96 +582,10 @@ const AutoAssignDialog = ({
   );
 };
 
-/** Çıkış yap: one of the rooms that are in, or all that leave together. */
-const CheckOutDialog = ({
-  rooms,
-  onClose,
-  onSaved,
-}: {
-  readonly rooms: readonly Pick<
-    BookingRoom,
-    "contact_name" | "departure_on" | "id" | "room_title" | "stay"
-  >[];
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const save = useFormSave();
-  const [picked, setPicked] = useState<readonly string[]>(
-    rooms.map(({ id }) => id)
-  );
-  const options = rooms.map(({ id, room_title: title }) => ({
-    value: id,
-    label: title ?? "",
-  }));
-  const early = rooms.filter(
-    ({ departure_on: day, id }) => picked.includes(id) && day > todayIso()
-  );
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Çıkış yap · ${rooms[0]?.contact_name ?? ""}`}
-      description={
-        rooms.length === 1
-          ? `Oda ${labelIn(options, rooms[0]?.id) ?? ""} boşalır; çıkış için kimlik bildirimi beklemeye başlar.`
-          : "Çıkan odaları işaretleyin; her biri boşalır ve çıkış için kimlik bildirimi beklemeye başlar."
-      }
-      submitLabel="Çıkış yap"
-      isSubmitting={save.isSaving}
-      isSubmitDisabled={picked.length === 0}
-      submitDisabledReason="En az bir oda işaretleyin."
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("stays.checkOut", {
-            stays: rooms
-              .filter(({ id }) => picked.includes(id))
-              .map(({ stay }) => stay),
-          })
-        );
-        if (!isDone) return;
-        toast.success("Çıkış yapıldı.");
-        onSaved();
-      }}
-      size="compact"
-      testId="check-out-dialog"
-    >
-      <FormGrid>
-        {rooms.length > 1 &&
-          options.map(({ value, label }) => (
-            <FormGridItem key={value} span={6}>
-              <Checkbox
-                label={`Oda ${label}`}
-                checked={picked.includes(value)}
-                onChange={(event) =>
-                  setPicked(
-                    event.target.checked
-                      ? [...picked, value]
-                      : picked.filter((id) => id !== value)
-                  )
-                }
-              />
-            </FormGridItem>
-          ))}
-        {early.length > 0 && (
-          <FormGridItem span={12}>
-            <Alert tone="warning">
-              Çıkış günü gelmedi. Erken çıkışta tutarı değiştirmek için önce
-              çıkış tarihini değiştirin.
-            </Alert>
-          </FormGridItem>
-        )}
-      </FormGrid>
-    </WriteFormDialog>
-  );
-};
-
 export {
   AddRoomDialog,
   AssignDialog,
   AutoAssignDialog,
   ChangeRoomDialog,
-  CheckOutDialog,
   MoveDialog,
 };

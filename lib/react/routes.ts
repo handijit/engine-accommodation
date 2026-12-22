@@ -6,6 +6,7 @@ type OccupantsTab = "arriving" | "in" | "leaving" | "notices" | "all";
 type GuestsTab =
   "person" | "company" | "agency" | "debtors" | "blacklisted" | "all";
 type RoomsTab = "rooms" | "types" | "blocks";
+type AccountsTab = "open" | "closed" | "invoices" | "till" | "book";
 type PricesTab = "list" | "extras" | "rules";
 
 /** What a new booking starts from: a place of the calendar, an answer of "Müsaitlik sor", a guest. */
@@ -33,7 +34,7 @@ type Route =
   | {
       readonly view: "booking";
       readonly id: string;
-      /** `summary`, `rooms`, `occupants`. */
+      /** `summary`, `rooms`, `account`, `occupants`. */
       readonly tab?: string;
     }
   | { readonly view: "occupants"; readonly tab?: OccupantsTab }
@@ -53,6 +54,11 @@ type Route =
       /** `summary`, `bookings`, `account`. */
       readonly tab?: string;
     }
+  | { readonly view: "accounts"; readonly tab?: AccountsTab }
+  | { readonly view: "account"; readonly id: string }
+  | { readonly view: "invoice"; readonly id: string }
+  | { readonly view: "day-end" }
+  | { readonly view: "day-ends" }
   | { readonly view: "rooms"; readonly tab?: RoomsTab }
   | { readonly view: "prices"; readonly tab?: PricesTab }
   | { readonly view: "reports" }
@@ -61,6 +67,7 @@ type Route =
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
 export type {
+  AccountsTab,
   BookingStart,
   BookingsTab,
   GuestsTab,

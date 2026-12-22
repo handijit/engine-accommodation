@@ -5,7 +5,12 @@ import {
   todayIso,
   totalText,
 } from "@handijitcom/app-kit";
-import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
+import {
+  useNavigation,
+  useOnScreen,
+  useOpen as useOpenRoute,
+} from "@handijitcom/app-kit/react";
+import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
   sayError,
   useEngine,
@@ -43,6 +48,28 @@ type Option = { readonly value: string; readonly label: string };
 /** The most rows a list draws; past it the search narrows. */
 const LIST_LIMIT = 200;
 
+/**
+ * Where a screen goes once a save is answered. Whoever opened another page meanwhile stays there,
+ * and a refusal nobody would see on its field is thrown on, for the wizard to say in a notice.
+ */
+const useLanding = (): {
+  readonly isHere: () => boolean;
+  readonly navigate: (route: Route) => void;
+  readonly replace: (route: Route) => void;
+} => {
+  const navigation = useNavigation<Route>();
+  const isHere = useOnScreen();
+  return {
+    isHere,
+    navigate: (route) => {
+      if (isHere()) navigation.navigate(route);
+    },
+    replace: (route) => {
+      if (isHere()) navigation.replace(route);
+    },
+  };
+};
+
 /** What opens a record's page, for a `Reference`; nothing without an id. */
 const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
   useOpenRoute<Route>();
@@ -52,6 +79,11 @@ const plusDays = (day: string, count: number): string =>
   new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000)
     .toISOString()
     .slice(0, 10);
+
+/** The ways to pay as the dialogs name them, and as the till keeps them. */
+const METHOD_OF: Readonly<
+  Record<PaymentMethod, "card" | "cash" | "wire_transfer">
+> = { cash: "cash", card: "card", transfer: "wire_transfer" };
 
 /** The label of a choice's value. */
 const labelIn = (
@@ -400,12 +432,14 @@ export {
   Fact,
   labelIn,
   LIST_LIMIT,
+  METHOD_OF,
   MoneyField,
   moneyText,
   nowWallTime,
   plusDays,
   refusedFields,
   TextField,
+  useLanding,
   useOpen,
   wallText,
   WholeField,

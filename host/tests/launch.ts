@@ -1,10 +1,8 @@
 // Starts the built host as every end-to-end test does: Turkish and Istanbul's time on every
 // computer (qa 3.9), a data folder of its own, the system's keychain left alone.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { QA_LAUNCH_ARGS, qaLaunchEnv } from "@handijitcom/qa";
+import { QA_LAUNCH_ARGS, qaFolder, qaLaunchEnv } from "@handijitcom/qa";
 import { _electron } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
@@ -12,7 +10,7 @@ const HOST = join(import.meta.dirname, "..");
 
 /** Starts it on a new data folder, or again on `folder` with other switches. */
 export const launchHost = async ({
-  folder = mkdtempSync(join(tmpdir(), "qa-")),
+  folder = qaFolder(),
   switches = [],
 }: {
   readonly folder?: string;
@@ -60,6 +58,9 @@ export const passFirstStart = async (
   page: Page,
   { company, isSample }: { company: string; isSample: boolean }
 ): Promise<void> => {
+  // What the house is, then its name.
+  await page.getByText("Otel", { exact: true }).click();
+  await page.getByRole("button", { name: "İleri" }).click();
   await page.getByRole("textbox", { name: /Firma adı/ }).fill(company);
   await page.getByRole("button", { name: "İleri" }).click();
   await page
