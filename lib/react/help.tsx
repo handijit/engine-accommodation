@@ -45,7 +45,9 @@ const HELP: readonly HelpArticle<Route>[] = [
         Girişte odayı seçin ve odada kalan herkesin kimliğini yazın; daha önce
         kalan misafirin bilgisi hazır gelir. Aynı anda birçok misafir geliyorsa
         önce Odaları ata&apos;ya basın: program boş odaları önerir. Çıkışta
-        kalan tutar aynı pencerede tahsil edilir.
+        kalan tutar aynı pencerede tahsil edilir. Bugün yapılan çıkış,
+        rezervasyon sayfasından geri alınır; faturası kesildiyse önce iade
+        faturasını kesin, odası verildiyse gelecek misafire başka oda atayın.
       </p>
     ),
     keywords: ["giriş", "çıkış", "kimlik", "oda atama", "konaklayan"],
@@ -189,6 +191,34 @@ const HELP: readonly HelpArticle<Route>[] = [
     ],
     screens: ["prices", "bookings"],
     route: { view: "prices", tab: "contracts" },
+  },
+  {
+    id: "channels",
+    title: "Kanal listesi almak",
+    summary: "Rezervasyonlar > Kanallar > Listeyi al.",
+    body: (
+      <p>
+        Oda sattığınız siteyi Yeni kanal ile ekleyin. Sitenin sayfasından
+        rezervasyon listesini Excel ya da CSV olarak indirin, Listeyi al&apos;a
+        basıp dosyayı seçin. Program yeni, değişen ve iptal edilen
+        rezervasyonları gösterir; dolu odayla çakışan kendiliğinden yazılmaz.
+        Aynı listeyi yeniden almak rezervasyonu ikinci kez yazmaz. Sitede satışa
+        kapatmanız gereken geceler, Diğer işlemler &gt; Kanallarda kapatılacak
+        geceler sayfasındadır. Program siteye bağlanmaz.
+      </p>
+    ),
+    keywords: [
+      "kanal",
+      "internet",
+      "site",
+      "liste",
+      "çakışma",
+      "çifte satış",
+      "takvim dosyası",
+      "ics",
+    ],
+    screens: ["bookings"],
+    route: { view: "bookings", tab: "channels" },
   },
   {
     id: "rooms",

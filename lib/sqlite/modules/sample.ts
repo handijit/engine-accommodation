@@ -70,6 +70,7 @@ const sampleModule = (
         data.db.prepare("SELECT 1 FROM treasury_session LIMIT 1").get() ===
         undefined,
       isKept: keeping.isOn,
+      isChannelsOn: program.isModuleOn("channels"),
       isAgencyOn: () =>
         program.isModuleOn("agency") &&
         hasAgencies(setting("core.businessType")),
@@ -86,6 +87,7 @@ const sampleModule = (
       parts: [
         ["accommodation_guest", "account_id"],
         ["accommodation_allotment", "contract_id"],
+        ["accommodation_channel_import", "channel_id"],
         ["accommodation_booking_room", "booking_id"],
         ["accommodation_stay", "booking_room_id"],
         ["accommodation_stay_guest", "stay_id"],

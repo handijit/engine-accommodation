@@ -21,9 +21,14 @@ const PRICE_OF_KURUS = 100;
 type Drafted = { readonly id: string; readonly version: number };
 type Invoicing = {
   /** The invoices of an account that stand, drafts among them. */
-  readonly liveOf: (folio: string) => readonly { readonly id: string }[];
+  readonly liveOf: (folio: string) => readonly {
+    readonly id: string;
+    readonly finalizedAt: string | null;
+  }[];
   /** A draft of what is on an account; null when nothing of it is invoiced. */
   readonly draft: (folio: string) => Drafted | null;
+  /** Refuses an account whose invoice was issued: that one is put right by a return. */
+  readonly refuseIssued: (folio: string) => void;
   /** Takes the draft of an account that is opened again; an issued invoice stops it. */
   readonly dropDraft: (folio: string) => void;
 };
@@ -37,6 +42,18 @@ const createInvoicing = (
     invoices.liveInvoices({
       origin: { type: FOLIO, id: folio } as RecordRef,
     });
+  const refuseIssued: Invoicing["refuseIssued"] = (folio) => {
+    const issued = liveOf(folio).find(
+      ({ finalizedAt }) => finalizedAt !== null
+    );
+    if (issued !== undefined)
+      throw accommodationError(
+        "CONFLICT",
+        "Hesabın faturası kesilmiş; önce iade faturasını kesin.",
+        undefined,
+        { invoice: issued.id }
+      );
+  };
   return {
     liveOf,
     draft: (folio) => {
@@ -70,18 +87,11 @@ const createInvoicing = (
       });
       return { id, version };
     },
+    refuseIssued,
     dropDraft: (folio) => {
+      refuseIssued(folio);
       for (const { id } of liveOf(folio)) {
-        const { finalizedAt, version } = documents.get(
-          id
-        ) as CommercialDocument;
-        if (finalizedAt !== null)
-          throw accommodationError(
-            "CONFLICT",
-            "Hesabın faturası kesilmiş; önce iade faturasını kesin.",
-            undefined,
-            { invoice: id }
-          );
+        const { version } = documents.get(id) as CommercialDocument;
         const service = record(INVOICE.id);
         service.remove({ id, version }, service.get(id) as RecordServiceRow);
       }

@@ -3,6 +3,7 @@ import type { RecordDefinition } from "@handijitcom/engine-kit";
 import { CONTRACT } from "./records/agency";
 import { BOOKING, BOOKING_ROOM } from "./records/bookings";
 import { INVOICE, PAYMENT } from "./records/billing";
+import { CHANNEL } from "./records/channels";
 import { FOLIO_RECORD } from "./records/folio";
 import { LOST_ITEM } from "./records/housekeeping";
 import { GUEST } from "./records/party";
@@ -25,6 +26,7 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   CONTRACT,
   BOOKING,
   BOOKING_ROOM,
+  CHANNEL,
   FOLIO_RECORD,
   PAYMENT,
   INVOICE,

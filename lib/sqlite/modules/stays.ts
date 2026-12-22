@@ -1,7 +1,6 @@
 import type { Row } from "@handijitcom/data";
 import { searchText } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
-import { addDays } from "@handijitcom/date";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import {
   accommodationError,
@@ -14,8 +13,6 @@ import {
   OCCUPANT,
   omit,
   nightChoices,
-  roomConflicts,
-  soldOutNights,
   usualNight,
 } from "@handijitcom/engine-accommodation";
 import type {
@@ -42,10 +39,11 @@ import { amount, day, id, reason } from "../input";
 import type { Invoicing } from "../invoicing";
 import { money } from "../money";
 import type { Payments } from "../payments";
+import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { between, has, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
-import { refuseTaken, roomTitle } from "./rooms";
+import { roomTitle } from "./rooms";
 
 type StayRow = Row & {
   readonly id: string;
@@ -156,10 +154,12 @@ const staysModule = (
     folios,
     invoicing,
     payments,
+    returns,
   }: {
     readonly folios: Folios;
     readonly invoicing: Invoicing;
     readonly payments: Payments;
+    readonly returns: Returns;
   },
   keeping: Housekeeping
 ): OperationTable => {
@@ -508,6 +508,8 @@ const staysModule = (
             );
           });
           bookings.updateRoom(row, { ...patch, status: "in_house" });
+          // Who comes later than their first night pays the nights that were kept for them.
+          folios.postNights(bookings.needRoom(row.id));
           bookings.settle(row.booking_id);
           return { stay };
         },
@@ -720,52 +722,27 @@ const staysModule = (
         input: z.object({ bookingRoom: id }),
         write: true,
         run: ({ bookingRoom }) => {
-          const row = bookings.needRoom(bookingRoom);
-          const today = clock.today();
-          const [last] = stays.list({
-            where: "booking_room_id = ? AND left_on IS NOT NULL",
-            params: [bookingRoom],
-            orderBy: "checked_out_at DESC, id DESC",
-            limit: 1,
-          }) as StayRow[];
-          if (
-            row.status !== "checked_out" ||
-            last === undefined ||
-            last.left_on !== today
-          )
-            throw accommodationError(
-              "WRONG_STATUS",
-              "Yalnız bugün yapılan çıkış geri alınır."
-            );
-          // The room is theirs again for tonight and for every night they had left.
-          const tomorrow = addDays(today, 1);
-          const left = {
-            arrivalOn: today,
-            departureOn:
-              row.departure_on > tomorrow ? row.departure_on : tomorrow,
-            except: bookingRoom,
-          };
-          const plan = house.planOf(left);
-          refuseTaken(roomConflicts(last.room_id, left, plan), "bookingRoom");
-          const type = plan.rooms.find(({ id: room }) => room === last.room_id)
-            ?.typeId as string;
-          // They never left, whatever was sold meanwhile: the type is then sold twice, and says so.
-          const isOversold = soldOutNights(type, left, plan).length > 0;
-          for (const folio of folios.ofBooking(row.booking_id))
-            if (folio.status === "closed" && folio.kind === "guest") {
-              invoicing.dropDraft(folio.id);
-              folios.reopen(folio.id);
-            }
-          stays.update(last.id, last.version, {
+          const {
+            folios: closed,
+            isOversold,
+            row,
+            stay,
+          } = returns.need(bookingRoom);
+          for (const folio of closed) {
+            invoicing.dropDraft(folio);
+            folios.reopen(folio);
+          }
+          stays.update(stay.id, stay.version, {
             left_on: null,
             checked_out_at: null,
           });
-          for (const guest of guestsOf(last.id))
+          for (const guest of guestsOf(stay.id))
             for (const told of notices.list({
               where: "stay_guest_id = ? AND kind = 'check_out'",
               params: [guest["id"] as string],
             }))
               notices.remove(told["id"] as string, told["version"] as number);
+          // They never left, whatever was sold meanwhile: the type is then sold twice, and says so.
           bookings.updateRoom(row, {
             status: "in_house",
             ...(isOversold && row.overbook_reason === ""

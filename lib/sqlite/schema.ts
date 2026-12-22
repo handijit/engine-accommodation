@@ -136,6 +136,33 @@ const TABLES = {
     unique: [["contract_id", "room_type_id", "day"]],
     index: [["day"]],
   },
+  // channels
+  channel: {
+    columns: {
+      name: required,
+      name_key: key("name"),
+      // Who pays the rooms sold on it; empty: the guest, at the house.
+      account_id: optionalRef("party_account"),
+      commission_pct: scaled("pct2"),
+      // The house's type behind each room as the channel calls it, learned with its lists.
+      room_type_map_json: object,
+      active: flag(true),
+    },
+    search: ["name"],
+    unique: [["name_key"]],
+    index: [["account_id"]],
+    checks: ["commission_pct = 0 OR account_id IS NOT NULL"],
+  },
+  channel_import: {
+    columns: {
+      channel_id: ref("accommodation_channel"),
+      file_name: text,
+      imported_at: instant,
+      // How many bookings it opened, changed and gave up.
+      result_json: object,
+    },
+    index: [["channel_id", "imported_at"]],
+  },
   // bookings
   booking: {
     columns: {
@@ -154,7 +181,12 @@ const TABLES = {
       phone_e164: text,
       email: text,
       contract_id: optionalRef("accommodation_agency_contract"),
-      // The agency's share as it was agreed with the booking: a later contract never changes it.
+      channel_id: optionalRef("accommodation_channel"),
+      // What the channel's list said last: a list that says the same again changes nothing.
+      channel_said_json: object,
+      // Who pays the rooms when it is not the guest: the contract's agency, or the channel.
+      payer_id: optionalRef("party_account"),
+      // The payer's share as it was agreed with the booking: a later contract never changes it.
       commission_pct: scaled("pct2"),
       voucher_no: text,
       channel: choice([
@@ -190,6 +222,9 @@ const TABLES = {
     raw: [
       `CREATE INDEX $_contract_idx ON $ (contract_id, arrival_on)
         WHERE contract_id IS NOT NULL AND deleted_at IS NULL`,
+      "CREATE INDEX $_channel_idx ON $ (channel_id) WHERE channel_id IS NOT NULL AND deleted_at IS NULL",
+      "CREATE INDEX $_payer_idx ON $ (payer_id) WHERE payer_id IS NOT NULL AND deleted_at IS NULL",
+      "CREATE INDEX $_voucher_idx ON $ (voucher_no) WHERE voucher_no <> '' AND deleted_at IS NULL",
       // A search reads the index only: the condition's own column is in it for that.
       "CREATE INDEX $_recent_idx ON $ (arrival_on, search, status, deleted_at, id) WHERE deleted_at IS NULL",
     ],

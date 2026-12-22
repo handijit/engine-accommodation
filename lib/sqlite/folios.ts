@@ -26,7 +26,6 @@ import type {
 import { foldTurkish } from "@handijitcom/tr";
 
 import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
-import { needContract } from "./contracts";
 import { refuseClosed } from "./days";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
@@ -96,12 +95,12 @@ type Folios = {
   readonly ofBooking: (booking: string) => readonly FolioRow[];
   /**
    * The booking's own account, opened when there is none, and its payer's card with it. A booking
-   * by a contract has the agency's beside it, where its rooms go.
+   * by a contract has the agency's beside it, where its rooms go; so has one a channel pays.
    */
   readonly ensure: (booking: string) => FolioRow;
   /** The account the booking's rooms are written on. */
   readonly roomsOf: (booking: string) => FolioRow;
-  /** Whether the agency the booking came from pays its rooms. */
+  /** Whether the agency or the channel the booking came from pays its rooms. */
   readonly isAgencyPaid: (booking: string) => boolean;
   /** A room's nights as whoever pays them is charged: an agency's share is off its own account. */
   readonly billed: (row: BookingRoomRow) => readonly AgreedNight[];
@@ -324,8 +323,8 @@ const createFolios = (
       isMain: true,
       title: head.contact_name,
     });
-    if (head.contract_id === null) return main;
-    route(booking, "room", needContract(world, head.contract_id).account);
+    if (head.payer_id === null) return main;
+    route(booking, "room", head.payer_id);
     return need(main.id);
   };
 
@@ -390,15 +389,11 @@ const createFolios = (
   const roomsOf: Folios["roomsOf"] = (booking) =>
     targetOf(ensure(booking), "room");
   const isAgencyPaid: Folios["isAgencyPaid"] = (booking) => {
-    const { contract_id: contract } = bookings.need(booking);
-    if (contract === null) return false;
+    const { payer_id: payer } = bookings.need(booking);
+    if (payer === null) return false;
     const main = mainOf(booking);
     // Before there is an account, the rooms are to go to the agency's.
-    return (
-      main === undefined ||
-      targetOf(main, "room").account_id ===
-        needContract(world, contract).account
-    );
+    return main === undefined || targetOf(main, "room").account_id === payer;
   };
   /** The agency's share that comes off a room's price where it is written; 0: none does. */
   const shareOf = (booking: string): number =>

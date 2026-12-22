@@ -303,10 +303,14 @@ const BookingPage = ({
                         </Fact>
                       )}
                       {load.data?.isAgencyPaid === true && (
-                        <Fact label="Oda ücreti">Acenta öder</Fact>
+                        <Fact label="Oda ücreti">
+                          {row.channel_name === null
+                            ? "Acenta öder"
+                            : "Kanal öder"}
+                        </Fact>
                       )}
                       <Fact label="Nereden geldi">
-                        {labelIn(CHANNELS, row.channel)}
+                        {row.channel_name ?? labelIn(CHANNELS, row.channel)}
                       </Fact>
                       <Fact label="Segment">
                         {labelIn(SEGMENTS, row.segment)}
@@ -520,7 +524,9 @@ const HeadDialog = ({
   readonly onSaved: () => void;
 }): ReactElement | null => {
   const house = useHouse();
-  const contracts = useContracts(house?.hasAgencies === true);
+  const contracts = useContracts(
+    house?.hasAgencies === true && row.channel_name === null
+  );
   if (house === null) return null;
   const fields =
     row.state === "option" || row.state === "expired"
@@ -592,10 +598,7 @@ const RoomsCard = ({
           : []),
         change,
       ];
-    if (
-      room.state === "checked_out" &&
-      room.guests.some(({ leftOn }) => leftOn === today)
-    )
+    if (room.canReturn)
       return [{ label: "Çıkışı geri al", run: () => onAct("back", room) }];
     if (room.state !== "active") return [];
     return [

@@ -1,7 +1,7 @@
 import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
 type BookingsTab =
-  "option" | "confirmed" | "today" | "cancelled" | "all" | "rules";
+  "option" | "confirmed" | "today" | "cancelled" | "all" | "channels" | "rules";
 type OccupantsTab =
   "arriving" | "in" | "leaving" | "breakfast" | "notices" | "all";
 type HousekeepingTab = "board" | "lost" | "closed";
@@ -35,6 +35,12 @@ type Route =
       readonly isAsking?: boolean;
     }
   | { readonly view: "bookings"; readonly tab?: BookingsTab }
+  | {
+      readonly view: "channel-import";
+      /** The channel whose list is taken; none: it is chosen there. */
+      readonly channel?: string;
+    }
+  | { readonly view: "channel-close" }
   | { readonly view: "booking-new"; readonly start?: BookingStart }
   | {
       readonly view: "booking";

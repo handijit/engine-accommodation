@@ -58,6 +58,8 @@ type AccountDetail = {
   }[];
   readonly routes: readonly AccountRoute[];
   /** The ones that stand, drafts included; a draft has no number. */
+  /** No invoice of it was issued. */
+  readonly canReopen: boolean;
   readonly invoices: readonly {
     readonly id: string;
     readonly number: string | null;

@@ -9,6 +9,8 @@ type Booking = Readonly<Record<string, unknown>> & {
   readonly guest: string | null;
   readonly contract: string | null;
   readonly contract_title: string | null;
+  /** The sales channel whose list it was taken from. */
+  readonly channel_name: string | null;
   readonly arrival_on: string;
   readonly departure_on: string;
   readonly nights: number;
@@ -63,6 +65,8 @@ type BookingRoom = BookingRoomRow & {
   readonly nightly: readonly { readonly on: string; readonly amount: number }[];
   readonly manualReason: string;
   readonly overbookReason: string;
+  /** Its check-out can be taken back. */
+  readonly canReturn: boolean;
   readonly guests: readonly Sleeper[];
 };
 type BookingDetail = {

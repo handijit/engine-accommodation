@@ -44,6 +44,7 @@ import {
   version,
 } from "../input";
 import { boardLabel } from "../quote";
+import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { between, bookingHas, has, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
@@ -108,6 +109,7 @@ const bookingRecord = (
       t.arrival_on AS arrival_on, t.departure_on AS departure_on, t.channel AS channel,
       t.contract_id AS contract, (SELECT ${contractTitle("c")} FROM accommodation_agency_contract c
         ${AGENCY_NAME} WHERE c.id = t.contract_id) AS contract_title,
+      (SELECT s.name FROM accommodation_channel s WHERE s.id = t.channel_id) AS channel_name,
       NULLIF(t.voucher_no, '') AS voucher_no, NULLIF(t.segment, '') AS segment,
       NULLIF(t.group_name, '') AS group_name, t.option_until AS option_until,
       NULLIF(t.note, '') AS note, ${state()} AS state, ${nightsSql("t")} AS nights,
@@ -290,7 +292,8 @@ const change = roomRequest.extend({ bookingRoom: id, version });
 const bookingsModule = (
   world: AccommodationWorld,
   bookings: Bookings,
-  folios: Folios
+  folios: Folios,
+  returns: Returns
 ): OperationTable => {
   const { bridge, clock, data, house, operations, setting } = world;
 
@@ -347,34 +350,6 @@ const bookingsModule = (
          ORDER BY arrival_on, id`
       )
       .all(on) as (StayDays & { id: string; typeId: string })[];
-  const end = (
-    booking: string,
-    status: "cancelled" | "no_show",
-    why: string
-  ): void => {
-    const rows = bookings.rowsOf(booking);
-    if (rows.some((row) => row.status === "in_house"))
-      throw accommodationError(
-        "WRONG_STATUS",
-        "Misafir içeride; önce çıkışını yapın."
-      );
-    const open = rows.filter((row) => row.status === "active");
-    if (open.length === 0)
-      throw accommodationError(
-        "WRONG_STATUS",
-        "Bu rezervasyon zaten kapanmış."
-      );
-    if (
-      status === "no_show" &&
-      open.some((row) => row.arrival_on > clock.today())
-    )
-      throw accommodationError(
-        "INVALID",
-        "Giriş günü gelmeden “Gelmedi” yazılmaz."
-      );
-    for (const row of open) bookings.updateRoom(row, { status });
-    bookings.settle(booking, why);
-  };
   /** What the house's own rule keeps of a booking given up today, and what was paid of it. */
   const feeOf = (booking: string) => ({
     fee: cancelFee(
@@ -442,6 +417,8 @@ const bookingsModule = (
               nightly: JSON.parse(each.nights_json) as NightAmount[],
               manualReason: each.manual_reason,
               overbookReason: each.overbook_reason,
+              /** Its check-out can be taken back. */
+              canReturn: returns.isOpen(each),
               guests: data.db
                 .prepare(
                   `SELECT g.id AS id, g.first_name || ' ' || g.last_name AS name, s.id AS stay,
@@ -623,7 +600,7 @@ const bookingsModule = (
         run: ({ booking, reason: why, isNoShow, fee }) => {
           if (!isNoShow && why.length < 3)
             throw accommodationError("INVALID", "Nedenini yazın.", "reason");
-          end(
+          bookings.end(
             booking,
             isNoShow ? "no_show" : "cancelled",
             isNoShow ? "Gelmedi" : why
@@ -643,14 +620,14 @@ const bookingsModule = (
         input: z.object({ booking: id, reason }),
         undo: "Rezervasyon iptal edildi",
         run: ({ booking, reason: why }) => {
-          end(booking, "cancelled", why);
+          bookings.end(booking, "cancelled", why);
         },
       }),
       "bookings.noShow": operation({
         input: z.object({ booking: id }),
         undo: "Gelmedi olarak işaretlendi",
         run: ({ booking }) => {
-          end(booking, "no_show", "Gelmedi");
+          bookings.end(booking, "no_show", "Gelmedi");
         },
       }),
     }),

@@ -24,6 +24,8 @@ type World = {
   readonly company: string;
   /** Two contracts of one agency: a net one, and one with a share and an early discount. */
   readonly contracts: readonly string[];
+  /** Two sites: at one the guest pays at the house, the other pays the rooms less its share. */
+  readonly channels: readonly string[];
   readonly staff: readonly string[];
 };
 type Id = { readonly id: string };
@@ -122,6 +124,10 @@ const setup = (): World => {
       });
     return contract;
   });
+  const channels = [
+    { name: "Site" },
+    { name: "Ödeyen site", account: company, commission_pct: 1_550 },
+  ].map((values) => save("channels.channel", values));
   const staff = ["Ayla", "Nur"].map((name) =>
     save("staff.employee", { name, title: "Kat görevlisi" })
   );
@@ -133,6 +139,7 @@ const setup = (): World => {
     types,
     rooms,
     company,
+    channels,
     contracts,
   };
 };
@@ -228,6 +235,37 @@ const STEPS: Readonly<Record<string, Step>> = {
         ...row,
         contract: random.pick([...world.contracts, null]),
       });
+  },
+  "channels.import.commit": (world, random) => {
+    // A few numbers that come again and again: opened, changed and given up by turns.
+    const rows = Array.from({ length: random.int(1, 3) }, () => {
+      const from = random.int(-1, 6);
+      return [
+        `K${String(random.int(1, 5))}`,
+        "Ece Can",
+        dayAt(world, from),
+        dayAt(world, from + random.int(1, 3)),
+        random.int(1, 2),
+        random.pick([null, 1_234.56, 5_000]),
+        random.pick(["ok", "ok", "iptal"]),
+      ];
+    });
+    attempt(world, "channels.import.commit", {
+      channel: random.pick(world.channels),
+      rows,
+      mapping: {
+        reference: 0,
+        name: 1,
+        arrival: 2,
+        departure: 3,
+        rooms: 4,
+        price: 5,
+        status: 6,
+      },
+      types: { "": random.pick(world.types) },
+      picked: rows.map(([reference]) => reference),
+      overbookReason: random.pick(["", "Site iptal etmedi"]),
+    });
   },
   "agency.allotment.setRange": (world, random) => {
     const from = random.int(0, 6);
@@ -694,16 +732,15 @@ const INVARIANTS: readonly {
       }>(
         world,
         `SELECT l.id AS id, l.amount AS amount, b.commission_pct AS share,
-           COALESCE(f.account_id = c.account_id, 0) AS own,
+           COALESCE(f.account_id = b.payer_id, 0) AS own,
            (SELECT json_extract(n.value, '$.amount') FROM json_each(r.nights_json) n
              WHERE json_extract(n.value, '$.on') = l.night_on) AS gross
          FROM accommodation_folio_line l
          JOIN accommodation_folio f ON f.id = l.folio_id
          JOIN accommodation_booking_room r ON r.id = l.source_id
          JOIN accommodation_booking b ON b.id = r.booking_id
-         LEFT JOIN accommodation_agency_contract c ON c.id = b.contract_id
          WHERE l.about = 'room' AND l.kind = 'room' AND l.reverses_id IS NULL
-           AND b.contract_id IS NOT NULL
+           AND b.payer_id IS NOT NULL
            AND l.id NOT IN (SELECT reverses_id FROM accommodation_folio_line WHERE reverses_id IS NOT NULL)`
       );
       for (const { amount, gross, id, own, share } of nights)
@@ -926,6 +963,7 @@ it("keeps every random house whole", () => {
     "bookings.confirm",
     "bookings.create",
     "bookings.noShow",
+    "channels.import.commit",
     "folio.close",
     "folio.correct",
     "folio.discount",

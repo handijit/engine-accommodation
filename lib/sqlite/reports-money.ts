@@ -46,7 +46,10 @@ const income = (): ReportDefinition => ({
               : "substr(l.business_date, 6, 2) || '.' || substr(l.business_date, 1, 4)",
           ]
         : by === "channel"
-          ? ["b.channel", words("b.channel", CHANNELS)]
+          ? [
+              "COALESCE(b.channel_id, b.channel)",
+              `COALESCE(s.name, ${words("b.channel", CHANNELS)})`,
+            ]
           : by === "payer"
             ? ["f.kind", words("f.kind", FOLIO_KINDS)]
             : ["l.about", words("l.about", ABOUT)];
@@ -58,6 +61,7 @@ const income = (): ReportDefinition => ({
           ${sum("'fee'")} AS fee, SUM(l.amount) AS total
         FROM accommodation_folio_line l JOIN accommodation_folio f ON f.id = l.folio_id
         LEFT JOIN accommodation_booking b ON b.id = f.booking_id
+        LEFT JOIN accommodation_channel s ON s.id = b.channel_id
         WHERE l.about <> 'money' AND l.business_date >= COALESCE(?1, '')
           AND l.business_date <= COALESCE(?2, '9999') GROUP BY ${key}`,
       params: [from, to],

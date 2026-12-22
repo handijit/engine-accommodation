@@ -15,6 +15,10 @@
   align-items: center;
   gap: var(--hd-space-2);
 }
+/* A row's buttons stay on one line. */
+td .accommodation-row-actions {
+  flex-wrap: nowrap;
+}
 
 /* A choice with the way to add a new one beside it. */
 .accommodation-picker {

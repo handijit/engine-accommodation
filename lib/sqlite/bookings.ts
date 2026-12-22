@@ -43,12 +43,24 @@ type BookingHead = {
   /** The agency's contract it is sold by; null: the house's own prices. */
   readonly contract: string | null;
   readonly channel: string;
+  /** The sales channel whose list it was taken from, and what the list said; null: typed here. */
+  readonly source?: {
+    readonly channel: SalesChannel;
+    readonly said: string;
+  } | null;
   readonly voucherNo: string;
   readonly segment: string;
   readonly groupName: string;
   /** The wall time an option ends; null: a firm booking. */
   readonly optionUntil: string | null;
   readonly note: string;
+};
+/** A sales channel as a booking of its is sold. */
+type SalesChannel = {
+  readonly id: string;
+  /** Who pays the rooms; null: the guest. */
+  readonly account: string | null;
+  readonly commission: number;
 };
 type NightAmount = { readonly on: string; readonly amount: number };
 /** A booking's room as it is kept. */
@@ -81,6 +93,9 @@ type BookingRow = Row & {
   readonly phone_e164: string;
   readonly cancel_reason: string;
   readonly contract_id: string | null;
+  readonly channel_id: string | null;
+  readonly channel_said_json: string;
+  readonly payer_id: string | null;
   readonly commission_pct: number;
   readonly booked_at: string;
   readonly has_folio: number;
@@ -107,6 +122,12 @@ type Bookings = {
   readonly updateRoom: (row: BookingRoomRow, patch: Row) => void;
   /** Writes what a booking's rooms add up to on the booking itself. */
   readonly settle: (booking: string, reason?: string) => void;
+  /** Gives up the rooms still to come. */
+  readonly end: (
+    booking: string,
+    status: "cancelled" | "no_show",
+    reason: string
+  ) => void;
   readonly remove: (booking: string, version: number) => void;
 };
 
@@ -379,12 +400,17 @@ const createBookings = (world: AccommodationWorld): Bookings => {
       ...place(request, termsOf(need(booking))),
     })["id"] as string;
   /** What a booking keeps of the contract it is sold by. */
-  const soldBy = (contract: string | null): Row => ({
-    contract_id: contract,
-    commission_pct:
-      contract === null ? 0 : contractForSale(world, contract).commission,
-    ...(contract === null ? {} : { channel: "agency" }),
-  });
+  const soldBy = (contract: string | null): Row => {
+    if (contract === null)
+      return { contract_id: null, payer_id: null, commission_pct: 0 };
+    const { account, commission } = contractForSale(world, contract);
+    return {
+      contract_id: contract,
+      payer_id: account,
+      commission_pct: commission,
+      channel: "agency",
+    };
+  };
 
   const settle: Bookings["settle"] = (booking, reason) => {
     const head = need(booking);
@@ -419,6 +445,31 @@ const createBookings = (world: AccommodationWorld): Bookings => {
     });
   };
 
+  const end: Bookings["end"] = (booking, status, why) => {
+    const rows = rowsOf(booking);
+    if (rows.some((row) => row.status === "in_house"))
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Misafir içeride; önce çıkışını yapın."
+      );
+    const open = rows.filter((row) => row.status === "active");
+    if (open.length === 0)
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Bu rezervasyon zaten kapanmış."
+      );
+    if (
+      status === "no_show" &&
+      open.some((row) => row.arrival_on > clock.today())
+    )
+      throw accommodationError(
+        "INVALID",
+        "Giriş günü gelmeden “Gelmedi” yazılmaz."
+      );
+    for (const row of open) rooms.update(row.id, row.version, { status });
+    settle(booking, why);
+  };
+
   return {
     create: (head, requests) => {
       const [first] = requests as readonly [RoomRequest];
@@ -437,6 +488,14 @@ const createBookings = (world: AccommodationWorld): Bookings => {
         voucher_no: head.voucherNo,
         channel: head.channel,
         ...soldBy(head.contract),
+        ...(head.source
+          ? {
+              channel_id: head.source.channel.id,
+              channel_said_json: head.source.said,
+              payer_id: head.source.channel.account,
+              commission_pct: head.source.channel.commission,
+            }
+          : {}),
         segment: head.segment,
         group_name: head.groupName,
         option_until: head.optionUntil,
@@ -462,6 +521,12 @@ const createBookings = (world: AccommodationWorld): Bookings => {
     sellBy: (id, contract) => {
       const head = need(id);
       const all = rowsOf(id);
+      if (head.channel_id !== null)
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Kanaldan gelen rezervasyon acenta kontratıyla satılmaz.",
+          "contract"
+        );
       if (
         head.has_folio === 1 ||
         !all.some(({ status }) => status === "active")
@@ -523,6 +588,7 @@ const createBookings = (world: AccommodationWorld): Bookings => {
       rooms.update(row.id, row.version, patch);
     },
     settle,
+    end,
     remove: (booking, version) => {
       for (const row of rowsOf(booking)) rooms.remove(row.id, row.version);
       heads.remove(booking, version);
@@ -550,5 +616,6 @@ export type {
   Bookings,
   NightAmount,
   RoomRequest,
+  SalesChannel,
 };
 export { createBookings, spread };

@@ -73,3 +73,16 @@ export { earlyPercent, hasAgencies, lessShare } from "./rules/contract";
 export type { EarlyBooking, Hold } from "./rules/contract";
 export { isDayClosed, nightChoices, usualNight } from "./rules/day";
 export type { Night, NightChoice } from "./rules/day";
+export {
+  CHANNEL_FIELDS,
+  CHANNEL_ROW_KINDS,
+  dayRanges,
+  readChannelList,
+  suggestColumns,
+} from "./rules/channel-list";
+export type {
+  ChannelField,
+  ChannelRowKind,
+  ListedBooking,
+  ListedRoom,
+} from "./rules/channel-list";

@@ -25,6 +25,8 @@ type Payment = Omit<ReverseMovementDialogProps["movement"], "undo"> & {
   readonly description: string | null;
   /** Null: nothing of it is left to take back. */
   readonly undo: ReverseMovementDialogProps["movement"]["undo"] | null;
+  /** The closed account it is on: opened again first, its money goes back then. */
+  readonly closedAccount: string | null;
   readonly isTakenBack: boolean;
 };
 
@@ -133,6 +135,11 @@ const PaymentDialog = ({
             <Fact label="Açıklama" span={6}>
               {payment.description}
             </Fact>
+            {payment.closedAccount !== null && (
+              <Fact label="Geri almak için" span={12}>
+                {`Önce ${payment.closedAccount} hesabını yeniden açın.`}
+              </Fact>
+            )}
             {payment.isTakenBack && (
               <Fact label="Durum" span={12}>
                 Geri alındı

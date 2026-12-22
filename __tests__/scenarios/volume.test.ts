@@ -425,6 +425,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         "SELECT id FROM accommodation_stay WHERE left_on IS NULL LIMIT 1"
       )
       .get() as { id: string };
+    const channel = house.add("channels.channel", { name: "Örnek Kanal" }).id;
     const closed = { state: ["waiting", "overdue", "paid"] };
     const year = { period: { from: "2026-01-01", to: "2026-12-31" } };
     const limits: readonly [string, number, () => unknown][] = [
@@ -456,6 +457,34 @@ it.runIf(process.env["VOLUME"] === "1")(
           from: on(0),
           days: 31,
         }),
+      ],
+      [
+        "a channel's list, 1.000 rows",
+        3_000,
+        read("channels.import.preview", {
+          channel,
+          rows: Array.from({ length: 1_000 }, (_, index) => [
+            `K-${String(index)}`,
+            nameOf(index).join(" "),
+            on(20 + (index % 200)),
+            on(22 + (index % 200)),
+            "Deluxe",
+            6_000,
+          ]),
+          mapping: {
+            reference: 0,
+            name: 1,
+            arrival: 2,
+            departure: 3,
+            roomType: 4,
+            price: 5,
+          },
+        }),
+      ],
+      [
+        "nights to close, three months",
+        300,
+        read("channels.closeList", { from: on(0), to: on(91) }),
       ],
       ["contracts of a name", 300, listed("agency.contract", "acenta 1")],
       ["agency sales, a year", 2_000, report("agency-sales", year)],

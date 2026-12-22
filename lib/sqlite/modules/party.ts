@@ -85,7 +85,7 @@ const guestRecord = ({
         if (
           data.db
             .prepare(
-              "SELECT 1 FROM accommodation_booking WHERE account_id = ? AND deleted_at IS NULL LIMIT 1"
+              "SELECT 1 FROM accommodation_booking WHERE (account_id = ?1 OR payer_id = ?1) AND deleted_at IS NULL LIMIT 1"
             )
             .get(accountId as string) !== undefined
         )
@@ -103,6 +103,17 @@ const guestRecord = ({
           throw accommodationError(
             "CONFLICT",
             "Kontratı olan acenta silinmez."
+          );
+        if (
+          data.db
+            .prepare(
+              "SELECT 1 FROM accommodation_channel WHERE account_id = ? AND deleted_at IS NULL LIMIT 1"
+            )
+            .get(accountId as string) !== undefined
+        )
+          throw accommodationError(
+            "CONFLICT",
+            "Bir kanalın hesabı olan cari silinmez; önce Rezervasyonlar › Kanallar'da değiştirin."
           );
         const row = rowOf(accountId as string);
         guests.remove(row.id, row.version);

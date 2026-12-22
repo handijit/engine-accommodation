@@ -45,6 +45,8 @@ type Payments = {
   ) => Paper;
   /** Takes a receipt or a payment back, its line on the account with it. */
   readonly reverse: (movement: string, reason: string) => readonly string[];
+  /** The closed account a movement is on: it is opened again before its money goes back. */
+  readonly closedOf: (movement: string) => string | null;
   /** What is left to pay of an account; a closed company's is what its ledger still has open. */
   readonly leftOf: (folio: FolioRow) => number;
 };
@@ -68,6 +70,15 @@ const createPayments = (
     outputs.render({ output, record: movement });
     return { id: movement, number, output };
   };
+  /** The lines a movement stands on the accounts with. */
+  const shownOf = (movement: string): FolioLineRow[] =>
+    data.db
+      .prepare(
+        `SELECT l.* FROM accommodation_folio_line l WHERE l.source_id = ? AND l.about = 'money'
+           AND l.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM accommodation_folio_line r
+             WHERE r.reverses_id = l.id)`
+      )
+      .all(movement) as FolioLineRow[];
   const ownDebts = (folio: string) =>
     ledger
       .sourceDebts({ sourceType: FOLIO, sourceId: folio })
@@ -248,14 +259,14 @@ const createPayments = (
         }).cash.sourceId
       );
     },
+    closedOf: (movement) => {
+      const closed = shownOf(movement)
+        .map(({ folio_id: folio }) => folios.need(folio))
+        .find(({ status }) => status === "closed");
+      return closed?.code ?? null;
+    },
     reverse: (movement, reason) => {
-      const shown = data.db
-        .prepare(
-          `SELECT l.* FROM accommodation_folio_line l WHERE l.source_id = ? AND l.about = 'money'
-             AND l.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM accommodation_folio_line r
-               WHERE r.reverses_id = l.id)`
-        )
-        .all(movement) as FolioLineRow[];
+      const shown = shownOf(movement);
       const back = treasury.takeBack(movement as MovementId, { reason });
       for (const line of shown)
         folios.write(line.folio_id, [

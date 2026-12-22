@@ -144,6 +144,7 @@ const folioModule = (
           const row = folios.need(folio);
           const standing = new Set(folios.standing(folio).map((one) => one.id));
           const siblings = folios.ofBooking(row.booking_id);
+          const invoices = invoicing.liveOf(folio);
           const main = siblings.find(
             ({ is_main }) => is_main === 1
           ) as FolioRow;
@@ -179,7 +180,11 @@ const folioModule = (
                 name: target?.title ?? null,
               };
             }),
-            invoices: invoicing.liveOf(folio),
+            invoices,
+            /** An account whose invoice was issued stays closed. */
+            canReopen:
+              row.status === "closed" &&
+              invoices.every(({ finalizedAt }) => finalizedAt === null),
           };
         },
       }),

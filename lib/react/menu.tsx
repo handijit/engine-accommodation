@@ -39,7 +39,7 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     label: "Rezervasyonlar",
     term: "booking.plural",
     route: { view: "bookings" },
-    matches: ["booking", "booking-new"],
+    matches: ["booking", "booking-new", "channel-import", "channel-close"],
     icon: <JournalCheck />,
   },
   occupants: {

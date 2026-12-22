@@ -51,6 +51,7 @@ export {
   CHANNELS,
   SEGMENTS,
 } from "./shared/records/bookings";
+export { CHANNEL } from "./shared/records/channels";
 export {
   BOOK_CATEGORIES,
   INVOICE,

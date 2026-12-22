@@ -102,8 +102,22 @@ const ROUTES = [
       "Bugün gelecek",
       "İptal ve gelmedi",
       "Tümü",
+      "Kanallar",
       "Kurallar",
     ],
+  },
+  {
+    name: "Kanallar",
+    open: on("Rezervasyonlar", /^Kanallar/),
+    dialogs: [dialog("Yeni kanal"), onRow("sil")],
+  },
+  {
+    name: "Kanal listesi al",
+    open: under("Rezervasyonlar", "Kanal listesi al"),
+  },
+  {
+    name: "Kanallarda kapatılacak geceler",
+    open: under("Rezervasyonlar", "Kanallarda kapatılacak geceler"),
   },
   {
     name: "Yeni rezervasyon",

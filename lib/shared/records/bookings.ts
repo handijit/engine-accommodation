@@ -144,6 +144,7 @@ const BOOKING = defineRecord({
       default: "phone",
       options: CHANNELS,
     },
+    channel_name: { kind: "text", label: "Kanal", readOnly: true },
     voucher_no: {
       kind: "text",
       label: "Voucher no",
@@ -265,6 +266,7 @@ const BOOKING = defineRecord({
       "room_count",
       "channel",
       "contract_title",
+      "channel_name",
       "voucher_no",
       "segment",
       "group_name",

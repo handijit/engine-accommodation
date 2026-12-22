@@ -1,6 +1,6 @@
 # Progress
 
-Slices 1 to 5 are written; the engine document (`program-docs/engines/engine-accommodation-doc.md`)
+Slices 1 to 6 are written; the engine document (`program-docs/engines/engine-accommodation-doc.md`)
 is the plan.
 
 - Written: core, party (guest cards; a returning guest is known by their T.C. number), rooms and
@@ -12,10 +12,12 @@ is the plan.
   the breakfast, guest and cleaning lists; the night a late guest enters for, the day of a service,
   closing the day with its report, the closed days; the agencies' contracts (their prices, shares of
   children, early booking, allotment and its release, commission), bookings sold by them, the
-  contract's summary and the agencies' report.
+  contract's summary and the agencies' report; the sales channels, their lists taken from a file and
+  the nights to close on them.
 - Tests: units, scenarios and random worlds; `volume.test.ts` holds 200 rooms, 100,000 bookings and
   2,000,000 account lines (`VOLUME=1 npx vitest run volume`); `host/tests/money.e2e.ts` drives the
-  money of a day, `host/tests/rooms.e2e.ts` the rooms' day, `host/tests/agency.e2e.ts` a contract and `host/tests/night.e2e.ts` the night
+  money of a day, `host/tests/rooms.e2e.ts` the rooms' day, `host/tests/agency.e2e.ts` a contract,
+  `host/tests/channels.e2e.ts` a site's list and `host/tests/night.e2e.ts` the night
   in the built host within the presses the document gives.
 - Open: the volume run on a quiet machine; the host's QA gates (`npm run test:host`).
-- Later: channels, attachments, messages and tasks.
+- Later: an ICS file read in (waits for app-kit's text reader), attachments, messages and tasks.

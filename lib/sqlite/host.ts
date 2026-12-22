@@ -17,6 +17,7 @@ import { createInvoicing } from "./invoicing";
 import { agencyModule } from "./modules/agency";
 import { billingModule } from "./modules/billing";
 import { bookingsModule } from "./modules/bookings";
+import { channelsModule } from "./modules/channels";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { folioModule } from "./modules/folio";
@@ -34,6 +35,7 @@ import { staysModule } from "./modules/stays";
 import { transferModule } from "./modules/transfer";
 import { registerOutputs } from "./outputs";
 import { createPayments } from "./payments";
+import { createReturns } from "./returns";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { AccommodationWorld } from "./world";
@@ -97,7 +99,8 @@ const createAccommodationDataHost = ({
       const invoicing = createInvoicing(world, folios);
       const payments = createPayments(world, folios);
       const keeping = createHousekeeping(world);
-      const money = { folios, invoicing, payments };
+      const returns = createReturns(world, bookings, { folios, invoicing });
+      const money = { folios, invoicing, payments, returns };
       const closing = createClosing(world);
       const operations = {
         ...coreModule(world),
@@ -106,7 +109,8 @@ const createAccommodationDataHost = ({
         ...pricingModule(world),
         ...agencyModule(world),
         ...billingModule(world, money),
-        ...bookingsModule(world, bookings, folios),
+        ...bookingsModule(world, bookings, folios, returns),
+        ...channelsModule(world, bookings),
         ...folioModule(world, money),
         ...staysModule(world, bookings, money, keeping),
         ...staffModule(world),

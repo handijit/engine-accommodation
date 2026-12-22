@@ -58,6 +58,7 @@ const FORM_FIELDS = Object.freeze({
     "commission_pct",
     "release_days",
   ],
+  channel: ["name", "account", "commission_pct", "active"],
   bookingHead: [
     "contact_name",
     "phone",
@@ -101,6 +102,7 @@ const FORM_RECORDS: Readonly<Record<keyof typeof FORM_FIELDS, string>> =
     lostItem: "lost_item",
     extra: "extra_service",
     contract: "agency_contract",
+    channel: "channel",
     bookingHead: "booking",
     bookingOption: "booking",
   });

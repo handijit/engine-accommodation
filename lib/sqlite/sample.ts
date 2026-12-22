@@ -9,6 +9,8 @@ type SampleExtra = {
   readonly isTillNew: () => boolean;
   /** The house has its rooms kept here: staff, tasks and what was left behind. */
   readonly isKept: () => boolean;
+  /** The house takes the lists of sales channels. */
+  readonly isChannelsOn: boolean;
   /** The house sells through agencies too. */
   readonly isAgencyOn: () => boolean;
 };
@@ -83,7 +85,7 @@ type Stay = {
  */
 const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
   call,
-  { isAgencyOn, isKept, isTillNew, on, today }
+  { isAgencyOn, isChannelsOn, isKept, isTillNew, on, today }
 ) => {
   const day = (offset: number): string => addDays(today, offset);
   const add = (channel: string, values: Values): SampleRow =>
@@ -428,6 +430,37 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
         optionUntil: `${day(until)}T18:00`,
       });
   });
+  // A site's list: two came by it, whose guests pay at the house.
+  if (isChannelsOn)
+    plan(-1, "11:00", () => {
+      const channel = add("channels.channel", { name: "Örnek Kanal" }).id;
+      const listed = [
+        ["K-104512", "Pelin Sönmez", 20, 4],
+        ["K-104530", "Cem Uçar", 21, 12],
+      ] as const;
+      call("channels.import.commit", {
+        channel,
+        fileName: "ornek-liste.xlsx",
+        rows: listed.map(([number, name, room, from]) => [
+          number,
+          name,
+          day(from),
+          day(from + 2),
+          "Örnek oda",
+          roomAt(room).price * 2,
+        ]),
+        mapping: {
+          reference: 0,
+          name: 1,
+          arrival: 2,
+          departure: 3,
+          roomType: 4,
+          price: 5,
+        },
+        types: { "Örnek oda": roomAt(20).type },
+        picked: listed.map(([number]) => number),
+      });
+    });
   plan(-15, "10:00", () => {
     const missed = book([{ room: 19, from: -3, nights: 2 }]);
     plan(-2, "09:00", () => call("bookings.noShow", { booking: missed.id }));

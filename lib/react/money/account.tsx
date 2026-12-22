@@ -220,7 +220,9 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                             },
                           ]
                         : []),
-                      write("reopen", "Hesabı yeniden aç"),
+                      ...(detail?.canReopen === true
+                        ? [write("reopen", "Hesabı yeniden aç")]
+                        : []),
                     ]
                   : [
                       ...(standing.some(

@@ -54,7 +54,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     house.call("sample.load");
     expect(count(house, "rooms.room")).toBe(24);
     expect(count(house, "rooms.room-type")).toBe(4);
-    expect(count(house, "bookings.booking")).toBe(60);
+    expect(count(house, "bookings.booking")).toBe(62);
     // "Hesaba ekle" has something to pick.
     expect(count(house, "pricing.extra", { active: true })).toBe(3);
     const states = ["checked_out", "in_house", "cancelled", "no_show"];
@@ -107,7 +107,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     house.call("core.businessType.apply", { businessType: "guesthouse" });
     house.call("sample.load");
     expect(count(house, "rooms.room")).toBe(24);
-    expect(count(house, "bookings.booking")).toBe(60);
+    expect(count(house, "bookings.booking")).toBe(62);
     expect(
       house.today().items.some(({ group }) => group === "unassigned")
     ).toBe(false);
@@ -247,6 +247,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         // A room, a type and a contract stand without the bookings of the sample.
         holders: [
           "accommodation_agency_contract",
+          "accommodation_channel",
           "accommodation_room",
           "accommodation_room_type",
         ],

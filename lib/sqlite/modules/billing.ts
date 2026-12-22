@@ -247,6 +247,7 @@ const billingModule = (
           }).rows;
           if (row === undefined)
             throw accommodationError("NOT_FOUND", "Tahsilat bulunamadı.");
+          const closedAccount = payments.closedOf(row.id);
           return {
             id: row.id,
             number: row.number,
@@ -258,7 +259,9 @@ const billingModule = (
             partyName: row.partyName,
             description: row.description,
             accountName: row.accountName,
-            undo: row.undo,
+            // Offered only while it can be done: a closed account takes no line.
+            undo: closedAccount === null ? row.undo : null,
+            closedAccount,
             isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
           };
         },

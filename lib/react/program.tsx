@@ -27,6 +27,8 @@ import { CalendarPage } from "./booking/calendar";
 import { BookingsPage } from "./booking/list";
 import { BookingNewPage } from "./booking/new";
 import { BookingPage } from "./booking/page";
+import { ChannelClosePage } from "./channels/close";
+import { ChannelImportPage } from "./channels/import";
 import { HELP } from "./help";
 import { HousekeepingPage } from "./housekeeping/page";
 import { MENU, SETTINGS_ITEM } from "./menu";
@@ -201,6 +203,10 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         );
       case "bookings":
         return <BookingsPage {...omit(route, "view")} />;
+      case "channel-import":
+        return <ChannelImportPage {...omit(route, "view")} />;
+      case "channel-close":
+        return <ChannelClosePage />;
       case "booking-new":
         return <BookingNewPage {...omit(route, "view")} />;
       case "booking":
