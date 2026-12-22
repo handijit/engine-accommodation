@@ -15,8 +15,10 @@ import {
   NOTICE_KINDS,
   NOTICE_STATE_TONES,
   NOTICE_STATES,
+  BOARDS,
 } from "@handijitcom/engine-accommodation";
 import {
+  Button,
   FormGrid,
   FormGridItem,
   formatPhone,
@@ -32,7 +34,7 @@ import { useState } from "react";
 import { AutoAssignDialog } from "../booking/room-dialogs";
 import { partyText } from "../booking/stay";
 import type { BookingRoomRow } from "../booking/types";
-import { dayText, labelIn, TextField } from "../kit";
+import { dayText, labelIn, plusDays, TextField } from "../kit";
 import { PostDialog } from "../money/line-dialogs";
 import { listTab, TabbedList } from "../parts/list";
 import type { OccupantsTab, Route } from "../routes";
@@ -47,6 +49,14 @@ type OccupantRow = {
   readonly booking: string;
   readonly entered_on: string;
   readonly left_on: string | null;
+};
+type BreakfastRow = {
+  readonly id: string;
+  readonly room: string;
+  readonly name: string;
+  readonly adults: number;
+  readonly children: number;
+  readonly board: string;
 };
 type NoticeRow = {
   readonly id: string;
@@ -127,7 +137,7 @@ const OccupantsPage = ({
 }: {
   readonly tab?: OccupantsTab;
 }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -161,6 +171,18 @@ const OccupantsPage = ({
     >
       {label}
     </WriteButton>
+  );
+  const paper = (
+    label: string,
+    item: { readonly output: string; readonly record: string }
+  ): ReactElement => (
+    <Button
+      type="button"
+      variant={UIVariant.SECONDARY}
+      onClick={() => void print(item)}
+    >
+      {label}
+    </Button>
   );
   const roomColumns = (
     actions: (row: BookingRoomRow) => ReactElement | null
@@ -258,6 +280,29 @@ const OccupantsPage = ({
               },
             }
           : {})}
+        {...(tab === "breakfast"
+          ? {
+              actions: (
+                <>
+                  {paper("Yarının listesini yazdır", {
+                    output: "breakfast-list",
+                    record: plusDays(today, 1),
+                  })}
+                  {paper("Listeyi yazdır", {
+                    output: "breakfast-list",
+                    record: today,
+                  })}
+                </>
+              ),
+            }
+          : tab === "in" || tab === "notices"
+            ? {
+                actions: paper("Konaklayan listesini yazdır", {
+                  output: "guest-list",
+                  record: today,
+                }),
+              }
+            : {})}
         tabs={[
           rooms(
             "arriving",
@@ -307,6 +352,44 @@ const OccupantsPage = ({
                 setDialog({ kind: "out", room: row })
               )
           ),
+          listTab<BreakfastRow>({
+            id: "breakfast",
+            label: "Kahvaltı",
+            channel: "stays.breakfast",
+            idOf: ({ id }) => id,
+            noun: "oda",
+            placeholder: "Ad ya da oda",
+            hint: "Dün gece kalan ve pansiyon tipinde kahvaltı olan odalar.",
+            columns: [
+              {
+                key: "room",
+                label: "Oda",
+                isAlwaysVisible: true,
+                render: (row) => row.room,
+              },
+              {
+                key: "name",
+                label: "Ad soyad",
+                isAlwaysVisible: true,
+                render: (row) => row.name,
+              },
+              {
+                key: "party",
+                label: "Kişi",
+                render: (row) => partyText(row.adults, row.children),
+              },
+              {
+                key: "board",
+                label: "Pansiyon tipi",
+                render: (row) => labelIn(BOARDS, row.board),
+              },
+            ],
+            empty: {
+              title: "Bu sabah kahvaltı verilecek oda yok.",
+              description:
+                "Dün gece kalan ve pansiyon tipinde kahvaltı olan odalar burada durur.",
+            },
+          }),
           listTab<NoticeRow>({
             id: "notices",
             label: "Kimlik bildirimi",

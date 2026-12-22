@@ -60,3 +60,12 @@ export type {
   LineAbout,
   LodgingTaxRate,
 } from "./rules/folio";
+export {
+  isHousekept,
+  ROOM_STATE_TONES,
+  ROOM_STATES,
+  ROOM_TASKS,
+  shareTasks,
+  taskOf,
+} from "./rules/housekeeping";
+export type { MorningRoom, RoomState, RoomTask } from "./rules/housekeeping";

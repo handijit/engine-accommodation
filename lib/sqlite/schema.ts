@@ -91,6 +91,9 @@ const TABLES = {
       ends_on: day,
       kind: choice(["out_of_order", "maintenance", "house_use"]),
       reason: required,
+      // The fault it was closed for: it opens again when that is mended.
+      source_type: text,
+      source_id: optionalId,
     },
     search: ["reason"],
     index: [["room_id", "starts_on"], ["ends_on"]],
@@ -247,6 +250,50 @@ const TABLES = {
     },
     unique: [["stay_guest_id", "kind"]],
     index: [["status", "due_on"]],
+  },
+  // housekeeping
+  hk_status: {
+    columns: {
+      room_id: ref("accommodation_room"),
+      status: choice(["clean", "dirty", "inspect", "out_of_order"]),
+      changed_at: instant,
+    },
+    unique: [["room_id"]],
+  },
+  hk_task: {
+    columns: {
+      room_id: ref("accommodation_room"),
+      business_date: day,
+      kind: choice(["departure", "stayover", "fault", "inspect"]),
+      staff_id: optionalRef("employee_staff"),
+      status: choice(["open", "done", "cancelled"]),
+      note: text,
+      done_at: optionalInstant,
+    },
+    unique: [["room_id", "business_date", "kind"]],
+    index: [
+      ["business_date", "staff_id"],
+      ["status", "business_date"],
+    ],
+    checks: ["(status = 'done') = (done_at IS NOT NULL)"],
+  },
+  lost_item: {
+    columns: {
+      code: required,
+      code_key: key("code"),
+      found_on: day,
+      room_id: optionalRef("accommodation_room"),
+      place: text,
+      description: required,
+      found_by: text,
+      status: choice(["stored", "returned", "disposed"]),
+      returned_to: text,
+      closed_on: optionalDay,
+    },
+    search: ["code", "description", "place", "found_by", "returned_to"],
+    unique: [["code_key"]],
+    index: [["status", "found_on"]],
+    checks: ["status = 'stored' OR closed_on IS NOT NULL"],
   },
   // folio
   folio: {

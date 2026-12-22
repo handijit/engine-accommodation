@@ -33,6 +33,12 @@ const accommodationProgramOptions = (
           schedule: { kind: "daily", at: "00:05" },
           module: "folio",
         },
+        {
+          channel: "housekeeping.plan",
+          label: "Günlük temizlik görevleri",
+          schedule: { kind: "daily", at: "06:00" },
+          module: "housekeeping",
+        },
       ],
       program.modules
     ),

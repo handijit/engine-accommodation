@@ -11,9 +11,11 @@ const MENU_ITEMS = Object.freeze([
   "bookings",
   "occupants",
   "accounts",
+  "housekeeping",
   "guests",
   "rooms",
   "prices",
+  "staff",
   "reports",
 ] as const);
 
@@ -25,9 +27,11 @@ const ITEM_MODULES: Readonly<Partial<Record<MenuItemId, string>>> = {
   bookings: "bookings",
   occupants: "stays",
   accounts: "folio",
+  housekeeping: "housekeeping",
   guests: "party",
   rooms: "rooms",
   prices: "pricing",
+  staff: "staff",
 };
 
 /** What a program's sector file says (engine document section 8). */

@@ -23,6 +23,8 @@ const WRITTEN = [
   "folio.folio",
   "billing.payment",
   "billing.invoice",
+  "staff.employee",
+  "housekeeping.lost-item",
 ];
 /** A hotel with one room of its own, and a guest of its own in it since yesterday. */
 const ownHouse = () => {
@@ -73,6 +75,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
       new Set([
         "expired",
         "late-arrival",
+        "not-ready",
         "overdue",
         "overstay",
         "owing",
@@ -82,6 +85,17 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     // Its nights are written with it: the coming night finds nothing left of them.
     expect(house.call("folio.postNights")).toEqual({ nights: 0 });
     expect(count(house, "billing.payment", { date: { from: on(0) } })).toBe(1);
+    // The morning's rooms are given out, one is ready and one waits for a look.
+    const { rows } = house.call<{ rows: Row[] }>("housekeeping.board", {});
+    const stand = rows.map(({ state }) => state);
+    expect(
+      ["dirty", "inspect", "clean", "out_of_order"].map(
+        (state) => stand.filter((one) => one === state).length
+      )
+    ).toEqual([9, 1, 13, 1]);
+    expect(
+      rows.some(({ staff, task }) => task === "stayover" && staff === null)
+    ).toBe(false);
     house.call("sample.clear");
     for (const record of [...WRITTEN, "rooms.room-type"])
       expect(count(house, record)).toBe(0);
@@ -187,6 +201,36 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         ["billing.invoice", back.id],
       ];
     },
+    "hands over what was found": (house) => {
+      const [item] = house.list("housekeeping.lost-item", {
+        filters: { state: ["stored"] },
+      }).rows as [Row];
+      house.call("housekeeping.lostItem.close", {
+        item: item.id,
+        outcome: "returned",
+        to: "Ayşe Yılmaz",
+      });
+      // Nothing of the house stands on it: it goes with the sample.
+      return [];
+    },
+    "gives a room to somebody of its own": (house) => {
+      const own = house.add("staff.employee", {
+        name: "Bizim Ayla",
+        title: "Kat görevlisi",
+      });
+      house.call("housekeeping.distribute", { staff: [own.id], again: true });
+      return [["staff.employee", own.id]];
+    },
+    "mends a broken room": (house) => {
+      const broken = house
+        .call<{ rows: Row[] }>("housekeeping.board", {})
+        .rows.filter(({ state }) => state === "out_of_order");
+      house.call("housekeeping.setStatus", {
+        rooms: broken.map(({ id }) => id),
+        status: "clean",
+      });
+      return [];
+    },
   };
   it.each(Object.entries(DEEDS))("stays where the house %s", (_deed, work) => {
     const house = open();
@@ -285,6 +329,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     for (let week = 0; week < 52; week += 1) {
       house.days(7);
       house.call("folio.postNights");
+      house.call("housekeeping.plan");
     }
     house.call("sample.clear");
     expect(file()).toEqual(before);

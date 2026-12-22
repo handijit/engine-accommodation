@@ -47,3 +47,8 @@
   border: 1px solid var(--hd-border);
   border-radius: var(--hd-radius-md);
 }
+
+/* Whose rooms the board shows, over its columns. */
+.accommodation-board-filter {
+  padding: var(--hd-space-4) var(--hd-space-4) 0;
+}

@@ -2,12 +2,14 @@ import type { MenuItemId } from "@handijitcom/engine-accommodation";
 import type { ReactNode } from "react";
 import {
   BarChart,
+  Brush,
   Calendar3,
   DoorOpen,
   Gear,
   House,
   JournalCheck,
   People,
+  PersonBadge,
   PersonCheck,
   Tags,
   Wallet2,
@@ -53,6 +55,11 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     matches: ["account", "invoice", "day-end", "day-ends"],
     icon: <Wallet2 />,
   },
+  housekeeping: {
+    label: "Kat hizmetleri",
+    route: { view: "housekeeping" },
+    icon: <Brush />,
+  },
   guests: {
     label: "Misafirler",
     term: "guest.plural",
@@ -67,6 +74,12 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     icon: <DoorOpen />,
   },
   prices: { label: "Fiyatlar", route: { view: "prices" }, icon: <Tags /> },
+  staff: {
+    label: "Personel",
+    term: "personnel.plural",
+    route: { view: "staff" },
+    icon: <PersonBadge />,
+  },
   reports: {
     label: "Raporlar",
     route: { view: "reports" },

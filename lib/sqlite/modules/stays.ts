@@ -1,4 +1,5 @@
 import type { Row } from "@handijitcom/data";
+import { searchText } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
@@ -28,6 +29,8 @@ import { z } from "zod";
 
 import type { BookingRoomRow, Bookings } from "../bookings";
 import { balanceOf } from "../folios";
+import { breakfastOf } from "../breakfast";
+import type { Housekeeping } from "../housekeeping";
 import type { Folios } from "../folios";
 import { amount, day, id, reason } from "../input";
 import type { Invoicing } from "../invoicing";
@@ -151,7 +154,8 @@ const staysModule = (
     readonly folios: Folios;
     readonly invoicing: Invoicing;
     readonly payments: Payments;
-  }
+  },
+  keeping: Housekeeping
 ): OperationTable => {
   const { bridge, clock, data, house, operations, services } = world;
   const stays = createStore(data, ACCOMMODATION_TABLE.stay);
@@ -330,6 +334,14 @@ const staysModule = (
           return {
             bookingRoom: world.record(BOOKING_ROOM.id).get(bookingRoom),
             rooms: free.map((room) => titleOf.get(room)),
+            /** How each of them stands, where the house has its rooms kept here. */
+            states: keeping.isOn()
+              ? Object.fromEntries(
+                  [...free, ...(row.room_id === null ? [] : [row.room_id])].map(
+                    (room) => [room, keeping.stateOf(room)]
+                  )
+                )
+              : {},
             people:
               row.adults +
               (JSON.parse(row.child_ages_json) as unknown[]).length,
@@ -489,6 +501,7 @@ const staysModule = (
               })["id"] as string,
               "room_change"
             );
+          if (keeping.isOn()) keeping.vacated(open.room_id);
           bookings.updateRoom(row, patch);
           return { stay: next };
         },
@@ -567,6 +580,7 @@ const staysModule = (
             });
             for (const guest of guestsOf(open.id))
               notice(guest["id"] as string, "check_out");
+            if (keeping.isOn()) keeping.vacated(open.room_id);
             folios.postNights(bookings.needRoom(open.booking_room_id), true);
             const row = bookings.needRoom(open.booking_room_id);
             bookings.updateRoom(row, { status: "checked_out" });
@@ -661,6 +675,22 @@ const staysModule = (
               notices.remove(told["id"] as string, told["version"] as number);
           bookings.updateRoom(row, { status: "in_house" });
           bookings.settle(row.booking_id);
+        },
+      }),
+      // Who has breakfast in the house that morning, room by room.
+      "stays.breakfast": operation({
+        input: z.object({
+          day: day.optional(),
+          search: z.string().default(""),
+          limit: z.number().int().min(1).max(500).default(500),
+        }),
+        run: ({ day: on = clock.today(), limit, search }) => {
+          const words = searchText(search).split(" ").filter(Boolean);
+          const rows = breakfastOf(world, on).filter(({ name, room }) => {
+            const text = searchText(`${room} ${name}`);
+            return words.every((word) => text.includes(word));
+          });
+          return { rows: rows.slice(0, limit), total: rows.length };
         },
       }),
       "stays.notice.markManual": operation({

@@ -34,6 +34,10 @@ const ITEMS: Readonly<
     route: { view: "accounts" },
     text: "Misafirin, firmanın ve acentanın borcu, faturalar, kasa ve gün sonu tek yerdedir.",
   },
+  housekeeping: {
+    route: { view: "housekeeping" },
+    text: "Hangi oda kirli, hangisi hazır, burada durur. Sabah günün odalarını görevlilere dağıtırsınız.",
+  },
   guests: {
     route: { view: "guests" },
     text: "Misafirin tercihleri, eski rezervasyonları ve hesabı kendi sayfasındadır.",
@@ -46,13 +50,17 @@ const ITEMS: Readonly<
     route: { view: "prices" },
     text: "Oda fiyatlarını sezona ve pansiyon tipine göre yazın; yürürlüğe koyunca rezervasyonda kendiliğinden gelir.",
   },
+  staff: {
+    route: { view: "staff" },
+    text: "Kat ve resepsiyon görevlilerinizi yazın; günün temizliği kat görevlilerine dağıtılır.",
+  },
   reports: {
     route: { view: "reports" },
     text: "Doluluğu, gelecek rezervasyonları ve iptalleri buradan görür, yazdırır ya da Excel’e aktarırsınız.",
   },
 };
 
-/** The tours of the main tasks (ux G1, G2, G3, G5, G6, G9). */
+/** The tours of the main tasks (ux G1, G2, G3, G5, G6, G8, G9). */
 const TASKS: readonly (GuidedTour<Route> & {
   readonly needs: readonly MenuItemId[];
 })[] = [
@@ -160,6 +168,30 @@ const TASKS: readonly (GuidedTour<Route> & {
         content:
           "Çıkışta hazırlanan fatura taslağı burada bekler; kontrol edip “Faturayı kes”e basın.",
         route: { view: "accounts", tab: "invoices" },
+      },
+    ],
+  },
+  {
+    id: "housekeeping",
+    needs: ["housekeeping"],
+    title: "Odaları temizletin",
+    summary: "Kirli odaları dağıtın, biteni işaretleyin.",
+    steps: [
+      {
+        id: "board",
+        target: tab("Odalar"),
+        title: "Odaların durumu",
+        content:
+          "Çıkışı yapılan oda kendiliğinden Kirli olur. Sağ üstteki “Bugünü dağıt” odaları seçtiğiniz görevlilere eşit böler; biten odaya tıklayıp Temiz olarak kaydedersiniz.",
+        route: { view: "housekeeping" },
+      },
+      {
+        id: "lost",
+        target: tab("Kayıp eşya"),
+        title: "Kayıp eşya",
+        content:
+          "Odada unutulanı buraya yazın. Sahibi gelince “Teslim et” kaydı kapatır ve tutanağını yazdırır.",
+        route: { view: "housekeeping", tab: "lost" },
       },
     ],
   },

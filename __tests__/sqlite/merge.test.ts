@@ -18,6 +18,7 @@ type Card = Contact & { readonly account: string };
 /** Columns that by their name could be a card and never are (ORTAK section 17). */
 const DOCUMENT = "the record the money or the paper came from, never a card";
 const EXEMPT = {
+  "accommodation_room_block.source_id": "the fault it was closed for",
   "accommodation_folio_line.source_id": "the room, the line or the movement",
   "commercialdocument_document.origin_id": DOCUMENT,
   "commercialdocument_line.origin_id": DOCUMENT,

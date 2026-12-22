@@ -6,8 +6,11 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { identityIssues } from "@handijitcom/engine-accommodation";
-import type { GuestIdentity } from "@handijitcom/engine-accommodation";
+import { identityIssues, ROOM_STATES } from "@handijitcom/engine-accommodation";
+import type {
+  GuestIdentity,
+  RoomState,
+} from "@handijitcom/engine-accommodation";
 import {
   Alert,
   FormGrid,
@@ -20,7 +23,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import type { BookingRoomRow } from "../booking/types";
-import { ChoiceField, refusedFields } from "../kit";
+import { ChoiceField, labelIn, refusedFields } from "../kit";
 import type { Route } from "../routes";
 import { guestInput, namesOf, newPerson, PersonFields } from "./person";
 import type { Person } from "./person";
@@ -29,6 +32,8 @@ import type { Person } from "./person";
 type CheckIn = {
   readonly bookingRoom: BookingRoomRow;
   readonly rooms: readonly { readonly id: string; readonly title: string }[];
+  /** How each room stands, by its id; none where rooms are not kept here. */
+  readonly states: Readonly<Record<string, RoomState>>;
   readonly people: number;
   readonly contactName: string;
   readonly guest: {
@@ -42,7 +47,16 @@ type CheckIn = {
 const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const { bookingRoom: row, guest, last, people, rooms } = read;
+  const { bookingRoom: row, guest, last, people, states } = read;
+  /** " · Kirli" beside a room that is not ready. */
+  const stateOf = (id: string | null): string => {
+    const state = states[id ?? ""] ?? "clean";
+    return state === "clean" ? "" : ` · ${String(labelIn(ROOM_STATES, state))}`;
+  };
+  // The ready rooms first.
+  const rooms = [...read.rooms].sort(
+    (a, b) => Number(stateOf(a.id) !== "") - Number(stateOf(b.id) !== "")
+  );
   const [first] = useState(() => ({
     room: row.room ?? rooms[0]?.id ?? null,
     persons: [
@@ -55,7 +69,10 @@ const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
   const { persons, room } = draft;
   const options = [
     // The room given beforehand is among the free ones; one that is not free any more says so.
-    ...rooms.map(({ id, title }) => ({ value: id, label: title })),
+    ...rooms.map(({ id, title }) => ({
+      value: id,
+      label: `${title}${stateOf(id)}`,
+    })),
     ...(row.room !== null && !rooms.some(({ id }) => id === row.room)
       ? [{ value: row.room, label: `${row.room_title ?? ""} · dolu` }]
       : []),
@@ -133,6 +150,14 @@ const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
               }}
             />
           </FormGridItem>
+          {stateOf(room) !== "" && (
+            <FormGridItem span={12}>
+              <Alert tone="warning">
+                Bu oda henüz hazır değil; temizlendikten sonra verin ya da başka
+                oda seçin.
+              </Alert>
+            </FormGridItem>
+          )}
         </FormGrid>
       ),
     },

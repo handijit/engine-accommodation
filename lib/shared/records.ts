@@ -3,9 +3,11 @@ import type { RecordDefinition } from "@handijitcom/engine-kit";
 import { BOOKING, BOOKING_ROOM } from "./records/bookings";
 import { INVOICE, PAYMENT } from "./records/billing";
 import { FOLIO_RECORD } from "./records/folio";
+import { LOST_ITEM } from "./records/housekeeping";
 import { GUEST } from "./records/party";
 import { EXTRA, PRICE } from "./records/pricing";
 import { BLOCK, ROOM, ROOM_TYPE } from "./records/rooms";
+import { EMPLOYEE } from "./records/staff";
 import { NOTICE, OCCUPANT } from "./records/stays";
 
 /** The records engine-kit keeps itself (their tables come from the definition). */
@@ -26,6 +28,8 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   INVOICE,
   OCCUPANT,
   NOTICE,
+  EMPLOYEE,
+  LOST_ITEM,
 ] as unknown as readonly RecordDefinition[]);
 
 /** Every record, in the order the export and the import list them. */

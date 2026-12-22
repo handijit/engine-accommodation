@@ -7,6 +7,8 @@ type SampleRow = { readonly id: string; readonly version: number } & Values;
 type SampleExtra = {
   /** Nobody has opened the till yet: its past evenings are the sample's to write. */
   readonly isTillNew: () => boolean;
+  /** The house has its rooms kept here: staff, tasks and what was left behind. */
+  readonly isKept: () => boolean;
 };
 type Method = "card" | "cash" | "wire_transfer";
 
@@ -79,7 +81,7 @@ type Stay = {
  */
 const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
   call,
-  { isTillNew, on, today }
+  { isKept, isTillNew, on, today }
 ) => {
   const day = (offset: number): string => addDays(today, offset);
   const add = (channel: string, values: Values): SampleRow =>
@@ -379,13 +381,20 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
     }
   });
   plan(-1, "10:00", () => {
-    add("rooms.block", {
-      room: roomAt(22).id,
-      starts_on: day(-1),
-      ends_on: day(3),
-      block_kind: "out_of_order",
-      reason: "Klima arızası",
-    });
+    if (isKept())
+      call("housekeeping.fault", {
+        room: roomAt(22).id,
+        note: "Klima arızası",
+        until: day(3),
+      });
+    else
+      add("rooms.block", {
+        room: roomAt(22).id,
+        starts_on: day(-1),
+        ends_on: day(3),
+        block_kind: "out_of_order",
+        reason: "Klima arızası",
+      });
     add("rooms.block", {
       room: roomAt(23).id,
       starts_on: day(7),
@@ -412,6 +421,80 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
       })
     );
   for (let offset = -24; offset < 0; offset += 1) tell(offset);
+  if (isKept()) {
+    const [first, second, third] = [
+      ["Fatma Güneş", "Kat görevlisi"],
+      ["Selma Bulut", "Kat görevlisi"],
+      ["İsmail Tekin", "Kat görevlisi"],
+      ["Cansu Yavuz", "Resepsiyon görevlisi"],
+    ].map(([name, title], index) =>
+      add("staff.employee", {
+        name,
+        title,
+        phone: `0555 000 8${String(index)} 00`,
+        hired_on: day(-400 + index * 90),
+      })
+    ) as [SampleRow, SampleRow, SampleRow, SampleRow];
+    const own = new Set(rooms.map(({ id }) => id));
+    /** The sample's rooms with something to do in them. */
+    const waiting = (): SampleRow[] =>
+      call<{ rows: readonly SampleRow[] }>(
+        "housekeeping.board",
+        {}
+      ).rows.filter(
+        ({ id, state, task }) =>
+          own.has(id) && task !== null && state !== "out_of_order"
+      );
+    const mark = (status: string, marked: readonly SampleRow[]): void => {
+      if (marked.length > 0)
+        call("housekeeping.setStatus", {
+          rooms: marked.map(({ id }) => id),
+          status,
+        });
+    };
+    for (let offset = -24; offset < 0; offset += 1)
+      plan(offset, "20:30", () => mark("clean", waiting()));
+    // This morning: who sleeps where is shared out, a room is done, another waits for a look.
+    plan(0, "08:00", () => {
+      // The room of one who comes today is not ready yet.
+      call("housekeeping.setStatus", {
+        rooms: [roomAt(10).id],
+        status: "dirty",
+      });
+      call("housekeeping.plan");
+      const list = waiting();
+      for (const [index, { id }] of list.entries())
+        call("housekeeping.assign", {
+          room: id,
+          staff: [first, second, third][Math.floor((index * 3) / list.length)]
+            ?.id,
+        });
+      const done = list.filter(({ task }) => task === "stayover");
+      mark("clean", done.slice(0, 1));
+      mark("inspect", done.slice(1, 2));
+    });
+    for (const [offset, room, description, to] of [
+      [-16, 4, "Siyah deri cüzdan", "Zeynep Demir"],
+      [-8, 7, "Beyaz telefon şarj aleti", null],
+      [-3, 2, "Çocuk montu, lacivert", null],
+    ] as const)
+      plan(offset, "11:30", () => {
+        const item = add("housekeeping.lost-item", {
+          description,
+          found_on: day(offset),
+          room: roomAt(room).id,
+          found_by: first["name"],
+        });
+        if (to !== null)
+          plan(offset + 2, "16:30", () =>
+            call("housekeeping.lostItem.close", {
+              item: item.id,
+              outcome: "returned",
+              to,
+            })
+          );
+      });
+  }
   // A till the house opened itself is left as it is.
   if (isTillNew())
     for (let ago = COUNTED_DAYS; ago > 0; ago -= 1)

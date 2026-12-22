@@ -164,6 +164,24 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "rooms" },
   },
   {
+    id: "housekeeping",
+    title: "Oda temizliği, arıza ve kayıp eşya",
+    summary: "Kat hizmetleri: Bugünü dağıt, oda durumu, kayıp eşya.",
+    body: (
+      <p>
+        Her sabah içeride kalan ve bugün çıkacak odaların görevi kendiliğinden
+        açılır; çıkışı yapılan oda Kirli olur. Bugünü dağıt odaları seçtiğiniz
+        görevlilere eşit böler, listeleri Temizlik listesini yazdır düğmesiyle
+        alırsınız. Arızalı odaya yeniden satılacağı günü yazarsanız o güne kadar
+        satılmaz; arıza erken biterse durumunu Temiz ya da Kirli yapmanız odayı
+        satışa açar.
+      </p>
+    ),
+    keywords: ["temizlik", "kirli", "kat görevlisi", "arıza", "kayıp eşya"],
+    screens: ["housekeeping", "staff"],
+    route: { view: "housekeeping" },
+  },
+  {
     id: "backup",
     title: "Yedek almak ve geri yüklemek",
     summary: "Ayarlar > Yedekleme: otomatik yedek, şimdi yedek al, geri yükle.",

@@ -2,7 +2,10 @@ import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
 type BookingsTab =
   "option" | "confirmed" | "today" | "cancelled" | "all" | "rules";
-type OccupantsTab = "arriving" | "in" | "leaving" | "notices" | "all";
+type OccupantsTab =
+  "arriving" | "in" | "leaving" | "breakfast" | "notices" | "all";
+type HousekeepingTab = "board" | "lost" | "closed";
+type StaffTab = "active" | "left";
 type GuestsTab =
   "person" | "company" | "agency" | "debtors" | "blacklisted" | "all";
 type RoomsTab = "rooms" | "types" | "blocks";
@@ -60,6 +63,8 @@ type Route =
   | { readonly view: "day-end" }
   | { readonly view: "day-ends" }
   | { readonly view: "rooms"; readonly tab?: RoomsTab }
+  | { readonly view: "housekeeping"; readonly tab?: HousekeepingTab }
+  | { readonly view: "staff"; readonly tab?: StaffTab }
   | { readonly view: "prices"; readonly tab?: PricesTab }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
@@ -71,8 +76,10 @@ export type {
   BookingStart,
   BookingsTab,
   GuestsTab,
+  HousekeepingTab,
   OccupantsTab,
   PricesTab,
   RoomsTab,
   Route,
+  StaffTab,
 };

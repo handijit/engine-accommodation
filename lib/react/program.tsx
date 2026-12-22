@@ -1,3 +1,4 @@
+import { createProgramClient } from "@handijitcom/app-kit";
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   createHelpScreenOf,
@@ -14,6 +15,7 @@ import type { SearchHit } from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
   BUSINESS_TYPES,
+  isHousekept,
   omit,
 } from "@handijitcom/engine-accommodation";
 import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommodation";
@@ -25,6 +27,7 @@ import { BookingsPage } from "./booking/list";
 import { BookingNewPage } from "./booking/new";
 import { BookingPage } from "./booking/page";
 import { HELP } from "./help";
+import { HousekeepingPage } from "./housekeeping/page";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { AccountPage } from "./money/account";
 import { AccountsPage } from "./money/accounts";
@@ -36,6 +39,7 @@ import { PricesPage } from "./pages/PricesPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { RoomsPage } from "./pages/RoomsPage";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { StaffPage } from "./pages/StaffPage";
 import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
 import { CheckInPage } from "./stay/check-in";
@@ -97,6 +101,9 @@ const SETUP = {
   ) => call("core.businessType.apply", { businessType }),
 };
 
+/** The pages only a house with staff of its own has (ux/accommodation.md section 1). */
+const STAFFED: readonly string[] = ["housekeeping", "staff"];
+
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const AccommodationProgram: FC<AccommodationProgramProps> = ({
   program,
@@ -106,9 +113,40 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
+  // The kind of house is chosen at the first start: its menu has no page the kind does not use.
+  const [businessType, setBusinessType] = useState("hotel");
+  useEffect(() => {
+    void createProgramClient(bridge)
+      .run<Record<string, { readonly value: string } | undefined>>(
+        "core.settings.get",
+        { keys: ["core.businessType"] }
+      )
+      .then(
+        (read) => setBusinessType(read["core.businessType"]?.value ?? "hotel"),
+        // Data that does not open has its own screen.
+        () => undefined
+      );
+  }, [bridge]);
+  const setup = useMemo(
+    () => ({
+      ...SETUP,
+      save: async (...[chosen, call]: Parameters<typeof SETUP.save>) => {
+        await SETUP.save(chosen, call);
+        setBusinessType(chosen[0] ?? "hotel");
+      },
+    }),
+    []
+  );
+  const shown = useMemo(
+    () =>
+      program.menu.filter(
+        (id) => isHousekept(businessType) || !STAFFED.includes(id)
+      ),
+    [businessType, program]
+  );
   const items = useMemo(
     () =>
-      program.menu.map((id) => {
+      shown.map((id) => {
         const { term, label, ...item } = MENU[id];
         return {
           id,
@@ -116,7 +154,7 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           label: term === undefined ? label : program.term(term),
         };
       }),
-    [program]
+    [program, shown]
   );
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
@@ -125,10 +163,10 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
   const tours = useMemo(
     () =>
       toursOf(
-        program,
+        { menu: shown },
         Object.fromEntries(items.map(({ id, label }) => [id, label]))
       ),
-    [items, program]
+    [items, shown]
   );
   const [command, setCommand] = useState<Command | null>(null);
   const shortcuts = useMemo(
@@ -192,6 +230,10 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         return <GuestPage key={route.id} {...omit(route, "view")} />;
       case "rooms":
         return <RoomsPage key={imports} {...omit(route, "view")} />;
+      case "housekeeping":
+        return <HousekeepingPage key={imports} {...omit(route, "view")} />;
+      case "staff":
+        return <StaffPage key={imports} {...omit(route, "view")} />;
       case "prices":
         return <PricesPage key={imports} {...omit(route, "view")} />;
       case "reports":
@@ -239,7 +281,7 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           name={program.name}
           glyph={glyph}
           objects="odalar, misafirler ve rezervasyonlar"
-          setup={SETUP}
+          setup={setup}
           done={done}
         />
       )}
@@ -254,7 +296,14 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
             <RunCommand command={command} onDone={() => setCommand(null)} />
           )}
           {/* The nights that are over are on the accounts before a screen counts them. */}
-          <DayStart channel="folio.postNights">{screenOf(route)}</DayStart>
+          <DayStart channel="folio.postNights">
+            {/* And the morning's rooms are listed before the board draws them. */}
+            {program.isModuleOn("housekeeping") ? (
+              <DayStart channel="housekeeping.plan">{screenOf(route)}</DayStart>
+            ) : (
+              screenOf(route)
+            )}
+          </DayStart>
         </EngineProvider>
       )}
     </ProgramFrame>

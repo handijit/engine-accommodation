@@ -114,6 +114,76 @@ const REGISTRATION_CARD: TemplateDefinition = {
 {{> footer}}`,
 };
 
+/** Konaklayan listesi: everybody in the house, as they are entered on the police's own screen. */
+const GUEST_LIST: TemplateDefinition = {
+  key: "accommodation.guest-list",
+  name: "Konaklayan listesi",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<p>Tarih: {{today | day}}</p>
+<table class="hd-table">
+<thead><tr><th>Oda</th><th>Ad soyad</th><th>Kimlik</th><th>Uyruk</th><th>Doğum tarihi</th><th>Baba ve ana adı</th><th>Giriş</th></tr></thead>
+<tbody>
+{{#each guests as guest}}
+<tr><td>{{guest.room}}</td><td>{{guest.name}}</td><td>{{guest.identity}}</td><td>{{guest.nationality}}</td><td>{{guest.birthOn | day}}</td><td>{{guest.parents | default:"–"}}</td><td>{{guest.enteredOn | day}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+{{> footer}}`,
+};
+
+/** Kahvaltı listesi: the rooms whose board has breakfast that morning. */
+const BREAKFAST_LIST: TemplateDefinition = {
+  key: "accommodation.breakfast-list",
+  name: "Kahvaltı listesi",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<p>Tarih: <strong>{{day | day}}</strong> · {{rooms}} oda, {{adults}} yetişkin, {{children}} çocuk</p>
+<table class="hd-table">
+<thead><tr><th>Oda</th><th>Ad soyad</th><th class="hd-num">Yetişkin</th><th class="hd-num">Çocuk</th><th>Pansiyon tipi</th><th>Geldi</th></tr></thead>
+<tbody>
+{{#each rows as row}}
+<tr><td>{{row.room | default:"–"}}</td><td>{{row.name}}</td><td class="hd-num">{{row.adults}}</td><td class="hd-num">{{row.children}}</td><td>{{row.board}}</td><td>{{#if row.isComing}}Bugün girecek{{/if}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+{{> footer}}`,
+};
+
+/** Temizlik listesi: one person's rooms. */
+const CLEANING_LIST: TemplateDefinition = {
+  key: "accommodation.hk-list",
+  name: "Temizlik listesi",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<p>Görevli: <strong>{{staff}}</strong> · Tarih: {{today | day}} · {{count}} oda</p>
+<table class="hd-table">
+<thead><tr><th>Oda</th><th>Kat</th><th>Görev</th><th>Not</th><th>Bitti</th></tr></thead>
+<tbody>
+{{#each rows as row}}
+<tr><td><strong>{{row.room}}</strong></td><td>{{row.floor}}</td><td>{{row.task}}</td><td>{{row.note}}</td><td></td></tr>
+{{/each}}
+</tbody>
+</table>
+{{> footer}}`,
+};
+
+/** Kayıp eşya teslim tutanağı (`metinler/accommodation.md` section 3). */
+const LOST_ITEM_RECORD: TemplateDefinition = {
+  key: "accommodation.lost-item",
+  name: "Bulunan eşya teslim tutanağı",
+  kind: "report",
+  paper: "A5",
+  source: `{{> letterhead}}
+<p>No: <strong>{{item.code}}</strong></p>
+<p>{{item.found_on | day}} tarihinde bulunan <strong>{{item.description}}</strong> (bulunduğu yer: {{item.where}}), {{item.closed_on | day}} günü <strong>{{item.returned_to}}</strong> adlı kişiye, kendisine ait olduğunu beyan etmesi ve kimliğini göstermesi üzerine teslim edilmiştir.</p>
+<div class="hd-signs"><div><div class="hd-sign__title">Teslim eden</div></div><div><div class="hd-sign__title">Teslim alan</div><div class="hd-sign__caption">{{item.returned_to}}</div></div></div>
+{{> footer}}`,
+};
+
 /** Aydınlatma metni (`metinler/ortak.md` section 2; 6698 md. 10 and 11). */
 const PRIVACY_NOTICE: TemplateDefinition = {
   key: "accommodation.privacy-notice",
@@ -144,9 +214,13 @@ const PRIVACY_NOTICE: TemplateDefinition = {
 };
 
 export {
+  BREAKFAST_LIST,
+  CLEANING_LIST,
   CONFIRMATION,
   downPayment,
   FOLIO_STATEMENT,
+  GUEST_LIST,
+  LOST_ITEM_RECORD,
   PRIVACY_NOTICE,
   REGISTRATION_CARD,
 };

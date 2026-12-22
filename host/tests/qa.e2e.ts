@@ -125,7 +125,14 @@ const ROUTES = [
   {
     name: "Konaklayanlar",
     open: { menu: "Konaklayanlar" },
-    tabs: ["Gelecekler", "İçeride", "Çıkacaklar", "Kimlik bildirimi", "Tümü"],
+    tabs: [
+      "Gelecekler",
+      "İçeride",
+      "Çıkacaklar",
+      "Kahvaltı",
+      "Kimlik bildirimi",
+      "Tümü",
+    ],
     dialogs: [dialog("Odaları ata")],
   },
   {
@@ -170,6 +177,27 @@ const ROUTES = [
   {
     name: "Fatura",
     open: opening("Hesaplar ve kasa", /^Faturalar/, /SFT/),
+  },
+  {
+    name: "Kat hizmetleri",
+    open: { menu: "Kat hizmetleri" },
+    tabs: ["Odalar", "Kayıp eşya", "Kapananlar"],
+    dialogs: [dialog("Bugünü dağıt")],
+  },
+  {
+    name: "Kat hizmetleri: Kayıp eşya",
+    open: on("Kat hizmetleri", /^Kayıp eşya/),
+    dialogs: [
+      dialog("Yeni kayıp eşya"),
+      onRow("Teslim et"),
+      onRow("Elden çıkar"),
+    ],
+  },
+  {
+    name: "Personel",
+    open: { menu: "Personel" },
+    tabs: ["Çalışanlar", "Ayrılanlar"],
+    dialogs: [dialog("Yeni personel")],
   },
   { name: "Gün sonu", open: under("Hesaplar ve kasa", "Gün sonu") },
   {

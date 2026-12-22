@@ -1,6 +1,7 @@
 import { addDays } from "@handijitcom/date";
-import { freeByNight } from "@handijitcom/engine-accommodation";
+import { freeByNight, ROOM_STATES } from "@handijitcom/engine-accommodation";
 
+import type { Housekeeping } from "./housekeeping";
 import { roomTitle } from "./modules/rooms";
 import { LEFT } from "./modules/folio";
 import { money, shownDay } from "./money";
@@ -16,6 +17,7 @@ type TodayItem = {
     | "refund"
     | "overdue"
     | "overbooked"
+    | "not-ready"
     | "unassigned";
   readonly id: string;
   readonly record: string;
@@ -45,12 +47,10 @@ type Line = {
 };
 
 /** Bugün as its page reads it: who comes, who is in, who leaves, and what waits. */
-const readToday = ({
-  clock,
-  data: { db },
-  house,
-  wallNow,
-}: AccommodationWorld): {
+const readToday = (
+  { clock, data: { db }, house, wallNow }: AccommodationWorld,
+  keeping: Pick<Housekeeping, "isOn">
+): {
   readonly day: string;
   readonly figures: TodayFigures;
   readonly items: readonly TodayItem[];
@@ -214,6 +214,25 @@ const readToday = ({
         ),
         (type) => `${type}: oda atanmadı.`
       ),
+      // Who comes today to a room that is not ready for them.
+      ...(keeping.isOn()
+        ? items(
+            "not-ready",
+            "warning",
+            lines(
+              `${roomTitle("m")} || '|' || (SELECT h.status FROM accommodation_hk_status h WHERE h.room_id = r.room_id AND h.deleted_at IS NULL)`,
+              `r.status = 'active' AND r.arrival_on <= ?1 AND r.departure_on > ?1 AND EXISTS (
+                SELECT 1 FROM accommodation_hk_status h WHERE h.room_id = r.room_id
+                  AND h.status <> 'clean' AND h.deleted_at IS NULL)`,
+              today
+            ),
+            (what) => {
+              const [room, state] = what.split("|");
+              const label = ROOM_STATES.find(({ value }) => value === state);
+              return `Oda ${String(room)}: ${String(label?.label).toLocaleLowerCase("tr-TR")}; misafiri bugün geliyor.`;
+            }
+          )
+        : []),
     ],
   };
 };

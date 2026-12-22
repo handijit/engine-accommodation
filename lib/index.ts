@@ -63,6 +63,12 @@ export { GUEST, GUEST_KINDS, PREFERENCE_FIELDS } from "./shared/records/party";
 export { EXTRA, EXTRA_PER, PRICE } from "./shared/records/pricing";
 export { BLOCK, BLOCK_KINDS, ROOM, ROOM_TYPE } from "./shared/records/rooms";
 export {
+  LOST_ITEM,
+  LOST_ITEM_STATE_TONES,
+  LOST_ITEM_STATES,
+} from "./shared/records/housekeeping";
+export { EMPLOYEE, ROOM_KEEPER, STAFF_DUTIES } from "./shared/records/staff";
+export {
   NOTICE,
   NOTICE_KINDS,
   NOTICE_STATE_TONES,

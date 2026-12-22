@@ -11,6 +11,8 @@ const MODULE_LIST = [
   "bookings",
   "folio",
   "stays",
+  "staff",
+  "housekeeping",
   "dashboard",
   "transfer",
   "sample",
@@ -28,6 +30,8 @@ const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   bookings: "pricing",
   folio: "bookings",
   stays: "folio",
+  staff: "party",
+  housekeeping: "staff",
   dashboard: "core",
   transfer: "core",
 });

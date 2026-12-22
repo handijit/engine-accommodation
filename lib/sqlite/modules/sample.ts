@@ -8,6 +8,7 @@ import type {
 import { ACCOMMODATION_MIGRATION_CHAIN } from "../chain";
 import { FOLIO } from "../folios";
 import type { Folios } from "../folios";
+import type { Housekeeping } from "../housekeeping";
 import type { SampleExtra } from "../sample";
 import type { AccommodationWorld } from "../world";
 
@@ -23,6 +24,11 @@ const OWN = `(SELECT row_id FROM data_sample WHERE table_name = 'party_movement'
 const WRITTEN_BY_THE_NIGHT: Readonly<Record<string, string>> = {
   accommodation_folio_line: `SELECT id FROM accommodation_folio_line
     WHERE kind IN ('room','lodging_tax') AND folio_id IN ${sampleOf("accommodation_folio")}`,
+  // The morning's tasks of its rooms, and how they stand.
+  accommodation_hk_task: `SELECT id FROM accommodation_hk_task
+    WHERE room_id IN ${sampleOf("accommodation_room")}`,
+  accommodation_hk_status: `SELECT id FROM accommodation_hk_status
+    WHERE room_id IN ${sampleOf("accommodation_room")}`,
   party_movement: DEBTS,
   party_item_due: `SELECT id FROM party_item_due WHERE movement_id IN (${DEBTS})`,
   party_allocation: `SELECT id FROM party_allocation WHERE debit_id IN ${OWN} AND credit_id IN ${OWN}`,
@@ -32,7 +38,8 @@ const WRITTEN_BY_THE_NIGHT: Readonly<Record<string, string>> = {
 const sampleModule = (
   { clock, data, operations, ops, services, undo }: AccommodationWorld,
   script: SampleScript<SampleExtra>,
-  folios: Folios
+  folios: Folios,
+  keeping: Housekeeping
 ): OperationTable => {
   const table = sampleOps(operations, {
     data,
@@ -49,6 +56,7 @@ const sampleModule = (
       isTillNew: () =>
         data.db.prepare("SELECT 1 FROM treasury_session LIMIT 1").get() ===
         undefined,
+      isKept: keeping.isOn,
     },
     alsoCleared: () =>
       Object.fromEntries(
@@ -83,6 +91,7 @@ const sampleModule = (
       data.transaction(() => {
         // The house's own nights that are over are its own, not the sample's.
         folios.postHouse();
+        if (keeping.isOn()) keeping.plan();
         const answer = load(input);
         // The till, the bank and the POS it opened stay the house's: a day counted or money
         // taken on them after the sample is not the sample's to take away.

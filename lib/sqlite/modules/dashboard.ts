@@ -6,13 +6,17 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
+import type { Housekeeping } from "../housekeeping";
 import { nothing } from "../input";
 import { accommodationReports, REPORT_GROUPS } from "../reports";
 import { readToday } from "../today";
 import type { AccommodationWorld } from "../world";
 
 /** `dashboard`: Bugün, and Raporlar, each report as a page, a printout and an Excel file. */
-const dashboardModule = (world: AccommodationWorld): OperationTable => {
+const dashboardModule = (
+  world: AccommodationWorld,
+  keeping: Pick<Housekeeping, "isOn">
+): OperationTable => {
   const { clock, db, operations, outputs, program } = world;
   const definitions = accommodationReports(world);
   registerReportFunctions(db.raw);
@@ -29,7 +33,7 @@ const dashboardModule = (world: AccommodationWorld): OperationTable => {
     ...reports.operations,
     "dashboard.today": operation({
       input: nothing,
-      run: () => readToday(world),
+      run: () => readToday(world, keeping),
     }),
   });
 };

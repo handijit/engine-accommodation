@@ -26,9 +26,12 @@ import {
   BOOKING,
   FOLIO_RECORD,
   GUEST,
+  ID_KINDS,
+  LOST_ITEM,
   nationalityName,
   nightCount,
   OUTPUT_NAMES,
+  ROOM_TASKS,
   withLodgingTax,
 } from "@handijitcom/engine-accommodation";
 import type {
@@ -39,16 +42,23 @@ import type {
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { formatPhoneInput } from "@handijitcom/tr";
 
+import { breakfastOf } from "./breakfast";
 import type { Bookings } from "./bookings";
 import type { Folios } from "./folios";
 import { LODGING_TAX_CODE, SALES_INVOICE } from "./invoicing";
 import { shownDay } from "./money";
 import { boardLabel } from "./quote";
+import { boardOf } from "./modules/housekeeping";
+import { roomTitle } from "./modules/rooms";
 import { debtLine, STATEMENT_SOURCES } from "./statement";
 import {
+  BREAKFAST_LIST,
+  CLEANING_LIST,
   CONFIRMATION,
   downPayment,
   FOLIO_STATEMENT,
+  GUEST_LIST,
+  LOST_ITEM_RECORD,
   PRIVACY_NOTICE,
   REGISTRATION_CARD,
 } from "./templates";
@@ -375,6 +385,115 @@ const registerOutputs = (
         signer: (guests[0] as { name: string }).name,
       };
     },
+  });
+
+  // --- The day's lists -----------------------------------------------------------------------
+  outputs.register({
+    code: "guest-list",
+    layouts: { A4: GUEST_LIST },
+    data: (_day, company) => ({
+      company,
+      ...heading("guest-list"),
+      today: clock.today(),
+      guests: (
+        data.db
+          .prepare(
+            `SELECT ${roomTitle("m")} AS room, g.first_name || ' ' || g.last_name AS name,
+               g.nationality AS nationality, g.id_kind AS idKind, g.id_no AS idNo,
+               g.with_parent AS isWithParent, g.birth_on AS birthOn, g.father_name AS father,
+               g.mother_name AS mother, s.entered_on AS enteredOn
+             FROM accommodation_stay s
+             JOIN accommodation_stay_guest g ON g.stay_id = s.id AND g.deleted_at IS NULL
+             JOIN accommodation_room m ON m.id = s.room_id
+             WHERE s.left_on IS NULL AND s.deleted_at IS NULL
+             ORDER BY m.code_key, g.is_primary DESC, g.created_at, g.id`
+          )
+          .all() as {
+          readonly nationality: string;
+          readonly idKind: string;
+          readonly idNo: string;
+          readonly isWithParent: number;
+          readonly father: string;
+          readonly mother: string;
+        }[]
+      ).map((guest) => ({
+        ...guest,
+        nationality: nationalityName(guest.nationality),
+        identity:
+          guest.isWithParent === 1
+            ? "Veli ile"
+            : `${String(ID_KINDS.find(({ value }) => value === guest.idKind)?.label)} ${guest.idNo}`,
+        parents: [guest.father, guest.mother].filter(Boolean).join(", "),
+      })),
+    }),
+  });
+  outputs.register({
+    code: "breakfast-list",
+    layouts: { A4: BREAKFAST_LIST },
+    title: (on) => `${nameOf("breakfast-list")} ${shownDay(on)}`,
+    data: (on, company) => {
+      const rows = breakfastOf(world, on);
+      const sum = (of: "adults" | "children"): number =>
+        rows.reduce((total, row) => total + row[of], 0);
+      return {
+        company,
+        ...heading("breakfast-list"),
+        day: on,
+        rows: rows.map((row) => ({ ...row, board: boardLabel(row.board) })),
+        rooms: rows.length,
+        adults: sum("adults"),
+        children: sum("children"),
+      };
+    },
+  });
+  outputs.register({
+    code: "hk-list",
+    layouts: { A4: CLEANING_LIST },
+    // One sheet for each member of the staff; `none` is what nobody was given.
+    data: (staff, company) => {
+      const rows = boardOf(world).filter(
+        (row) => row.task !== null && (row.staff ?? "none") === staff
+      );
+      return {
+        company,
+        ...heading("hk-list"),
+        today: clock.today(),
+        staff: rows[0]?.staff_name ?? "Dağıtılmadı",
+        count: rows.length,
+        rows: rows.map((row) => ({
+          room: row.title,
+          floor: row.floor,
+          task: ROOM_TASKS.find(({ value }) => value === row.task)?.label,
+          note: [
+            row.note,
+            row.arrival === null ? null : "Bugün misafir geliyor",
+            row.guest === null
+              ? null
+              : (row.departure_on as string) <= clock.today()
+                ? "Bugün çıkıyor"
+                : "İçeride",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        })),
+      };
+    },
+  });
+  outputs.register({
+    code: "lost-item",
+    layouts: { A5: LOST_ITEM_RECORD },
+    title: (id) =>
+      `${nameOf("lost-item")} ${String(need(LOST_ITEM.id, id, "Kayıp eşya bulunamadı.")["code"])}`,
+    data: (id, company) => {
+      const item = need(LOST_ITEM.id, id, "Kayıp eşya bulunamadı.");
+      if (item["state"] !== "returned")
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Tutanak, eşya teslim edilince basılır."
+        );
+      return { company, ...heading("lost-item"), item };
+    },
+    frozen: () => true,
   });
   outputs.register({
     code: "privacy-notice",

@@ -21,6 +21,7 @@ type World = {
   readonly types: readonly string[];
   readonly rooms: readonly string[];
   readonly company: string;
+  readonly staff: readonly string[];
 };
 type Id = { readonly id: string };
 
@@ -68,8 +69,12 @@ const setup = (): World => {
     kind: "company",
     phone: null,
   });
+  const staff = ["Ayla", "Nur"].map((name) =>
+    save("staff.employee", { name, title: "Kat görevlisi" })
+  );
   return {
     host,
+    staff,
     engine: engine as AccommodationWorld,
     clock,
     types,
@@ -419,6 +424,26 @@ const STEPS: Readonly<Record<string, Step>> = {
       })),
     });
   },
+  "housekeeping.setStatus": (world, random) => {
+    attempt(world, "housekeeping.setStatus", {
+      rooms: [random.pick(world.rooms)],
+      status: random.pick(["clean", "dirty", "inspect"]),
+    });
+  },
+  "housekeeping.plan": (world) => attempt(world, "housekeeping.plan", {}),
+  "housekeeping.distribute": (world, random) => {
+    attempt(world, "housekeeping.distribute", {
+      staff: random.chance(0.5) ? world.staff : [random.pick(world.staff)],
+      again: random.chance(0.3),
+    });
+  },
+  "housekeeping.fault": (world, random) => {
+    attempt(world, "housekeeping.fault", {
+      room: random.pick(world.rooms),
+      note: "Klima",
+      until: random.chance(0.6) ? dayAt(world, random.int(1, 4)) : null,
+    });
+  },
   day: ({ clock }) => {
     clock.now += DAY_MS;
   },
@@ -599,6 +624,43 @@ const INVARIANTS: readonly {
     },
   },
   {
+    name: "a room asks for what its state asks for",
+    check: (world) => {
+      const rooms = readAll<{ id: string; state: string; kinds: string }>(
+        world,
+        `SELECT m.id AS id, COALESCE(h.status, 'clean') AS state, COALESCE((SELECT
+             GROUP_CONCAT(t.kind) FROM accommodation_hk_task t WHERE t.room_id = m.id
+               AND t.status = 'open' AND t.deleted_at IS NULL), '') AS kinds
+         FROM accommodation_room m LEFT JOIN accommodation_hk_status h
+           ON h.room_id = m.id AND h.deleted_at IS NULL`
+      );
+      for (const { id, kinds, state } of rooms) {
+        const open = kinds.split(",").filter(Boolean);
+        expect(open.includes("fault"), id).toBe(state === "out_of_order");
+        if (state === "dirty")
+          expect(["departure", "stayover"], id).toContain(open[0]);
+        if (state === "inspect") expect(open, id).toContain("inspect");
+      }
+      // One thing at a time. A mark of yesterday that is taken back opens yesterday's task
+      // again beside today's; the next morning closes it.
+      expect(
+        readAll(
+          world,
+          `SELECT room_id FROM accommodation_hk_task WHERE status = 'open' AND deleted_at IS NULL
+           GROUP BY room_id, business_date HAVING COUNT(*) > 1`
+        )
+      ).toEqual([]);
+      // What closed a room for a fault is over when the fault is.
+      expect(
+        readAll(
+          world,
+          `SELECT b.id FROM accommodation_room_block b JOIN accommodation_hk_task t ON t.id = b.source_id
+           WHERE b.deleted_at IS NULL AND t.status <> 'open' AND b.ends_on > '${dayAt(world, 0)}'`
+        )
+      ).toEqual([]);
+    },
+  },
+  {
     name: "an invoice says what its account was charged",
     check: (world) => {
       const drafts = readAll<Id>(
@@ -686,6 +748,10 @@ it("keeps every random house whole", () => {
     "folio.route",
     "folio.split",
     "folio.transfer",
+    "housekeeping.distribute",
+    "housekeeping.fault",
+    "housekeeping.plan",
+    "housekeeping.setStatus",
     "rooms.block:save",
     "stays.checkIn",
     "stays.checkOut",

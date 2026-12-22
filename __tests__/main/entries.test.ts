@@ -26,7 +26,7 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   expect(titleOf?.("unknown")).toBeUndefined();
 });
 
-it("posts the slept nights to the accounts every night", async () => {
+it("posts the slept nights every night, and lists the rooms every morning", async () => {
   const asked: string[] = [];
   const data = {
     request: ({ channel }: { channel: string }) => {
@@ -34,12 +34,9 @@ it("posts the slept nights to the accounts every night", async () => {
       return Promise.resolve({ ok: true, value: { posted: 0 } });
     },
   };
-  const [job, ...others] = accommodationProgramOptions(program).jobs(
-    data as never
-  );
-  expect(others).toEqual([]);
-  await job?.run(undefined as never);
-  expect(asked).toEqual(["folio.postNights"]);
+  for (const job of accommodationProgramOptions(program).jobs(data as never))
+    await job.run(undefined as never);
+  expect(asked).toEqual(["folio.postNights", "housekeeping.plan"]);
 });
 
 it("exposes one bridge, window.desktop", () => {

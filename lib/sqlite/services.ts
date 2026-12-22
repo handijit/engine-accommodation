@@ -10,6 +10,8 @@ import type {
   SalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
 import type { AccountId, Contact } from "@handijitcom/domain-party";
+import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
+import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createPricingService } from "@handijitcom/domain-pricing/sqlite";
@@ -49,6 +51,8 @@ type AccommodationServices = {
   readonly documents: CommercialDocumentService;
   /** The accounts' invoices: numbered, issued and returned. */
   readonly invoices: SalesInvoices;
+  /** Who works in the house. */
+  readonly employee: EmployeeService;
 };
 
 /** Makes the domain packages' services over the file, each told what the others need. */
@@ -62,7 +66,7 @@ const createServices = (
   const facts: DataContext = { ...data, now: clock.now };
   /** Every package in the chain that names a card: a new one is added here with its tables. */
   const moveCard = createCardMove(() => ({
-    subjects: [pricing, products],
+    subjects: [pricing, products, employee],
     accounts: [treasury, documents],
   }));
   const treasury = createTreasuryService(facts, {
@@ -91,6 +95,10 @@ const createServices = (
     dimensions: PRICE_DIMENSIONS,
     onEvent,
   });
+  const employee = createEmployeeService(data, {
+    contacts: party.contacts,
+    onEvent,
+  });
   const payer = (accountId: string) => {
     const { contactId } = party.accounts.get(accountId as AccountId) as {
       contactId: Contact["id"];
@@ -117,6 +125,7 @@ const createServices = (
     treasury,
     documents,
     invoices,
+    employee,
   };
 };
 
