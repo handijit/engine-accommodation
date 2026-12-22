@@ -1,0 +1,395 @@
+import {
+  commercialDocumentLiveData,
+  commercialDocumentPrintData,
+  commercialDocumentTemplates,
+} from "@handijitcom/domain-commercial-document";
+import type {
+  CommercialDocument,
+  RecordRef,
+} from "@handijitcom/domain-commercial-document";
+import {
+  ACCOUNT_LINE_PARTIAL,
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+} from "@handijitcom/domain-party";
+import type { AccountId } from "@handijitcom/domain-party";
+import { customerStatement } from "@handijitcom/domain-party/sqlite";
+import {
+  receiptLiveData,
+  receiptPrintData,
+  sessionPrintData,
+  treasuryTemplates,
+} from "@handijitcom/domain-treasury";
+import {
+  accommodationError,
+  BOOKING,
+  FOLIO_RECORD,
+  GUEST,
+  nationalityName,
+  nightCount,
+  OUTPUT_NAMES,
+  withLodgingTax,
+} from "@handijitcom/engine-accommodation";
+import type {
+  AgreedNight,
+  CancelRule,
+  LodgingTaxRate,
+} from "@handijitcom/engine-accommodation";
+import type { RecordServiceRow } from "@handijitcom/engine-kit";
+import { formatPhoneInput } from "@handijitcom/tr";
+
+import type { Bookings } from "./bookings";
+import type { Folios } from "./folios";
+import { LODGING_TAX_CODE, SALES_INVOICE } from "./invoicing";
+import { shownDay } from "./money";
+import { boardLabel } from "./quote";
+import { debtLine, STATEMENT_SOURCES } from "./statement";
+import {
+  CONFIRMATION,
+  downPayment,
+  FOLIO_STATEMENT,
+  PRIVACY_NOTICE,
+  REGISTRATION_CARD,
+} from "./templates";
+import type { AccommodationWorld } from "./world";
+
+type Params = Readonly<Record<string, unknown>>;
+const nameOf = (code: string): string => OUTPUT_NAMES[code] as string;
+const heading = (code: string) => ({
+  document: {
+    title: nameOf(code).toLocaleUpperCase("tr-TR"),
+    subtitle: "",
+  },
+});
+
+/** The house's papers (engine document section 6.4), each with what it reads. */
+const registerOutputs = (
+  world: AccommodationWorld,
+  bookings: Bookings,
+  folios: Folios
+): void => {
+  const { clock, data, outputs, services, setting } = world;
+  const { documents, party, treasury } = services;
+  const need = (
+    record: string,
+    id: string,
+    message: string
+  ): RecordServiceRow => {
+    const row = world.record(record).get(id);
+    if (row === null) throw accommodationError("NOT_FOUND", message);
+    return row;
+  };
+  /** The house as a paper names it: by its legal title when it has one. */
+  const firmOf = (company: unknown) => {
+    const { name, legalName } = company as {
+      name: string;
+      legalName?: string | null;
+    };
+    return { firm: legalName ? legalName : name };
+  };
+
+  // --- Money ---------------------------------------------------------------------------------
+  const templates = treasuryTemplates();
+  const title = (code: string) => (movement: string) =>
+    `${nameOf(code)} ${treasury.receiptData(movement as never).number}`;
+  const live = (movement: string) =>
+    receiptLiveData(treasury.receiptData(movement as never));
+  outputs.register({
+    code: "payment",
+    layouts: {
+      "receipt-80": templates.receiptRoll,
+      "A5-landscape": templates.receipt,
+    },
+    title: title("payment"),
+    data: (movement, company) =>
+      receiptPrintData(treasury.receiptData(movement as never), { company }),
+    frozen: () => true,
+    live,
+  });
+  outputs.register({
+    code: "down-payment",
+    layouts: {
+      "receipt-80": downPayment(true),
+      "A5-landscape": downPayment(false),
+    },
+    title: title("down-payment"),
+    data: (movement, company) => {
+      const { amount, partyAccountId, sourceId } = treasury.getMovement(
+        movement as never
+      );
+      return {
+        ...receiptPrintData(treasury.receiptData(movement as never), {
+          company,
+        }),
+        account: debtLine(world, partyAccountId as string, 0, [
+          sourceId as string,
+        ]),
+        amount,
+      };
+    },
+    frozen: () => true,
+    live,
+  });
+  outputs.register({
+    code: "cash-close",
+    layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
+    data: (session, company) =>
+      sessionPrintData(treasury.sessionSummary(session as never), { company }),
+    frozen: (session) =>
+      treasury.sessionSummary(session as never).session.status === "closed",
+  });
+
+  // --- The invoice ---------------------------------------------------------------------------
+  const documentOf = (id: string): CommercialDocument => {
+    const document = documents.get(id);
+    if (document === null)
+      throw accommodationError("NOT_FOUND", "Fatura bulunamadı.");
+    return document;
+  };
+  outputs.register({
+    code: "invoice",
+    layouts: {
+      A4: commercialDocumentTemplates(undefined, {
+        beforeFooter: ACCOUNT_LINE_PARTIAL,
+      }).invoice,
+    },
+    title: (id) => {
+      const { number, type } = documentOf(id);
+      return [type === SALES_INVOICE ? "Fatura" : "İade faturası", number]
+        .filter(Boolean)
+        .join(" ");
+    },
+    data: (id, company) => {
+      const document = documentOf(id);
+      const printed = commercialDocumentPrintData(document, { company });
+      return {
+        ...printed,
+        // The law asks for the lodging tax by its own name (Gider Vergileri Kanunu md. 34).
+        taxes: (
+          printed as unknown as {
+            taxes: readonly { code: string; label: string }[];
+          }
+        ).taxes.map((tax) =>
+          tax.code === LODGING_TAX_CODE
+            ? { ...tax, label: "Konaklama vergisi" }
+            : tax
+        ),
+        // An invoice writes no debt of its own: the line is that of the account it is of.
+        account:
+          document.type === SALES_INVOICE
+            ? debtLine(
+                world,
+                document.accountId as string,
+                document.totals.payable,
+                [
+                  ...new Set(
+                    document.lines.map(({ origin }) => (origin as RecordRef).id)
+                  ),
+                ]
+              )
+            : null,
+      };
+    },
+    frozen: (id) => documentOf(id).finalizedAt !== null,
+    live: (id) => commercialDocumentLiveData(documentOf(id)),
+  });
+
+  // --- The accounts --------------------------------------------------------------------------
+  outputs.register({
+    code: "folio-statement",
+    layouts: { A4: FOLIO_STATEMENT },
+    title: (id) => `${nameOf("folio-statement")} ${folios.need(id).code}`,
+    data: (id, company) => {
+      const row = folios.need(id);
+      const shown = need(FOLIO_RECORD.id, id, "Hesap bulunamadı.");
+      const booking = bookings.need(row.booking_id);
+      const lines = folios.standing(id);
+      const coming = row.status === "open" ? folios.coming(row) : 0;
+      return {
+        company,
+        ...heading("folio-statement"),
+        today: clock.today(),
+        folio: {
+          code: row.code,
+          name: shown["party_name"],
+          booking: booking.code,
+          rooms: shown["rooms"],
+          days: `${shownDay(booking["arrival_on"] as string)} – ${shownDay(booking["departure_on"] as string)}`,
+        },
+        lines: lines.map(({ about, amount, business_date, description }) => ({
+          date: business_date,
+          description,
+          hasCharge: about !== "money",
+          charge: amount,
+          hasPaid: about === "money",
+          paid: -amount,
+        })),
+        charged: row.charged,
+        paid: row.paid,
+        hasComing: coming > 0,
+        coming,
+        account: debtLine(world, row.account_id, row.charged, [id]),
+      };
+    },
+  });
+  const statementOf = (id: string, { from, to }: Params) => {
+    const guest = need(GUEST.id, id, "Misafir bulunamadı.");
+    return {
+      statement: customerStatement(
+        { ledger: party.ledger, sources: STATEMENT_SOURCES },
+        id as AccountId,
+        {
+          ...(typeof from === "string" ? { from } : {}),
+          ...(typeof to === "string" ? { to } : {}),
+        }
+      ),
+      customer: {
+        name: guest["name"] as string,
+        phone: guest["phone"] as string | null,
+      },
+      today: clock.today(),
+    };
+  };
+  outputs.register({
+    code: "account-statement",
+    layouts: { A4: accountStatementTemplate() },
+    data: (id, company, params) => ({
+      company,
+      ...accountStatementData(statementOf(id, params)),
+    }),
+    excel: (id, params) => accountStatementFile(statementOf(id, params)),
+  });
+
+  // --- The booking and the stay --------------------------------------------------------------
+  const typeName = data.db.prepare(
+    "SELECT name FROM accommodation_room_type WHERE id = ?"
+  );
+  outputs.register({
+    code: "confirmation",
+    layouts: { A4: CONFIRMATION },
+    title: (id) => `${nameOf("confirmation")} ${bookings.need(id).code}`,
+    data: (id, company) => {
+      const booking = need(BOOKING.id, id, "Rezervasyon bulunamadı.");
+      const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
+      const rule = setting<CancelRule | null>("bookings.cancelRule");
+      const rows = bookings
+        .rowsOf(id)
+        .filter(({ status }) => status !== "cancelled" && status !== "no_show");
+      if (rows.length === 0)
+        throw accommodationError(
+          "WRONG_STATUS",
+          "İptal edilen rezervasyonun teyidi basılmaz."
+        );
+      const rooms = rows.map((row) => {
+        const children = (JSON.parse(row.child_ages_json) as unknown[]).length;
+        return {
+          name: (typeName.get(row.room_type_id) as { name: string }).name,
+          from: row.arrival_on,
+          to: row.departure_on,
+          nights: nightCount({
+            arrivalOn: row.arrival_on,
+            departureOn: row.departure_on,
+          }),
+          people:
+            children === 0
+              ? String(row.adults)
+              : `${String(row.adults)} yetişkin, ${String(children)} çocuk`,
+          board: boardLabel(row.board_code),
+          total: withLodgingTax(
+            JSON.parse(row.nights_json) as AgreedNight[],
+            rates
+          ).total,
+        };
+      });
+      const total = rooms.reduce((sum, room) => sum + room.total, 0);
+      const paid = folios
+        .ofBooking(id)
+        .reduce((sum, folio) => sum + folio.paid, 0);
+      const until = booking["option_until"] as string | null;
+      return {
+        company,
+        ...firmOf(company),
+        ...heading("confirmation"),
+        code: booking["code"],
+        today: clock.today(),
+        guest: {
+          name: booking["contact_name"],
+          phone: formatPhoneInput(booking["phone"]),
+        },
+        checkIn: setting<string>("core.checkInTime"),
+        checkOut: setting<string>("core.checkOutTime"),
+        rooms,
+        total,
+        paid,
+        left: total - paid,
+        optionText:
+          booking["state"] !== "option" || until === null
+            ? ""
+            : `${shownDay(until.slice(0, 10))} ${until.slice(11)}`,
+        hasRule: rule !== null,
+        rule: rule ?? {},
+      };
+    },
+  });
+  outputs.register({
+    code: "registration-card",
+    layouts: { A5: REGISTRATION_CARD },
+    data: (id, company) => {
+      const stay = data.db
+        .prepare(
+          `SELECT m.code AS room, r.arrival_on AS arrivalOn, r.departure_on AS departureOn
+           FROM accommodation_stay s JOIN accommodation_booking_room r ON r.id = s.booking_room_id
+           JOIN accommodation_room m ON m.id = s.room_id WHERE s.id = ? AND s.deleted_at IS NULL`
+        )
+        .get(id) as
+        { room: string; arrivalOn: string; departureOn: string } | undefined;
+      if (stay === undefined)
+        throw accommodationError("NOT_FOUND", "Konaklama bulunamadı.");
+      const guests = (
+        data.db
+          .prepare(
+            `SELECT first_name || ' ' || last_name AS name, nationality, birth_on AS birthOn,
+               CASE WHEN with_parent = 1 THEN 'Veli ile' ELSE id_no END AS idNo
+             FROM accommodation_stay_guest WHERE stay_id = ? AND deleted_at IS NULL
+             ORDER BY is_primary DESC, created_at, id`
+          )
+          .all(id) as {
+          name: string;
+          nationality: string;
+          birthOn: string | null;
+          idNo: string;
+        }[]
+      ).map((guest) => ({
+        ...guest,
+        nationality: nationalityName(guest.nationality),
+      }));
+      return {
+        company,
+        ...firmOf(company),
+        document: { title: "KONAKLAMA KAYIT KARTI", subtitle: "" },
+        room: stay.room,
+        from: stay.arrivalOn,
+        to: stay.departureOn,
+        guests,
+        signer: (guests[0] as { name: string }).name,
+      };
+    },
+  });
+  outputs.register({
+    code: "privacy-notice",
+    layouts: { A4: PRIVACY_NOTICE },
+    data: (id, company) => ({
+      company,
+      ...firmOf(company),
+      document: {
+        title: "KİŞİSEL VERİLERİNİZ HAKKINDA BİLGİLENDİRME",
+        subtitle: "",
+      },
+      person: need(GUEST.id, id, "Misafir bulunamadı.")["name"],
+      today: clock.today(),
+    }),
+  });
+};
+
+export { registerOutputs };

@@ -1,5 +1,6 @@
 import type { JsonValue } from "@handijitcom/data";
 
+import type { CancelRule, LodgingTaxRate } from "./rules/folio";
 import type { BoardCode, ChildRate } from "./rules/tariff";
 
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
@@ -74,13 +75,24 @@ const SETTING_DEFAULTS = Object.freeze({
     { to: 6, percent: 0 },
     { to: 12, percent: 50 },
   ] as readonly ChildRate[],
+  /** What is kept when a booking is given up; null: nothing, and its confirmation says so. */
+  "bookings.cancelRule": null as CancelRule | null,
+  /** The lodging tax by the night's day (YASAL.md); no line: none is written. */
+  "folio.lodgingTax": [
+    { from: "2026-05-01", to: "2027-12-31", rate: 100 },
+    { from: "2028-01-01", to: null, rate: 200 },
+  ] as readonly LodgingTaxRate[],
+  /** The days a company or an agency pays its closed account in. */
+  "folio.companyDueDays": 30,
   "messaging.text.reservation":
     "Sayın {misafir}, {giriş} – {çıkış} tarihleri için rezervasyonunuz alındı. {oda}, toplam {tutar}. {firma} · {telefon}",
   "messaging.text.directions":
     "Sayın {misafir}, {giriş} günü sizi bekliyoruz. Adresimiz: {adres}. {firma} · {telefon}",
   "messaging.text.thanks":
     "Sayın {misafir}, bizi tercih ettiğiniz için teşekkür ederiz. Sizi yeniden ağırlamaktan mutluluk duyarız. {firma} · {telefon}",
-} satisfies Readonly<Record<string, JsonValue | readonly Season[]>>);
+} satisfies Readonly<
+  Record<string, JsonValue | readonly Season[] | readonly LodgingTaxRate[]>
+>);
 
 type SettingKey = keyof typeof SETTING_DEFAULTS;
 

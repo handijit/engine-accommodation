@@ -1,0 +1,782 @@
+import { uniqueKey } from "@handijitcom/data";
+import type { Row } from "@handijitcom/data";
+import { createSequences, createStore } from "@handijitcom/data/sqlite";
+import { addDays } from "@handijitcom/date";
+import type { Kurus } from "@handijitcom/decimal";
+import type { AccountId } from "@handijitcom/domain-party";
+import {
+  ACCOMMODATION_RECORD_TYPES,
+  accommodationError,
+  GUEST,
+  invoicedLines,
+  lodgingTax,
+  lodgingTaxRate,
+  nightsDue,
+  omit,
+  ROOM_VAT,
+  withLodgingTax,
+} from "@handijitcom/engine-accommodation";
+import type {
+  AgreedNight,
+  InvoicedLine,
+  LineAbout,
+  LodgingTaxRate,
+} from "@handijitcom/engine-accommodation";
+import { foldTurkish } from "@handijitcom/tr";
+
+import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
+import { ACCOMMODATION_TABLE } from "./schema";
+import type { AccommodationWorld } from "./world";
+
+type RouteKind = "room" | "extra";
+type FolioKind = "guest" | "company" | "agency";
+/** An account of a booking as it is kept (`accommodation_folio`). */
+type FolioRow = Row & {
+  readonly id: string;
+  readonly version: number;
+  readonly code: string;
+  readonly kind: FolioKind;
+  readonly booking_id: string;
+  readonly is_main: number;
+  readonly account_id: string;
+  readonly title: string;
+  readonly opened_on: string;
+  readonly charged_on: string | null;
+  readonly due_on: string | null;
+  readonly route_json: string;
+  readonly status: "open" | "closed";
+  readonly charged: number;
+  readonly paid: number;
+};
+type FolioLineRow = Row & {
+  readonly id: string;
+  readonly folio_id: string;
+  readonly business_date: string;
+  readonly kind: string;
+  readonly about: LineAbout;
+  readonly description: string;
+  readonly product_id: string | null;
+  readonly qty: number;
+  readonly unit_price: number | null;
+  readonly amount: number;
+  readonly vat_rate: number;
+  readonly source_type: string;
+  readonly source_id: string | null;
+  readonly night_on: string | null;
+  readonly reverses_id: string | null;
+};
+/** A line to be written; what is left out is empty. */
+type NewLine = {
+  readonly kind: string;
+  readonly about: LineAbout;
+  readonly description: string;
+  readonly amount: number;
+  readonly business_date?: string;
+  readonly product_id?: string | null;
+  readonly qty?: number;
+  readonly unit_price?: number | null;
+  readonly vat_rate?: number;
+  readonly source_type?: string;
+  readonly source_id?: string | null;
+  readonly night_on?: string | null;
+  readonly reverses_id?: string;
+  readonly reason?: string;
+};
+
+type Folios = {
+  readonly need: (folio: string) => FolioRow;
+  readonly ofBooking: (booking: string) => readonly FolioRow[];
+  /** The booking's own account, opened when there is none, and its payer's card with it. */
+  readonly ensure: (booking: string) => FolioRow;
+  readonly linesOf: (folio: string) => readonly FolioLineRow[];
+  /** The lines that stand: neither taken back nor moved, the money among them. */
+  readonly standing: (folio: string) => readonly FolioLineRow[];
+  /** Writes lines on an open account and its debt with them; answers their ids. */
+  readonly write: (folio: string, lines: readonly NewLine[]) => string[];
+  /** Writes something sold on the account its kind goes to. */
+  readonly postExtra: (
+    folio: string,
+    extra: {
+      readonly product: string | null;
+      readonly description: string;
+      readonly quantity: number;
+      readonly unitPrice: number;
+      readonly vatRate: number;
+    }
+  ) => { readonly folio: string; readonly line: string };
+  readonly discount: (
+    folio: string,
+    line: string | null,
+    amount: number,
+    reason: string
+  ) => string;
+  /** Takes a line back, its tax with it, and writes the right amount when there is one. */
+  readonly correct: (line: string, reason: string, amount: number) => void;
+  readonly transfer: (lines: readonly string[], to: string) => void;
+  readonly split: (
+    folio: string,
+    lines: readonly string[],
+    to: { readonly account: string | null; readonly title: string }
+  ) => string;
+  readonly route: (
+    booking: string,
+    kind: RouteKind,
+    account: string | null
+  ) => void;
+  /** Writes the nights of a room that are over; a guest who leaves has at least one. */
+  readonly postNights: (row: BookingRoomRow, isLeaving?: boolean) => number;
+  /** Every night of the house that is over and on no account yet. */
+  readonly postHouse: () => number;
+  /** What is still to be written on an account for its booking's rooms. */
+  readonly coming: (folio: FolioRow) => number;
+  /** The nights that would be written now, by the account they go to. */
+  readonly due: (
+    rows: readonly BookingRoomRow[]
+  ) => ReadonlyMap<string | null, number>;
+  readonly close: (folio: string, dueOn: string | null) => void;
+  readonly reopen: (folio: string) => void;
+  readonly invoiced: (folio: string) => readonly InvoicedLine[];
+};
+
+const FOLIO = ACCOMMODATION_RECORD_TYPES.folio;
+const ONE = 10_000;
+const PRICE_OF_KURUS = 100;
+
+const balanceOf = ({ charged, paid }: FolioRow): number => charged - paid;
+const nightsOfRow = (row: BookingRoomRow): readonly AgreedNight[] =>
+  JSON.parse(row.nights_json) as AgreedNight[];
+const shownDay = (day: string): string => day.split("-").reverse().join(".");
+
+/**
+ * The accounts of the bookings (engine document sections 3.4 and 3.5): the one place that writes
+ * `folio` and `folio_line`. Every line moves the account's own sums and its one debt on the
+ * payer's ledger in the same transaction.
+ */
+const createFolios = (
+  world: AccommodationWorld,
+  bookings: Bookings
+): Folios => {
+  const { clock, data, services, setting } = world;
+  const { ledger, accounts, contacts } = services.party;
+  const folios = createStore(data, ACCOMMODATION_TABLE.folio);
+  const lines = createStore(data, ACCOMMODATION_TABLE.folio_line);
+  const sequences = createSequences(data);
+
+  const need: Folios["need"] = (id) => {
+    const row = folios.get(id) as FolioRow | null | undefined;
+    if (row === null || row === undefined || row["deleted_at"] !== null)
+      throw accommodationError("NOT_FOUND", "Hesap bulunamadı.");
+    return row;
+  };
+  const needOpen = (id: string): FolioRow => {
+    const row = need(id);
+    if (row.status === "closed")
+      throw accommodationError(
+        "WRONG_STATUS",
+        `${row.code} kapalı; değiştirmek için hesabı yeniden açın.`
+      );
+    return row;
+  };
+  const ofBooking: Folios["ofBooking"] = (booking) =>
+    folios.list({
+      where: "booking_id = ?",
+      params: [booking],
+      orderBy: "is_main DESC, created_at, id",
+    }) as FolioRow[];
+  const mainOf = (booking: string): FolioRow | undefined =>
+    ofBooking(booking).find(({ is_main }) => is_main === 1);
+  const linesOf: Folios["linesOf"] = (folio) =>
+    lines.list({
+      where: "folio_id = ?",
+      params: [folio],
+      orderBy: "business_date, created_at, id",
+    }) as FolioLineRow[];
+  const standing: Folios["standing"] = (folio) => {
+    const all = linesOf(folio);
+    const gone = new Set(all.map(({ reverses_id }) => reverses_id));
+    return all.filter(
+      ({ id, reverses_id }) => reverses_id === null && !gone.has(id)
+    );
+  };
+  const needLine = (id: string): FolioLineRow => {
+    const row = lines.get(id) as FolioLineRow | null | undefined;
+    if (row === null || row === undefined)
+      throw accommodationError("NOT_FOUND", "Hesap satırı bulunamadı.");
+    if (!standing(row.folio_id).some((one) => one.id === id))
+      throw accommodationError(
+        "CONFLICT",
+        "Bu satır geri alınmış ya da taşınmış; sayfayı yenileyin."
+      );
+    return row;
+  };
+
+  const kindOf = (account: string): FolioKind => {
+    const kind = world.record(GUEST.id).get(account)?.["kind"];
+    return kind === "guest" || kind === "agency" ? kind : "company";
+  };
+  const open = (
+    booking: string,
+    account: string,
+    { isMain, title }: { readonly isMain: boolean; readonly title: string }
+  ): FolioRow => {
+    const { text: code } = sequences.next(FOLIO, { prefix: "HS-", width: 6 });
+    const { id } = folios.insert({
+      code,
+      code_key: uniqueKey(code),
+      kind: kindOf(account),
+      booking_id: booking,
+      is_main: isMain,
+      account_id: account,
+      title,
+      opened_on: clock.today(),
+      status: "open",
+      paid: 0,
+    });
+    return need(id as string);
+  };
+  /** The card of who booked: the one chosen, the same name at the same number, or a new one. */
+  const payerOf = ({
+    account_id: chosen,
+    contact_name: name,
+    phone_e164: phone,
+  }: BookingRow): string => {
+    if (chosen !== null) return chosen;
+    const known =
+      phone === ""
+        ? undefined
+        : contacts
+            .suggestDuplicates({ phone, name })
+            .find(
+              ({ contact }) =>
+                contact.phoneE164 === phone &&
+                foldTurkish(contact.name) === foldTurkish(name)
+            )?.contact;
+    if (known !== undefined) return accounts.ensure(known.id).id;
+    return world.record(GUEST.id).save(
+      {
+        id: null,
+        version: null,
+        values: { name, kind: "guest", phone: phone === "" ? null : phone },
+      },
+      null
+    );
+  };
+  const ensure: Folios["ensure"] = (booking) => {
+    const found = mainOf(booking);
+    if (found !== undefined) return found;
+    const head = bookings.need(booking);
+    const account = payerOf(head);
+    // Written even when it names the card already: an undo of an older step stops here.
+    bookings.update(booking, head.version, {
+      account_id: account,
+      has_folio: true,
+    });
+    return open(booking, account, { isMain: true, title: head.contact_name });
+  };
+
+  /** What an account comes to after its lines: its own sums and its debt on the ledger. */
+  const settle = (folio: string): void => {
+    const row = need(folio);
+    const all = linesOf(folio);
+    const sum = (isPaid: boolean): number =>
+      all
+        .filter(({ about }) => (about === "money") === isPaid)
+        .reduce((total, { amount }) => total + amount, 0);
+    const charged = sum(false);
+    const rooms = all
+      .filter(({ about }) => about === "room" || about === "room_discount")
+      .reduce((total, { amount }) => total + amount, 0);
+    if (rooms < 0 || charged < 0)
+      throw accommodationError(
+        "INVALID",
+        "Hesaptaki indirim, kalan ücreti aşıyor; önce indirimi geri alın.",
+        "amount"
+      );
+    const first = all.find(({ about }) => about !== "money");
+    const chargedOn = row.charged_on ?? first?.business_date ?? null;
+    folios.update(folio, row.version, {
+      charged,
+      paid: 0 - sum(true),
+      charged_on: chargedOn,
+    });
+    if (chargedOn === null) return;
+    ledger.setSourceDebt({
+      accountId: row.account_id as AccountId,
+      sourceType: FOLIO,
+      sourceId: folio,
+      amount: charged as Kurus,
+      date: chargedOn,
+      reference: row.code,
+    });
+    // Money taken before the debt was there closes it now.
+    ledger.settle(row.account_id as AccountId);
+  };
+  const insert = (folio: string, line: NewLine): string =>
+    lines.insert({
+      folio_id: folio,
+      business_date: clock.today(),
+      qty: ONE,
+      ...line,
+    })["id"] as string;
+  const write: Folios["write"] = (folio, added) => {
+    needOpen(folio);
+    const ids = added.map((line) => insert(folio, line));
+    settle(folio);
+    return ids;
+  };
+
+  /** The account of the booking a kind of line goes to. */
+  const targetOf = (main: FolioRow, kind: RouteKind): FolioRow => {
+    const { [kind]: routed } = JSON.parse(main.route_json) as Partial<
+      Record<RouteKind, string>
+    >;
+    return routed === undefined ? main : need(routed);
+  };
+  const taxOn = (on: string): number =>
+    lodgingTaxRate(setting<readonly LodgingTaxRate[]>("folio.lodgingTax"), on);
+  /** A line of a room's price, and the lodging tax that goes with it. */
+  const withTax = (folio: string, line: NewLine, on: string): string => {
+    const id = insert(folio, line);
+    const rate = taxOn(on);
+    const amount = lodgingTax(line.amount, rate);
+    if (amount !== 0)
+      insert(folio, {
+        kind: line.kind === "room" ? "lodging_tax" : line.kind,
+        about: "lodging_tax",
+        description: `Konaklama vergisi (%${String(rate / 100)})`,
+        amount,
+        source_type: ACCOMMODATION_RECORD_TYPES.folioLine,
+        source_id: id,
+        ...(line.business_date === undefined
+          ? {}
+          : { business_date: line.business_date }),
+        ...(line.night_on === undefined ? {} : { night_on: line.night_on }),
+      });
+    return id;
+  };
+  /** A stayed room by its number; a room sold by its name has that alone. */
+  const roomNameOf = (bookingRoom: string): string => {
+    const { hidden, room, type } = data.db
+      .prepare(
+        `SELECT m.code AS room, y.name AS type, y.hidden AS hidden FROM accommodation_booking_room r
+         JOIN accommodation_room_type y ON y.id = r.room_type_id
+         JOIN accommodation_room m ON m.id = r.room_id WHERE r.id = ?`
+      )
+      .get(bookingRoom) as { hidden: number; room: string; type: string };
+    return hidden === 1 ? type : `Oda ${room} ${type}`;
+  };
+
+  const dueOf = (
+    row: BookingRoomRow,
+    isLeaving: boolean
+  ): readonly AgreedNight[] =>
+    nightsDue(nightsOfRow(row), {
+      postedUntil: row.posted_until,
+      today: clock.today(),
+      isLeaving,
+    });
+  const postNights: Folios["postNights"] = (row, isLeaving = false) => {
+    const nights = dueOf(row, isLeaving);
+    const last = nights.at(-1);
+    if (last === undefined) return 0;
+    const target = needOpen(targetOf(ensure(row.booking_id), "room").id).id;
+    const name = roomNameOf(row.id);
+    for (const { on, amount } of nights)
+      withTax(
+        target,
+        {
+          kind: "room",
+          about: "room",
+          description: `${name}, ${shownDay(on)} gecesi`,
+          business_date: on,
+          amount,
+          unit_price: amount * PRICE_OF_KURUS,
+          vat_rate: ROOM_VAT,
+          source_type: ACCOMMODATION_RECORD_TYPES.bookingRoom,
+          source_id: row.id,
+          night_on: on,
+        },
+        on
+      );
+    settle(target);
+    bookings.updateRoom(bookings.needRoom(row.id), {
+      posted_until: addDays(last.on, 1),
+    });
+    return nights.length;
+  };
+
+  /** What belongs to a line and goes where it goes: the tax of a night or of a discount. */
+  const withCompanions = (line: FolioLineRow): FolioLineRow[] => [
+    line,
+    ...standing(line.folio_id).filter(
+      ({ about, source_id }) =>
+        source_id === line.id &&
+        (about === "lodging_tax" || about === "extra_discount")
+    ),
+  ];
+  const refuseAlone = ({ about }: FolioLineRow): void => {
+    if (about === "money")
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Tahsilat, ödeyenin hesabında kalır; yanlışsa tahsilatı geri alın."
+      );
+    if (about === "lodging_tax")
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Konaklama vergisi, gecesiyle birlikte değişir."
+      );
+  };
+  const reversal = (
+    line: FolioLineRow,
+    kind: string,
+    description: string,
+    reason: string
+  ): NewLine => ({
+    kind,
+    about: line.about,
+    description,
+    amount: -line.amount,
+    product_id: line.product_id,
+    qty: line.qty,
+    unit_price: line.unit_price,
+    vat_rate: line.vat_rate,
+    source_type: line.source_type,
+    source_id: line.source_id,
+    night_on: line.night_on,
+    reverses_id: line.id,
+    reason,
+  });
+
+  const transfer: Folios["transfer"] = (moved, to) => {
+    const target = needOpen(to);
+    const chosen = moved.map(needLine);
+    const sources = new Set(chosen.map(({ folio_id }) => folio_id));
+    if (sources.has(to))
+      throw accommodationError("INVALID", "Satır zaten bu hesapta.", "to");
+    for (const line of chosen) {
+      refuseAlone(line);
+      if (line.about === "room_discount" || line.about === "extra_discount")
+        throw accommodationError(
+          "WRONG_STATUS",
+          "İndirim taşınmaz; geri alıp öteki hesaba yazın."
+        );
+      const from = needOpen(line.folio_id);
+      let parent: string | null = null;
+      for (const one of withCompanions(line)) {
+        insert(
+          from.id,
+          reversal(
+            one,
+            "transfer_out",
+            `${one.description} → ${target.code}`,
+            ""
+          )
+        );
+        const id = insert(to, {
+          kind: "transfer_in",
+          about: one.about,
+          description: one.description,
+          amount: one.amount,
+          business_date: one.business_date,
+          product_id: one.product_id,
+          qty: one.qty,
+          unit_price: one.unit_price,
+          vat_rate: one.vat_rate,
+          source_type: one.source_type,
+          source_id: parent ?? one.source_id,
+          night_on: one.night_on,
+        });
+        parent ??= id;
+      }
+    }
+    for (const folio of [...sources, to]) settle(folio);
+  };
+
+  /** Whether the booking's rooms still write on this account. */
+  const isWritten = (folio: FolioRow): boolean => {
+    const main = mainOf(folio.booking_id) as FolioRow;
+    const { room, extra } = JSON.parse(main.route_json) as Partial<
+      Record<RouteKind, string>
+    >;
+    const isTarget = folio.is_main === 1 || [room, extra].includes(folio.id);
+    return (
+      isTarget &&
+      bookings
+        .rowsOf(folio.booking_id)
+        .some(({ status }) => status === "active" || status === "in_house")
+    );
+  };
+
+  return {
+    need,
+    ofBooking,
+    ensure,
+    linesOf,
+    standing,
+    write,
+    postExtra: (folio, extra) => {
+      const from = needOpen(folio);
+      // Written on the booking's own account, it goes where the extras go.
+      const target =
+        from.is_main === 1 ? needOpen(targetOf(from, "extra").id) : from;
+      const amount = Math.round(
+        (extra.unitPrice * extra.quantity) / (ONE * PRICE_OF_KURUS)
+      );
+      const [line] = write(target.id, [
+        {
+          kind: "extra",
+          about: "extra",
+          description: extra.description,
+          amount,
+          product_id: extra.product,
+          qty: extra.quantity,
+          unit_price: extra.unitPrice,
+          vat_rate: extra.vatRate,
+        },
+      ]) as [string];
+      return { folio: target.id, line };
+    },
+    discount: (folio, line, amount, reason) => {
+      needOpen(folio);
+      const all = standing(folio);
+      const isRoom = line === null;
+      const of = all.filter(({ id, about }) =>
+        isRoom ? about === "room" : id === line && about === "extra"
+      );
+      const already = all.filter(({ about, source_id }) =>
+        isRoom
+          ? about === "room_discount"
+          : about === "extra_discount" && source_id === line
+      );
+      const left = [...of, ...already].reduce(
+        (sum, each) => sum + each.amount,
+        0
+      );
+      if (amount > left)
+        throw accommodationError(
+          "INVALID",
+          left <= 0
+            ? "Bu hesapta indirim yapılacak ücret yok."
+            : "İndirim, satırların tutarını aşıyor.",
+          "amount"
+        );
+      const [first] = of as [FolioLineRow];
+      const entry: NewLine = {
+        kind: "discount",
+        about: isRoom ? "room_discount" : "extra_discount",
+        description: isRoom
+          ? "Oda ücretinde indirim"
+          : `${first.description}, indirim`,
+        amount: -amount,
+        vat_rate: first.vat_rate,
+        source_type: isRoom ? "" : ACCOMMODATION_RECORD_TYPES.folioLine,
+        source_id: line,
+        reason,
+      };
+      // The tax is on the price that is paid.
+      const id = isRoom
+        ? withTax(folio, entry, first.night_on as string)
+        : insert(folio, entry);
+      settle(folio);
+      return id;
+    },
+    correct: (id, reason, amount) => {
+      const line = needLine(id);
+      refuseAlone(line);
+      needOpen(line.folio_id);
+      if (
+        amount > 0 &&
+        (line.about === "room_discount" || line.about === "extra_discount")
+      )
+        throw accommodationError(
+          "INVALID",
+          "İndirim yalnız geri alınır; doğrusunu yeniden yazın.",
+          "amount"
+        );
+      for (const one of withCompanions(line))
+        insert(
+          line.folio_id,
+          reversal(
+            one,
+            // A line that came from another account is put right here, not sent back.
+            one.kind === "transfer_in" ? "correction" : one.kind,
+            `${one.description} (geri alındı)`,
+            reason
+          )
+        );
+      if (amount > 0) {
+        const entry: NewLine = {
+          kind: "correction",
+          about: line.about,
+          description: line.description,
+          amount,
+          business_date: line.business_date,
+          product_id: line.product_id,
+          vat_rate: line.vat_rate,
+          source_type: line.source_type,
+          source_id: line.source_id,
+          night_on: line.night_on,
+          reason,
+        };
+        if (line.about === "room")
+          withTax(line.folio_id, entry, line.night_on as string);
+        else insert(line.folio_id, entry);
+      }
+      settle(line.folio_id);
+    },
+    transfer,
+    split: (folio, moved, { account, title }) => {
+      const from = needOpen(folio);
+      const added = open(from.booking_id, account ?? from.account_id, {
+        isMain: false,
+        title,
+      }).id;
+      transfer(moved, added);
+      return added;
+    },
+    route: (booking, kind, account) => {
+      const main = ensure(booking);
+      const routes = JSON.parse(main.route_json) as Partial<
+        Record<RouteKind, string>
+      >;
+      const rest = omit(routes, kind);
+      const isOwn = account === null || account === main.account_id;
+      const target = isOwn
+        ? null
+        : (ofBooking(booking).find(
+            ({ account_id, is_main, status }) =>
+              account_id === account && is_main === 0 && status === "open"
+          ) ??
+          open(booking, account, {
+            isMain: false,
+            title: (
+              world.record(GUEST.id).get(account) as Readonly<
+                Record<string, unknown>
+              >
+            )["name"] as string,
+          }));
+      folios.update(main.id, main.version, {
+        route_json: JSON.stringify(
+          target === null ? rest : { ...rest, [kind]: target.id }
+        ),
+      });
+    },
+    postNights,
+    postHouse: () => {
+      const today = clock.today();
+      const rows = data.db
+        .prepare(
+          `SELECT id FROM accommodation_booking_room INDEXED BY accommodation_booking_room_live_idx
+           WHERE status IN ('active','in_house') AND status = 'in_house' AND deleted_at IS NULL
+             AND arrival_on < ?1
+             AND COALESCE(posted_until, arrival_on) < MIN(departure_on, ?1)
+           ORDER BY arrival_on, id`
+        )
+        .all(today) as { id: string }[];
+      return rows.reduce(
+        (count, { id }) => count + postNights(bookings.needRoom(id)),
+        0
+      );
+    },
+    coming: (folio) => {
+      const main = mainOf(folio.booking_id) as FolioRow;
+      if (targetOf(main, "room").id !== folio.id) return 0;
+      const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
+      return bookings
+        .rowsOf(folio.booking_id)
+        .filter(({ status }) => status === "active" || status === "in_house")
+        .reduce((sum, row) => {
+          const from = row.posted_until ?? "";
+          return (
+            sum +
+            withLodgingTax(
+              nightsOfRow(row).filter(({ on }) => on >= from),
+              rates
+            ).total
+          );
+        }, 0);
+    },
+    due: (rows) => {
+      const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
+      const found = new Map<string | null, number>();
+      for (const row of rows) {
+        const main = mainOf(row.booking_id);
+        const target = main === undefined ? null : targetOf(main, "room").id;
+        found.set(
+          target,
+          (found.get(target) ?? 0) +
+            withLodgingTax(dueOf(row, true), rates).total
+        );
+      }
+      return found;
+    },
+    close: (folio, dueOn) => {
+      const row = needOpen(folio);
+      if (isWritten(row))
+        throw accommodationError(
+          "BLOCKED",
+          "Misafir içerideyken ya da beklenirken hesap kapanmaz; önce çıkışını yapın.",
+          undefined,
+          { reason: "inHouse" }
+        );
+      const balance = balanceOf(row);
+      if (row.kind === "guest" && balance !== 0)
+        throw accommodationError(
+          "BLOCKED",
+          balance > 0
+            ? "Hesapta kalan borç var; önce tahsil edin."
+            : "Misafirin fazla ödemesi var; önce iade edin.",
+          undefined,
+          { reason: "openBalance", balance }
+        );
+      const due =
+        row.kind === "guest"
+          ? null
+          : (dueOn ??
+            addDays(clock.today(), setting<number>("folio.companyDueDays")));
+      folios.update(folio, row.version, {
+        status: "closed",
+        closed_on: clock.today(),
+        due_on: due,
+      });
+      if (due !== null && row.charged > 0)
+        ledger.setSourceDebt({
+          accountId: row.account_id as AccountId,
+          sourceType: FOLIO,
+          sourceId: folio,
+          amount: row.charged as Kurus,
+          date: row.charged_on as string,
+          reference: row.code,
+          dueOn: due,
+        });
+    },
+    reopen: (folio) => {
+      const row = need(folio);
+      if (row.status === "open")
+        throw accommodationError("WRONG_STATUS", "Hesap zaten açık.");
+      folios.update(folio, row.version, {
+        status: "open",
+        closed_on: null,
+        due_on: null,
+      });
+    },
+    invoiced: (folio) =>
+      invoicedLines(
+        standing(folio).map((line) => ({
+          id: line.id,
+          about: line.about,
+          description: line.description,
+          quantity: line.qty,
+          unitPrice: line.unit_price,
+          amount: line.amount,
+          vatRate: line.vat_rate,
+          sourceId: line.source_id,
+          nightOn: line.night_on,
+        })),
+        roomNameOf
+      ),
+  };
+};
+
+export type { FolioLineRow, FolioRow, Folios, NewLine, RouteKind };
+export { balanceOf, createFolios, FOLIO };

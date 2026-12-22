@@ -1,0 +1,283 @@
+import type { Kurus } from "@handijitcom/decimal";
+import type { AccountId } from "@handijitcom/domain-party";
+import type { MovementId } from "@handijitcom/domain-treasury";
+import {
+  accommodationError,
+  GUEST,
+  PAYMENT_WAYS,
+} from "@handijitcom/engine-accommodation";
+
+import { balanceOf, FOLIO } from "./folios";
+import type { FolioLineRow, FolioRow, Folios } from "./folios";
+import { money } from "./money";
+import type { AccommodationWorld } from "./world";
+
+type PayMethod = (typeof PAYMENT_WAYS)[number]["value"];
+/** A receipt to be printed: the movement, its number and which paper it is. */
+type Paper = {
+  readonly id: string;
+  readonly number: string | null;
+  readonly output: "payment" | "down-payment";
+};
+
+type Payments = {
+  /** Takes money for an account of a booking; before there is a debt it is a down payment. */
+  readonly collect: (folio: string, amount: number, how: PayMethod) => Paper;
+  /** Takes money from a card's page: the oldest debts close first, open accounts among them. */
+  readonly collectFrom: (
+    guest: string,
+    amount: number,
+    how: PayMethod
+  ) => Paper;
+  /** Gives back what an account was paid too much. */
+  readonly refund: (
+    folio: string,
+    amount: number,
+    how: "cash" | "wire_transfer",
+    reason: string
+  ) => Paper;
+  /** Pays a card what we owe it. */
+  readonly pay: (
+    guest: string,
+    amount: number,
+    how: "cash" | "wire_transfer",
+    note: string
+  ) => Paper;
+  /** Takes a receipt or a payment back, its line on the account with it. */
+  readonly reverse: (movement: string, reason: string) => readonly string[];
+  /** What is left to pay of an account; a closed company's is what its ledger still has open. */
+  readonly leftOf: (folio: FolioRow) => number;
+};
+
+/** The columns a line of the money names its movement by. */
+const MOVEMENT = "treasury.movement";
+const wayOf = (how: PayMethod): string =>
+  (PAYMENT_WAYS.find(({ value }) => value === how) as { label: string }).label;
+
+/** The money of the accounts (engine document section 3.5): treasury writes it, the account shows it. */
+const createPayments = (
+  { clock, data, outputs, record, services }: AccommodationWorld,
+  folios: Folios
+): Payments => {
+  const { party, treasury } = services;
+  const { ledger } = party;
+
+  const paperOf = (movement: string): Paper => {
+    const { kind, number } = treasury.getMovement(movement as MovementId);
+    const output = kind === "down_payment" ? "down-payment" : "payment";
+    outputs.render({ output, record: movement });
+    return { id: movement, number, output };
+  };
+  const ownDebts = (folio: string) =>
+    ledger
+      .sourceDebts({ sourceType: FOLIO, sourceId: folio })
+      .map(({ movement }) => movement)
+      .filter(({ openAmount }) => openAmount > 0);
+  const leftOf: Payments["leftOf"] = (folio) =>
+    folio.kind === "guest" || folio.charged === 0
+      ? balanceOf(folio)
+      : ownDebts(folio.id).reduce((sum, debt) => sum + debt.openAmount, 0);
+  const paymentLine = (
+    movement: string,
+    amount: number,
+    description: string
+  ) => ({
+    kind: "payment",
+    about: "money" as const,
+    description,
+    amount: -amount,
+    source_type: MOVEMENT,
+    source_id: movement,
+  });
+  const needGuest = (guest: string): void => {
+    if (record(GUEST.id).get(guest) === null)
+      throw accommodationError("NOT_FOUND", "Misafir bulunamadı.", "guest");
+  };
+
+  return {
+    leftOf,
+    collect: (id, amount, how) => {
+      const folio = folios.need(id);
+      const isOpen = folio.status === "open";
+      const most = Math.max(
+        0,
+        leftOf(folio) + (isOpen ? folios.coming(folio) : 0)
+      );
+      if (amount > most)
+        throw accommodationError(
+          "INVALID",
+          most === 0
+            ? "Bu hesapta alınacak tutar yok."
+            : `Tutar, kalanı aşıyor; en çok ${money(most)} alınır.`,
+          "amount"
+        );
+      const [debt] = ownDebts(id);
+      const base = {
+        date: clock.today(),
+        amount: amount as Kurus,
+        method: how,
+        description: `${folio.code} ${folio.title}`,
+      };
+      const cashAccountId = treasury.accountFor({ method: how }).id;
+      const accountId = folio.account_id as AccountId;
+      let movement: string;
+      if (debt === undefined)
+        movement = treasury.recordMovement({
+          ...base,
+          kind: "down_payment",
+          accountId: cashAccountId,
+          partyAccountId: accountId,
+          documentRef: folio.code,
+          sourceType: FOLIO,
+          sourceId: id,
+        }).id;
+      else {
+        // Taken for this account, its own debt closes first; what is left, the oldest.
+        movement = ledger.collect({
+          ...base,
+          accountId,
+          cashAccountId,
+          allocate: [
+            {
+              movementId: debt.id,
+              amount: Math.min(amount, debt.openAmount) as Kurus,
+            },
+          ],
+        }).cash.sourceId;
+        ledger.settle(accountId);
+      }
+      if (isOpen)
+        folios.write(id, [
+          paymentLine(
+            movement,
+            amount,
+            `${debt === undefined ? "Kapora" : "Tahsilat"}, ${wayOf(how).toLocaleLowerCase("tr")}`
+          ),
+        ]);
+      return paperOf(movement);
+    },
+    collectFrom: (guest, amount, how) => {
+      needGuest(guest);
+      let left = amount;
+      const parts = ledger
+        .openDebts({ accountId: guest as AccountId, today: clock.today() })
+        .flatMap(({ movement }) => {
+          const part = Math.min(left, movement.openAmount);
+          left -= part;
+          return part === 0 ? [] : [{ movement, part }];
+        });
+      const { cash } = ledger.collect({
+        accountId: guest as AccountId,
+        date: clock.today(),
+        amount: amount as Kurus,
+        cashAccountId: treasury.accountFor({ method: how }).id,
+        method: how,
+        allocate: parts.map(({ movement, part }) => ({
+          movementId: movement.id,
+          amount: part as Kurus,
+        })),
+      });
+      // An account still open shows what was paid of it.
+      for (const { movement, part } of parts) {
+        if (movement.sourceType !== FOLIO) continue;
+        const folio = folios.need(movement.sourceId as string);
+        if (folio.status === "open")
+          folios.write(folio.id, [
+            paymentLine(
+              cash.sourceId,
+              part,
+              `Tahsilat, ${wayOf(how).toLocaleLowerCase("tr")}`
+            ),
+          ]);
+      }
+      return paperOf(cash.sourceId);
+    },
+    refund: (id, amount, how, reason) => {
+      const folio = folios.need(id);
+      const over = -balanceOf(folio);
+      if (amount > over)
+        throw accommodationError(
+          "INVALID",
+          over > 0
+            ? `En çok ${money(over)} iade edilir.`
+            : "Bu hesapta fazla ödeme yok.",
+          "amount"
+        );
+      const { cash } = ledger.pay({
+        accountId: folio.account_id as AccountId,
+        date: clock.today(),
+        amount: amount as Kurus,
+        cashAccountId: treasury.accountFor({ method: how }).id,
+        method: how,
+        description: `${folio.code} iadesi: ${reason}`,
+        allocate: "oldest",
+      });
+      folios.write(id, [
+        {
+          kind: "refund",
+          about: "money",
+          description: `İade, ${wayOf(how).toLocaleLowerCase("tr")}`,
+          amount,
+          source_type: MOVEMENT,
+          source_id: cash.sourceId,
+          reason,
+        },
+      ]);
+      return paperOf(cash.sourceId);
+    },
+    pay: (guest, amount, how, note) => {
+      needGuest(guest);
+      const owed = -ledger.accountSummary(guest as AccountId).balance;
+      if (amount > owed)
+        throw accommodationError(
+          "INVALID",
+          owed > 0
+            ? "Tutar, bu kişiye olan borcunuzu aşıyor."
+            : "Bu kişiye borcunuz yok.",
+          "amount"
+        );
+      return paperOf(
+        ledger.pay({
+          accountId: guest as AccountId,
+          date: clock.today(),
+          amount: amount as Kurus,
+          cashAccountId: treasury.accountFor({ method: how }).id,
+          method: how,
+          ...(note === "" ? {} : { description: note }),
+          allocate: "oldest",
+        }).cash.sourceId
+      );
+    },
+    reverse: (movement, reason) => {
+      const shown = data.db
+        .prepare(
+          `SELECT l.* FROM accommodation_folio_line l WHERE l.source_id = ? AND l.about = 'money'
+             AND l.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM accommodation_folio_line r
+               WHERE r.reverses_id = l.id)`
+        )
+        .all(movement) as FolioLineRow[];
+      const back = treasury.takeBack(movement as MovementId, { reason });
+      for (const line of shown)
+        folios.write(line.folio_id, [
+          {
+            kind: line.kind,
+            about: "money",
+            description: `${line.description} (geri alındı)`,
+            amount: -line.amount,
+            source_type: MOVEMENT,
+            source_id: movement,
+            reverses_id: line.id,
+            reason,
+          },
+        ]);
+      // Money of a closed day goes back with a receipt of its own.
+      for (const row of back)
+        if (row.number !== null)
+          outputs.render({ output: "payment", record: row.id });
+      return back.map(({ id }) => id);
+    },
+  };
+};
+
+export type { Paper, PayMethod, Payments };
+export { createPayments };

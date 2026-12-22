@@ -3,6 +3,12 @@ import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
 
 type Values = Readonly<Record<string, unknown>>;
 type SampleRow = { readonly id: string; readonly version: number } & Values;
+/** What the engine's sample is told besides. */
+type SampleExtra = {
+  /** Nobody has opened the till yet: its past evenings are the sample's to write. */
+  readonly isTillNew: () => boolean;
+};
+type Method = "card" | "cash" | "wire_transfer";
 
 const TYPES = [
   { code: "STD", name: "Standart", adults: 2, children: 1, price: 3_200 },
@@ -31,6 +37,16 @@ const PEOPLE = [
   "Hakan Erdem",
 ] as const;
 const CHANNELS = ["phone", "online", "message", "phone"] as const;
+/** How the guests pay as they leave, in turn. */
+const WAYS: readonly Method[] = ["card", "card", "cash", "wire_transfer"];
+/** What the guests have besides their room, in turn, in liras with VAT. */
+const EXTRAS = [
+  { description: "Minibar", price: 180, vatRate: 2_000 },
+  { description: "Çamaşır", price: 250, vatRate: 2_000 },
+  { description: "Akşam yemeği", price: 650, vatRate: 1_000 },
+] as const;
+/** The evenings the till was counted, back from yesterday. */
+const COUNTED_DAYS = 5;
 /** The rooms whose stays go round; the rest are out of sale now and then. */
 const ROUND = 20;
 
@@ -61,7 +77,10 @@ type Stay = {
  * the house, coming, waiting on an option, cancelled and not shown up. A house that sells its
  * rooms by name has the same rooms without types.
  */
-const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
+const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
+  call,
+  { isTillNew, on, today }
+) => {
   const day = (offset: number): string => addDays(today, offset);
   const add = (channel: string, values: Values): SampleRow =>
     call<{ row: SampleRow }>(`${channel}:save`, values).row;
@@ -110,9 +129,15 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
   const roomAt = (index: number): (typeof rooms)[number] =>
     rooms[index] as (typeof rooms)[number];
 
+  // A house that has a price list keeps it: the sample's bookings then say their own prices.
+  const list = call<{ current: unknown; draft: unknown; history: unknown[] }>(
+    "pricing.tariff.read"
+  );
+  const isPriced = list.draft !== null || list.history.length > 0;
   plan(-40, "09:00", () => {
+    if (isPriced) return;
     const sold = new Map(rooms.map(({ type, price }) => [type, price]));
-    const list = call<SampleRow>("pricing.tariff.save", {
+    const saved = call<SampleRow>("pricing.tariff.save", {
       effectiveFrom: day(-40),
       version: null,
       lines: [...sold].map(([roomTypeId, price]) => ({
@@ -127,8 +152,8 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
       })),
     });
     call("pricing.tariff.publish", {
-      revision: list.id,
-      version: list.version,
+      revision: saved.id,
+      version: saved.version,
     });
   });
 
@@ -152,6 +177,12 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
         departureOn: day(from + nights),
         adults: 1 + (index % 2),
         board: "BB",
+        manual: isPriced
+          ? {
+              total: roomAt(room).price * 100 * nights,
+              reason: "Örnek fiyat",
+            }
+          : null,
       })),
       ...more,
     });
@@ -189,20 +220,66 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
           notices: waiting.map(({ id }) => id),
         });
     });
+  const extra = (booking: string, index: number): void => {
+    const { price, ...line } = EXTRAS[
+      index % EXTRAS.length
+    ] as (typeof EXTRAS)[number];
+    call("folio.post", { booking, ...line, unitPrice: price * 10_000 });
+  };
+  const issue = ({ id, version }: SampleRow): void => {
+    call("billing.invoice.issue", { invoice: id, version });
+  };
+  /** The key back: what the guest still owes is paid as they leave, and their invoice cut. */
+  const leave = (stay: string, method: Method): void => {
+    const { accounts } = call<{
+      accounts: { id: string | null; kind: string; left: number }[];
+    }>("stays.checkOut.preview", { stays: [stay] });
+    const { invoices } = call<{ invoices: SampleRow[] }>("stays.checkOut", {
+      stays: [stay],
+      payments: accounts
+        .filter(({ kind, left }) => kind === "guest" && left > 0)
+        .map(({ id, left }) => ({ folio: id, amount: left, method })),
+      withInvoice: true,
+    });
+    invoices.forEach(issue);
+  };
+  let left = 0;
   /** A stay that began; it ended on its last day unless the guest is still in. */
-  const lived = (stay: Stay, isOver: boolean): void => {
+  const lived = (stay: Stay, isOver: boolean, agency?: string): void => {
     plan(stay.from - 5, "11:00", () => {
       const { id, name } = book([stay]);
+      if (agency !== undefined)
+        call("folio.route", { booking: id, kind: "room", guest: agency });
       let entered = "";
       plan(stay.from, "15:00", () => {
         entered = enter(id, name, stay.room);
+        if (stay.room % 3 === 0) extra(id, stay.room / 3);
       });
       if (isOver)
         plan(stay.from + stay.nights, "10:30", () => {
-          call("stays.checkOut", { stays: [entered] });
+          leave(entered, WAYS[left % WAYS.length] as Method);
+          left += 1;
+          if (agency === undefined) return;
+          const [, folio] = call<SampleRow[]>("folio.ofBooking", {
+            booking: id,
+          });
+          const { invoice } = call<{ invoice: SampleRow }>("folio.close", {
+            folio: (folio as SampleRow).id,
+            dueOn: day(stay.from + stay.nights + 14),
+          });
+          issue(invoice);
         });
     });
   };
+
+  const card = (name: string, kind: string, index: number): SampleRow =>
+    add("party.account", {
+      name,
+      kind,
+      phone: `0555 000 9${String(index)} 00`,
+    });
+  const agency = card("Örnek Tur", "agency", 0);
+  const company = card("Örnek Mühendislik", "company", 1);
 
   // Gone: thirty, two after one another in most rooms.
   for (let index = 0; index < 30; index += 1)
@@ -214,7 +291,9 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
             from: -12 + (index % 5),
             nights: 2 + (index % 4),
           },
-      true
+      true,
+      // Two came through the agency: one of its accounts is past its day.
+      index === 4 || index === 27 ? agency.id : undefined
     );
   // In the house: two leave today, one should have left yesterday.
   for (let room = 0; room < 9; room += 1) {
@@ -236,10 +315,14 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
   plan(-3, "14:00", () => {
     book(
       [15, 16, 17].map((room) => ({ room, from: 6, nights: 3 })),
-      { contactName: "Örnek Mühendislik", groupName: "Bayi toplantısı" }
+      {
+        contactName: company["name"],
+        groupName: "Bayi toplantısı",
+        guest: company.id,
+      }
     );
-    for (let index = 0; index < 8; index += 1)
-      book([
+    for (let index = 0; index < 8; index += 1) {
+      const { id } = book([
         {
           room: index,
           from: 8 + index * 2,
@@ -247,6 +330,16 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
           isRoomLeft: index % 3 === 0,
         },
       ]);
+      // Half of them sent a kapora; the last one brings it today.
+      if (index % 2 === 0)
+        plan(index === 6 ? 0 : -2, "08:30", () =>
+          call("billing.collect", {
+            booking: id,
+            amount: 200_000,
+            method: index === 6 ? "cash" : "wire_transfer",
+          })
+        );
+    }
   });
   // Options: one ran out yesterday, two still wait.
   plan(-2, "16:00", () => {
@@ -281,7 +374,45 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
       reason: "Boya",
     });
   });
+  // What the house spent.
+  for (const [offset, category, amount, note] of [
+    [-20, "Personel", 45_000, "Kat görevlisi"],
+    [-14, "Elektrik, su, doğal gaz", 18_400, "Elektrik"],
+    [-9, "Temizlik ve çamaşır", 6_200, "Çamaşırhane"],
+    [-4, "Mutfak ve kahvaltı", 8_750, "Kahvaltılık"],
+    [-1, "Mutfak ve kahvaltı", 3_100, "Kahvaltılık"],
+  ] as const)
+    plan(offset, "17:00", () =>
+      call("billing.book.add", {
+        kind: "expense",
+        category,
+        amount: amount * 100,
+        method: "wire_transfer",
+        note,
+      })
+    );
   for (let offset = -24; offset < 0; offset += 1) tell(offset);
+  // A till the house opened itself is left as it is.
+  if (isTillNew())
+    for (let ago = COUNTED_DAYS; ago > 0; ago -= 1)
+      plan(-ago, "21:30", () => {
+        const { tills } = call<{
+          tills: {
+            summary: { session: SampleRow; expected: number };
+            comparisons: { label: string; expected: number }[];
+          }[];
+        }>("treasury.session.read");
+        call("treasury.session.close", {
+          counts: tills.map(({ comparisons, summary }) => ({
+            sessionId: summary.session.id,
+            counted: summary.expected,
+            comparisons: comparisons.map((card) => ({
+              ...card,
+              reported: card.expected,
+            })),
+          })),
+        });
+      });
 
   // The oldest first, so that the numbers go by the days; a step may plan later ones.
   while (steps.length > 0) {
@@ -294,4 +425,5 @@ const ACCOMMODATION_SAMPLE: SampleScript = (call, { on, today }) => {
   }
 };
 
+export type { SampleExtra };
 export { ACCOMMODATION_SAMPLE };

@@ -15,9 +15,11 @@ import {
   tariffIssues,
   tariffLines,
   tariffRows,
+  withLodgingTax,
 } from "@handijitcom/engine-accommodation";
 import type {
   BoardCode,
+  LodgingTaxRate,
   Season,
   TariffLine,
 } from "@handijitcom/engine-accommodation";
@@ -417,7 +419,17 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
         input: z
           .object({ ...stayDays, ...party, roomType: id, board })
           .superRefine(isStay),
-        run: (input) => quoteStay(world, input),
+        run: (input) => {
+          const quote = quoteStay(world, input);
+          return {
+            ...quote,
+            /** Added to the price on the account, as its own line. */
+            lodgingTax: withLodgingTax(
+              quote.nights,
+              setting<readonly LodgingTaxRate[]>("folio.lodgingTax")
+            ).tax,
+          };
+        },
       }),
       "pricing.setup": operation({
         input: nothing,

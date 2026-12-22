@@ -47,6 +47,28 @@ it("refuses a rule that does not hold", () => {
       { code: "b", name: "Bayram", from: "08-01", to: "08-10" },
     ])
   ).toBeDefined();
+  const tax = (from: string, to: string | null, rate = 100) => ({
+    from,
+    to,
+    rate,
+  });
+  const taxes = (...list: ReturnType<typeof tax>[]): string | undefined =>
+    refused("folio.lodgingTax", list)?.message;
+  expect(taxes(tax("2027-02-01", "2027-01-01"))).toContain("önce olamaz");
+  for (const [first, second] of [
+    [tax("2027-01-01", null), tax("2028-01-01", null)],
+    [tax("2027-06-01", "2027-12-31"), tax("2027-01-01", "2027-06-01")],
+    [tax("2027-06-01", "2027-12-31"), tax("2027-01-01", null)],
+  ] as const)
+    expect(taxes(first, second)).toContain("iki kez");
+  call(
+    "core.settings.save",
+    save("folio.lodgingTax", [
+      tax("2028-01-01", null, 200),
+      tax("2027-01-01", "2027-12-31"),
+      tax("2026-01-01", "2026-12-31"),
+    ])
+  );
   call("core.settings.save", save("sample.note", "x"));
 });
 

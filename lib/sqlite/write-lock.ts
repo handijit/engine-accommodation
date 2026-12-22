@@ -9,7 +9,12 @@ import { EngineError } from "@handijitcom/engine-kit";
 type RowLocks = Readonly<Record<string, (row: Row) => string | null>>;
 
 /** The engine's own locks. An accounting period's is `createPeriodLockGuard` of `access`. */
-const ROW_LOCKS: RowLocks = Object.freeze({});
+const ROW_LOCKS: RowLocks = Object.freeze({
+  treasury_session: ({ status }: Row) =>
+    status === "closed"
+      ? "Bu günün kasası kapandı; kapanmış gün değişmez."
+      : null,
+});
 
 /**
  * Runs before every write of the open file, the undo's and the import's among them: a locked row

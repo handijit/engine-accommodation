@@ -1,12 +1,19 @@
 import {
   accommodationError,
   assignRooms,
+  cancelFee,
+  GUEST,
+  withLodgingTax,
   BOOKING,
   BOOKING_ROOM,
   nightCount,
   ROOM,
 } from "@handijitcom/engine-accommodation";
-import type { StayDays } from "@handijitcom/engine-accommodation";
+import type {
+  CancelRule,
+  LodgingTaxRate,
+  StayDays,
+} from "@handijitcom/engine-accommodation";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   operation,
@@ -22,7 +29,9 @@ import type {
   Bookings,
   NightAmount,
 } from "../bookings";
+import type { Folios } from "../folios";
 import {
+  amount,
   board,
   day,
   id,
@@ -192,6 +201,11 @@ const bookingRecord = (
           "CONFLICT",
           "Konaklaması olan rezervasyon silinmez."
         );
+      if (bookings.need(booking).has_folio === 1)
+        throw accommodationError(
+          "CONFLICT",
+          "Hesabı açılmış rezervasyon silinmez; iptal edin."
+        );
       bookings.remove(booking, seen);
     },
   };
@@ -266,9 +280,10 @@ const change = roomRequest.extend({ bookingRoom: id, version });
 /** `bookings`: a booking from the first call to its end, and the rooms it is given. */
 const bookingsModule = (
   world: AccommodationWorld,
-  bookings: Bookings
+  bookings: Bookings,
+  folios: Folios
 ): OperationTable => {
-  const { bridge, clock, data, house, operations } = world;
+  const { bridge, clock, data, house, operations, setting } = world;
 
   const needActive = (bookingRoom: string): BookingRoomRow => {
     const row = bookings.needRoom(bookingRoom);
@@ -351,6 +366,26 @@ const bookingsModule = (
     for (const row of open) bookings.updateRoom(row, { status });
     bookings.settle(booking, why);
   };
+  /** What the house's own rule keeps of a booking given up today, and what was paid of it. */
+  const feeOf = (booking: string) => ({
+    fee: cancelFee(
+      setting<CancelRule | null>("bookings.cancelRule"),
+      bookings
+        .rowsOf(booking)
+        .filter(({ status }) => status === "active")
+        .map((row) => ({
+          arrivalOn: row.arrival_on,
+          nights: JSON.parse(row.nights_json) as NightAmount[],
+        })),
+      clock.today()
+    ),
+    paid: folios.ofBooking(booking).reduce((sum, folio) => sum + folio.paid, 0),
+  });
+  const taxOf = (nights: readonly NightAmount[]): number =>
+    withLodgingTax(
+      nights,
+      setting<readonly LodgingTaxRate[]>("folio.lodgingTax")
+    ).tax;
 
   return {
     ...bridge(BOOKING, bookingRecord(world, bookings)),
@@ -374,6 +409,17 @@ const bookingsModule = (
             throw accommodationError("NOT_FOUND", "Rezervasyon bulunamadı.");
           return {
             booking: row,
+            /** The lodging tax of the rooms that stand, which is added to their price. */
+            lodgingTax: bookings
+              .rowsOf(booking)
+              .filter(
+                ({ status }) => status !== "cancelled" && status !== "no_show"
+              )
+              .reduce(
+                (sum, each) =>
+                  sum + taxOf(JSON.parse(each.nights_json) as NightAmount[]),
+                0
+              ),
             rooms: bookings.rowsOf(booking).map((each) => ({
               ...(world.record(BOOKING_ROOM.id).get(each.id) as object),
               boardLabel: boardLabel(each.board_code),
@@ -399,11 +445,26 @@ const bookingsModule = (
         input: z.object({ booking: id }),
         undo: "Rezervasyon kesinleşti",
         run: ({ booking }) => {
-          const { status, version: seen } = bookings.need(booking);
+          const {
+            account_id: guest,
+            status,
+            version: seen,
+          } = bookings.need(booking);
           if (status !== "option")
             throw accommodationError(
               "WRONG_STATUS",
               "Yalnız opsiyonlu rezervasyon kesinleştirilir."
+            );
+          if (
+            guest !== null &&
+            world.record(GUEST.id).get(guest)?.["deposit_required"] === true &&
+            feeOf(booking).paid <= 0
+          )
+            throw accommodationError(
+              "BLOCKED",
+              "Bu misafirden kapora istenir; önce kaporayı alın.",
+              undefined,
+              { reason: "depositRequired" }
             );
           bookings.update(booking, seen, { status: "confirmed" });
         },
@@ -526,6 +587,40 @@ const bookingsModule = (
           const row = needActive(bookingRoom);
           bookings.updateRoom(row, { status: "cancelled" });
           bookings.settle(row.booking_id, why);
+        },
+      }),
+      "bookings.cancel.preview": operation({
+        input: z.object({ booking: id }),
+        run: ({ booking }) => {
+          bookings.need(booking);
+          return feeOf(booking);
+        },
+      }),
+      // What is kept goes on the account: a ledger's row, so it is corrected there, not undone.
+      "bookings.cancelWithFee": operation({
+        input: z.object({
+          booking: id,
+          reason: z.string().trim().max(300).default(""),
+          isNoShow: z.boolean().default(false),
+          fee: amount,
+        }),
+        write: true,
+        run: ({ booking, reason: why, isNoShow, fee }) => {
+          if (!isNoShow && why.length < 3)
+            throw accommodationError("INVALID", "Nedenini yazın.", "reason");
+          end(
+            booking,
+            isNoShow ? "no_show" : "cancelled",
+            isNoShow ? "Gelmedi" : why
+          );
+          folios.write(folios.ensure(booking).id, [
+            {
+              kind: "fee",
+              about: "fee",
+              description: isNoShow ? "Gelmedi kesintisi" : "İptal kesintisi",
+              amount: fee,
+            },
+          ]);
         },
       }),
       "bookings.cancel": operation({

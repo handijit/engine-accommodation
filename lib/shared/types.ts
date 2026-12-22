@@ -4,6 +4,8 @@ const ACCOMMODATION_RECORD_TYPES = Object.freeze({
   bookingRoom: "accommodation.booking_room",
   stay: "accommodation.stay",
   room: "accommodation.room",
+  folio: "accommodation.folio",
+  folioLine: "accommodation.folio_line",
 } as const);
 
 /** A state's colour on the screens (`ux/accommodation.md` section 2). */

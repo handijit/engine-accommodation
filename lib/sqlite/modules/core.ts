@@ -15,7 +15,7 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { BusinessType } from "@handijitcom/engine-accommodation";
 
-import { board } from "../input";
+import { board, day } from "../input";
 import type { AccommodationWorld } from "../world";
 
 /** A message text of Ayarlar › Mesaj metinleri: never empty. */
@@ -80,6 +80,37 @@ const childRates = z
     });
   });
 
+const lodgingTax = z
+  .array(
+    z.object({
+      from: day,
+      to: day.nullable(),
+      rate: z
+        .number({ error: "Oranı yazın." })
+        .int()
+        .min(1, "Oranı yazın.")
+        .max(10_000, "Oran en çok %100 olabilir."),
+    })
+  )
+  .max(20)
+  .superRefine((list, context) => {
+    list.forEach(({ from, to }, index) => {
+      const issue = (path: string, message: string): void =>
+        context.addIssue({ code: "custom", path: [index, path], message });
+      if (to !== null && to < from)
+        issue("to", "Bitiş başlangıçtan önce olamaz.");
+      if (
+        list.some(
+          (other, at) =>
+            at < index &&
+            (other.to === null || other.to >= from) &&
+            (to === null || to >= other.from)
+        )
+      )
+        issue("from", "Bu günlerin oranı iki kez yazılmış.");
+    });
+  });
+
 /** The rule of a setting's value, by its key; the defaults keep to theirs. */
 const SCHEMAS: Readonly<Partial<Record<string, z.ZodType>>> = {
   "core.businessType": once,
@@ -91,6 +122,26 @@ const SCHEMAS: Readonly<Partial<Record<string, z.ZodType>>> = {
     .int()
     .min(1, "En az 1 saat olmalı.")
     .max(720, "En çok 720 saat olabilir."),
+  "bookings.cancelRule": z
+    .object({
+      freeDays: z
+        .number({ error: "Kaç gün öncesine kadar, yazın." })
+        .int()
+        .min(0)
+        .max(365),
+      nights: z
+        .number({ error: "Kaç gecelik bedel kesileceğini yazın." })
+        .int()
+        .min(1, "En az 1 gece yazın.")
+        .max(30, "En çok 30 gece yazılır."),
+    })
+    .nullable(),
+  "folio.companyDueDays": z
+    .number()
+    .int()
+    .min(0, "Gün sayısını yazın.")
+    .max(365, "En çok 365 gün olabilir."),
+  "folio.lodgingTax": lodgingTax,
   "pricing.seasons": seasons,
   "pricing.boards": z.array(board).min(1, "En az bir pansiyon tipi seçin."),
   "pricing.weekendNights": z.array(z.number().int().min(0).max(6)).max(7),

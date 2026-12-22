@@ -14,27 +14,19 @@ import type {
 import { SLEEPS, sleptAfter } from "./calendar";
 import { nightsSql } from "./modules/bookings";
 import { roomTitle } from "./modules/rooms";
+import { choices, words } from "./report-parts";
+import { collections, income, openAccounts, seasons } from "./reports-money";
 import type { AccommodationWorld } from "./world";
 
-type Option = { readonly value: string; readonly label: string };
 type Range = { readonly from: string | null; readonly to: string | null };
 
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "bookings", label: "Doluluk ve rezervasyon" },
+  { id: "folio", label: "Hesaplar" },
+  { id: "billing", label: "Para" },
   { id: "stays", label: "Misafir" },
 ]);
-
-/** A choice column in the user's words. */
-const words = (column: string, options: readonly Option[]): string =>
-  `CASE ${column} ${options
-    .map(
-      ({ value, label }) =>
-        `WHEN '${value}' THEN '${label.replace(/'/g, "''")}'`
-    )
-    .join(" ")} ELSE '' END`;
-const choices = (options: readonly Option[]): Option[] =>
-  options.map(({ label }) => ({ value: label, label }));
 
 /** What a night is sold for, out of its room's own nights; one stayed over has no price yet. */
 const NIGHT_AMOUNT = `COALESCE((SELECT json_extract(n.value, '$.amount') FROM json_each(nights.nights_json) n
@@ -190,7 +182,9 @@ const cancellations = (): ReportDefinition => ({
   source: `SELECT b.id AS id, b.cancelled_on AS cancelled_on, b.arrival_on AS arrival_on, b.code AS code,
       b.contact_name AS name, ${words("b.channel", CHANNELS)} AS channel,
       CASE b.status WHEN 'no_show' THEN 'Gelmedi' ELSE 'İptal' END AS state,
-      b.cancel_reason AS reason, ${nightsSql("b")} AS nights, b.total AS amount
+      b.cancel_reason AS reason, ${nightsSql("b")} AS nights, b.total AS amount,
+      (SELECT COALESCE(SUM(l.amount), 0) FROM accommodation_folio f JOIN accommodation_folio_line l ON l.folio_id = f.id
+        WHERE f.booking_id = b.id AND l.about = 'fee') AS fee
     FROM accommodation_booking b WHERE b.deleted_at IS NULL AND b.status IN ('cancelled','no_show')`,
   rowKey: "id",
   columns: [
@@ -203,6 +197,7 @@ const cancellations = (): ReportDefinition => ({
     { key: "state", label: "Durum", kind: "text" },
     { key: "reason", label: "Neden", kind: "text" },
     { key: "amount", label: "Tutar", kind: "money", total: "sum" },
+    { key: "fee", label: "Kesinti", kind: "money", total: "sum" },
   ],
   filters: [
     {
@@ -263,13 +258,17 @@ const nationalities = (today: () => string): ReportDefinition => ({
 });
 
 /** The engine's reports: the screen, printout and Excel of each come from its definition. */
-const accommodationReports = ({
-  clock,
-}: AccommodationWorld): readonly ReportDefinition[] => [
-  occupancy(clock.today),
+const accommodationReports = (
+  world: AccommodationWorld
+): readonly ReportDefinition[] => [
+  occupancy(world.clock.today),
   upcoming(),
   cancellations(),
-  nationalities(clock.today),
+  income(),
+  openAccounts(world.clock.today),
+  collections(),
+  seasons(world),
+  nationalities(world.clock.today),
 ];
 
 export { accommodationReports, REPORT_GROUPS };

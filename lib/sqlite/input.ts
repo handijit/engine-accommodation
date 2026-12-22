@@ -13,6 +13,8 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tarih yazın.");
 const version = z.number().int();
 const reason = z.string().trim().min(3, "Nedenini yazın.").max(300);
 const kurus = z.number().int().min(0).max(100_000_000_000);
+/** Money that moves: never nothing. */
+const amount = kurus.min(1, "Tutarı yazın.");
 /** An operation that asks for nothing. */
 const nothing = z.object({}).optional();
 const phone = z
@@ -60,6 +62,7 @@ const party = {
 const stayDays = { arrivalOn: day, departureOn: day };
 
 export {
+  amount,
   board,
   day,
   id,

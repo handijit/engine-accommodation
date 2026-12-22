@@ -1,5 +1,6 @@
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
+import { addDays } from "@handijitcom/date";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import {
   accommodationError,
@@ -11,6 +12,7 @@ import {
   NOTICE,
   OCCUPANT,
   omit,
+  roomConflicts,
 } from "@handijitcom/engine-accommodation";
 import type { GuestIdentity } from "@handijitcom/engine-accommodation";
 import { EngineError } from "@handijitcom/engine-kit";
@@ -21,14 +23,20 @@ import {
   tableView,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { foldTurkish } from "@handijitcom/tr";
 import { z } from "zod";
 
 import type { BookingRoomRow, Bookings } from "../bookings";
-import { day, id, reason } from "../input";
+import { balanceOf } from "../folios";
+import type { Folios } from "../folios";
+import { amount, day, id, reason } from "../input";
+import type { Invoicing } from "../invoicing";
+import { money } from "../money";
+import type { Payments } from "../payments";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { between, has, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
-import { roomTitle } from "./rooms";
+import { refuseTaken, roomTitle } from "./rooms";
 
 type StayRow = Row & {
   readonly id: string;
@@ -128,12 +136,22 @@ const guestInput = z.object({
   motherName: line.default(""),
   isWithParent: z.boolean().default(false),
 });
+const leaving = z.array(id).min(1, "Çıkan odayı seçin.").max(100);
 type GuestInput = z.infer<typeof guestInput>;
 
 /** `stays`: who is in the house, from the key given to the key back. */
 const staysModule = (
   world: AccommodationWorld,
-  bookings: Bookings
+  bookings: Bookings,
+  {
+    folios,
+    invoicing,
+    payments,
+  }: {
+    readonly folios: Folios;
+    readonly invoicing: Invoicing;
+    readonly payments: Payments;
+  }
 ): OperationTable => {
   const { bridge, clock, data, house, operations, services } = world;
   const stays = createStore(data, ACCOMMODATION_TABLE.stay);
@@ -247,9 +265,14 @@ const staysModule = (
     if (head.account_id === null)
       bookings.update(booking, head.version, { account_id: account });
     const card = world.record(GUEST.id).get(account) as RecordServiceRow;
+    // A card without a number is the first guest's when it has their name: a kapora opened it.
     const isOwn =
       card["kind"] === "guest" &&
-      [null, first.idNo].includes(card["tax_number"] as string | null);
+      (card["tax_number"] === first.idNo ||
+        (card["tax_number"] === null &&
+          (known === card.id ||
+            foldTurkish(card["name"] as string) ===
+              foldTurkish(`${first.firstName} ${first.lastName}`))));
     return isOwn
       ? (
           services.party.accounts.get(account as AccountId) as {
@@ -455,13 +478,72 @@ const staysModule = (
           return { stay: next };
         },
       }),
-      "stays.checkOut": operation({
-        // The rooms of one booking that leave together leave at once.
-        input: z.object({
-          stays: z.array(id).min(1, "Çıkan odayı seçin.").max(100),
-        }),
-        undo: "Çıkış yapıldı",
+      // What the check-out opens on: each account with the nights that will be written on it.
+      "stays.checkOut.preview": operation({
+        input: z.object({ stays: leaving }),
         run: ({ stays: left }) => {
+          const rows = left.map((stay) =>
+            bookings.needRoom(needOpen(stay).booking_room_id)
+          );
+          const due = folios.due(rows);
+          const booking = rows[0]?.booking_id as string;
+          const found = folios.ofBooking(booking);
+          const others = bookings
+            .rowsOf(booking)
+            .filter((row) => !rows.some((one) => one.id === row.id));
+          return {
+            isLast: !others.some(({ status }) => status === "in_house"),
+            isOver: !others.some(({ status }) =>
+              ["in_house", "active"].includes(status)
+            ),
+            accounts: [
+              // No account yet: the nights will open the booking's own.
+              ...(due.has(null)
+                ? [
+                    {
+                      id: null,
+                      code: null,
+                      title: bookings.need(booking).contact_name,
+                      kind: "guest",
+                      left: due.get(null) as number,
+                    },
+                  ]
+                : []),
+              ...found
+                .filter(({ status }) => status === "open")
+                .map((folio) => ({
+                  id: folio.id as string | null,
+                  code: folio.code as string | null,
+                  title: folio.title,
+                  kind: folio.kind as string,
+                  left: balanceOf(folio) + (due.get(folio.id) ?? 0),
+                })),
+            ],
+          };
+        },
+      }),
+      "stays.checkOut": operation({
+        // The rooms of one booking that leave together leave at once, paid for as they do.
+        input: z.object({
+          stays: leaving,
+          payments: z
+            .array(
+              z.object({
+                /** Null: the booking's own account. */
+                folio: id.nullable().default(null),
+                amount,
+                method: z.enum(["cash", "card", "wire_transfer"], {
+                  error: "Ödeme türünü seçin.",
+                }),
+              })
+            )
+            .max(20)
+            .default([]),
+          /** The guest's account closes with the booking, its invoice drafted. */
+          withInvoice: z.boolean().default(false),
+        }),
+        write: true,
+        run: ({ stays: left, payments: given, withInvoice }) => {
           for (const stay of left) {
             const open = needOpen(stay);
             stays.update(open.id, open.version, {
@@ -470,10 +552,100 @@ const staysModule = (
             });
             for (const guest of guestsOf(open.id))
               notice(guest["id"] as string, "check_out");
+            folios.postNights(bookings.needRoom(open.booking_room_id), true);
             const row = bookings.needRoom(open.booking_room_id);
             bookings.updateRoom(row, { status: "checked_out" });
             bookings.settle(row.booking_id);
           }
+          const { booking_id: booking } = bookings.needRoom(
+            (stays.get(left[0] as string) as StayRow).booking_room_id
+          );
+          const papers = given.map(({ folio, amount: paid, method }) =>
+            payments.collect(folio ?? folios.ensure(booking).id, paid, method)
+          );
+          const rows = bookings.rowsOf(booking);
+          const isLeft = (status: string): boolean =>
+            rows.some((row) => row.status === status);
+          if (isLeft("in_house")) return { papers, invoices: [] };
+          const own = folios
+            .ofBooking(booking)
+            .filter(
+              ({ kind, status }) => kind === "guest" && status === "open"
+            );
+          const isOver = !isLeft("active");
+          const owing = own.find((folio) =>
+            isOver ? balanceOf(folio) !== 0 : balanceOf(folio) > 0
+          );
+          if (owing !== undefined) {
+            const balance = balanceOf(owing);
+            throw accommodationError(
+              "BLOCKED",
+              balance > 0
+                ? `Hesapta ${money(balance)} kalan var; tahsil edilmeden çıkış yapılmaz.`
+                : `Misafire ${money(-balance)} iade edilecek; önce hesabından iade edin.`,
+              undefined,
+              { reason: "openBalance", folio: owing.id, balance }
+            );
+          }
+          if (!isOver) return { papers, invoices: [] };
+          return {
+            papers,
+            invoices: own.flatMap(({ id: folio }) => {
+              folios.close(folio, null);
+              const drafted = withInvoice ? invoicing.draft(folio) : null;
+              return drafted === null ? [] : [drafted];
+            }),
+          };
+        },
+      }),
+      // A guest who left by mistake, or came back for the night: today's check-out is taken back.
+      "stays.checkOut.reverse": operation({
+        input: z.object({ bookingRoom: id }),
+        write: true,
+        run: ({ bookingRoom }) => {
+          const row = bookings.needRoom(bookingRoom);
+          const today = clock.today();
+          const [last] = stays.list({
+            where: "booking_room_id = ? AND left_on IS NOT NULL",
+            params: [bookingRoom],
+            orderBy: "checked_out_at DESC, id DESC",
+            limit: 1,
+          }) as StayRow[];
+          if (
+            row.status !== "checked_out" ||
+            last === undefined ||
+            last.left_on !== today
+          )
+            throw accommodationError(
+              "WRONG_STATUS",
+              "Yalnız bugün yapılan çıkış geri alınır."
+            );
+          const tonight = {
+            arrivalOn: today,
+            departureOn: addDays(today, 1),
+            except: bookingRoom,
+          };
+          refuseTaken(
+            roomConflicts(last.room_id, tonight, house.planOf(tonight)),
+            "bookingRoom"
+          );
+          for (const folio of folios.ofBooking(row.booking_id))
+            if (folio.status === "closed" && folio.kind === "guest") {
+              invoicing.dropDraft(folio.id);
+              folios.reopen(folio.id);
+            }
+          stays.update(last.id, last.version, {
+            left_on: null,
+            checked_out_at: null,
+          });
+          for (const guest of guestsOf(last.id))
+            for (const told of notices.list({
+              where: "stay_guest_id = ? AND kind = 'check_out'",
+              params: [guest["id"] as string],
+            }))
+              notices.remove(told["id"] as string, told["version"] as number);
+          bookings.updateRoom(row, { status: "in_house" });
+          bookings.settle(row.booking_id);
         },
       }),
       "stays.notice.markManual": operation({

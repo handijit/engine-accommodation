@@ -10,16 +10,23 @@ import type {
 
 import { createBookings } from "./bookings";
 import { ACCOMMODATION_MIGRATION_CHAIN } from "./chain";
+import { createFolios } from "./folios";
+import { createInvoicing } from "./invoicing";
+import { billingModule } from "./modules/billing";
 import { bookingsModule } from "./modules/bookings";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { folioModule } from "./modules/folio";
 import { partyModule } from "./modules/party";
 import { pricingModule } from "./modules/pricing";
 import { roomsModule } from "./modules/rooms";
 import { sampleModule } from "./modules/sample";
+import type { SampleExtra } from "./sample";
 import { shellModule } from "./modules/shell";
 import { staysModule } from "./modules/stays";
 import { transferModule } from "./modules/transfer";
+import { registerOutputs } from "./outputs";
+import { createPayments } from "./payments";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { AccommodationWorld } from "./world";
@@ -34,7 +41,7 @@ type AccommodationDataHostOptions = {
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (world: AccommodationWorld) => OperationTable;
-    readonly sample?: SampleScript;
+    readonly sample?: SampleScript<SampleExtra>;
     /** The rows of its own tables that may not change any more. */
     readonly locks?: RowLocks;
   };
@@ -42,7 +49,7 @@ type AccommodationDataHostOptions = {
   readonly now?: () => number;
 };
 
-const NO_SAMPLE: SampleScript = () => undefined;
+const NO_SAMPLE: SampleScript<SampleExtra> = () => undefined;
 
 /** The data process's host of a program on the engine, over `data.sqlite`. */
 const createAccommodationDataHost = ({
@@ -66,19 +73,27 @@ const createAccommodationDataHost = ({
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
       const bookings = createBookings(world);
+      const folios = createFolios(world, bookings);
+      const invoicing = createInvoicing(world, folios);
+      const payments = createPayments(world, folios);
+      const money = { folios, invoicing, payments };
       const operations = {
         ...coreModule(world),
         ...partyModule(world),
         ...roomsModule(world),
         ...pricingModule(world),
-        ...bookingsModule(world, bookings),
-        ...staysModule(world, bookings),
+        ...billingModule(world, money),
+        ...bookingsModule(world, bookings, folios),
+        ...folioModule(world, money),
+        ...staysModule(world, bookings, money),
         ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),
-        ...sampleModule(world, sector.sample ?? NO_SAMPLE),
+        ...sampleModule(world, sector.sample ?? NO_SAMPLE, folios),
         ...sector.operations?.(world),
       };
+      registerOutputs(world, bookings, folios);
+      world.services.invoices.ensureSeries();
       world.outputs.install();
       return operations;
     },

@@ -1,8 +1,9 @@
+import { ALL_RECORDS } from "@handijitcom/engine-accommodation";
 import { ACCOMMODATION_SAMPLE } from "@handijitcom/engine-accommodation/sqlite";
 import { describe, expect, it } from "vitest";
 
-import { openHouse } from "../support/house";
-import type { House } from "../support/house";
+import { on, openHouse, tl } from "../support/house";
+import type { House, Row, Values } from "../support/house";
 
 const count = (house: House, record: string, filters = {}): number =>
   house.list(record, { filters }).total;
@@ -12,7 +13,30 @@ const WRITTEN = [
   "bookings.booking",
   "stays.guest",
   "stays.notice",
+  "party.account",
+  "folio.folio",
+  "billing.payment",
+  "billing.invoice",
 ];
+/** A hotel with one room of its own, and a guest of its own in it since yesterday. */
+const ownHouse = () => {
+  const house = open();
+  const type = house.type("Bizim oda");
+  const room = house.room(type, "901");
+  house.prices([{ roomTypeId: type.id, price: tl(1_000) }]);
+  const booking = house.book([house.want(type, 0, 3)]);
+  const stay = house.checkIn(booking, room);
+  house.days(1);
+  return { ...house, booking, stay };
+};
+const pay = (house: House, booking: string, amount: number) =>
+  house.call<{ id: string }>("billing.collect", {
+    booking,
+    amount,
+    method: "cash",
+  });
+const cash = (house: House): number =>
+  house.engine().services.treasury.accountFor({ method: "cash" }).balance;
 const open = (): House =>
   openHouse({ sector: { sample: ACCOMMODATION_SAMPLE } });
 
@@ -33,8 +57,18 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     // With the one awaited since yesterday, and the one who should have left.
     expect(figures).toMatchObject({ arrivals: 5, departures: 3 });
     expect(new Set(items.map(({ group }) => group))).toEqual(
-      new Set(["expired", "late-arrival", "overstay", "unassigned"])
+      new Set([
+        "expired",
+        "late-arrival",
+        "overdue",
+        "overstay",
+        "owing",
+        "unassigned",
+      ])
     );
+    // Its nights are written with it: the coming night finds nothing left of them.
+    expect(house.call("folio.postNights")).toEqual({ nights: 0 });
+    expect(count(house, "billing.payment", { date: { from: on(0) } })).toBe(1);
     house.call("sample.clear");
     for (const record of [...WRITTEN, "rooms.room-type"])
       expect(count(house, record)).toBe(0);
@@ -49,7 +83,200 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     expect(
       house.today().items.some(({ group }) => group === "unassigned")
     ).toBe(false);
+    // A room sold by its name is called by that alone on the account.
+    const [folio] = house.list("folio.folio").rows as [Row];
+    expect(
+      house
+        .call<{ lines: { description: string }[] }>("folio.detail", {
+          folio: folio.id,
+        })
+        .lines.map(({ description }) => description)
+        .filter((said) => said.startsWith("Oda "))
+    ).toEqual([]);
     house.call("sample.clear");
     for (const record of WRITTEN) expect(count(house, record)).toBe(0);
+  });
+
+  it("leaves the till and the guests of the house as they were", () => {
+    const house = ownHouse();
+    pay(house, house.booking.id, tl(700));
+    for (let round = 0; round < 2; round += 1) {
+      house.call("sample.load");
+      house.call("sample.clear");
+      expect(count(house, "bookings.booking")).toBe(1);
+      expect(count(house, "billing.payment")).toBe(1);
+      expect(cash(house)).toBe(tl(700));
+    }
+    // Money taken while the sample is there stays when it goes.
+    house.call("sample.load");
+    pay(house, house.booking.id, tl(300));
+    house.call("sample.clear");
+    expect(cash(house)).toBe(tl(1_000));
+    expect(
+      house.call<Row[]>("folio.ofBooking", { booking: house.booking.id })
+    ).toMatchObject([{ charged: tl(1_000) + 909, paid: tl(1_000) }]);
+  });
+
+  type Deed = (house: House) => readonly (readonly [string, string])[];
+  const inHouse = (house: House): Row =>
+    house.list("bookings.booking", { filters: { state: ["in_house"] } })
+      .rows[0] as Row;
+  const DEEDS: Readonly<Record<string, Deed>> = {
+    "takes money for a stay": (house) => {
+      const { id } = inHouse(house);
+      const paper = pay(house, id, tl(100));
+      return [
+        ["bookings.booking", id],
+        ["billing.payment", paper.id],
+      ];
+    },
+    "writes a minibar on an account": (house) => {
+      const { id } = inHouse(house);
+      const { folio } = house.call<{ folio: string }>("folio.post", {
+        booking: id,
+        description: "Minibar",
+        unitPrice: tl(50) * 100,
+      });
+      return [
+        ["bookings.booking", id],
+        ["folio.folio", folio],
+      ];
+    },
+    "books a room": (house) => {
+      const [type] = house.list("rooms.room-type").rows as [Row];
+      const { id } = house.book([house.want(type, 40, 2)]);
+      return [
+        ["bookings.booking", id],
+        ["rooms.room-type", type.id],
+      ];
+    },
+    "collects an agency's debt": (house) => {
+      const [agency] = house.list("party.account", { search: "Örnek Tur" })
+        .rows as [Row];
+      house.call("billing.collect", {
+        guest: agency.id,
+        amount: tl(5_000),
+        method: "wire_transfer",
+      });
+      return [["party.account", agency.id]];
+    },
+    "gives an invoice back": (house) => {
+      const [invoice] = house.list("billing.invoice").rows as [Row];
+      const back = house.call<Row>("billing.invoice.return", {
+        invoice: invoice.id,
+      });
+      house.call("billing.invoice.issue", {
+        invoice: back.id,
+        version: back.version,
+      });
+      return [
+        ["billing.invoice", invoice.id],
+        ["billing.invoice", back.id],
+      ];
+    },
+  };
+  it.each(Object.entries(DEEDS))("stays where the house %s", (_deed, work) => {
+    const house = open();
+    house.call("sample.load");
+    const loaded = count(house, "bookings.booking");
+    const kept = work(house);
+    house.call("sample.clear");
+    const { db } = house.engine().data;
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("SELECT 1 FROM data_sample").all()).toEqual([]);
+    for (const [record, id] of kept)
+      expect(house.get(record, id)).toMatchObject({ id });
+    // Only what was built on is left, and every page of it opens.
+    expect(count(house, "bookings.booking")).toBeLessThan(loaded / 2);
+    for (const { channel } of ALL_RECORDS)
+      for (const { id } of house.list(channel, { limit: 100 }).rows)
+        house.get(channel, id);
+    for (const booking of house.list("bookings.booking", { limit: 100 }).rows)
+      expect(house.detail(booking).rooms.length).toBeGreaterThan(0);
+    for (const { id } of house.list("folio.folio", { limit: 100 }).rows)
+      house.call("folio.detail", { folio: id });
+    for (const { id } of house.list("billing.invoice", { limit: 100 }).rows)
+      house.call("outputs.render", { output: "invoice", record: id });
+    house.today();
+    // Every account says what its lines and its ledger say.
+    expect(
+      db
+        .prepare(
+          `SELECT * FROM (SELECT f.id, f.charged - f.paid AS left, (SELECT SUM(l.amount)
+              FROM accommodation_folio_line l WHERE l.folio_id = f.id) AS said FROM accommodation_folio f)
+           WHERE left <> COALESCE(said, 0)`
+        )
+        .all()
+    ).toEqual([]);
+    expect(
+      db
+        .prepare(
+          `SELECT * FROM (SELECT b.debit - b.credit AS balance, (SELECT SUM(CASE m.side WHEN 'debit'
+              THEN m.amount ELSE -m.amount END) FROM party_movement m WHERE m.account_id = b.account_id) AS said
+            FROM party_balance b) WHERE balance <> COALESCE(said, 0)`
+        )
+        .all()
+    ).toEqual([]);
+  });
+
+  it("leaves the file as it was, a year of nights later", () => {
+    const house = open();
+    const { db } = house.engine().data;
+    /** Every row of every table but the journal, which forgets nothing, and the tills' balances. */
+    const file = (): Values =>
+      Object.fromEntries(
+        (
+          db
+            .prepare(
+              `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN ('data_journal', 'treasury_balance')
+                 AND name NOT LIKE '%fts%'`
+            )
+            .all() as { name: string }[]
+        ).map(({ name }) => [
+          name,
+          db
+            .prepare(`SELECT * FROM "${name}"`)
+            .all()
+            .map((row) => ({ ...row, updated_at: null })),
+        ])
+      );
+    // The till, the bank and the POS stay the house's once they are opened.
+    house.call("treasury.session.read");
+    const { treasury } = house.engine().services;
+    for (const method of ["card", "wire_transfer"] as const)
+      treasury.accountFor({ method });
+    const before = file();
+    house.call("sample.load");
+    for (let week = 0; week < 52; week += 1) {
+      house.days(7);
+      house.call("folio.postNights");
+    }
+    house.call("sample.clear");
+    expect(file()).toEqual(before);
+    expect(
+      db.prepare("SELECT 1 FROM treasury_balance WHERE balance <> 0").all()
+    ).toEqual([]);
+  });
+
+  it("writes a copy of any of its records, or refuses it in a sentence", () => {
+    const house = open();
+    house.call("sample.load");
+    let copied = 0;
+    for (const { channel, fields } of ALL_RECORDS)
+      for (const row of house.list(channel, { limit: 30 }).rows) {
+        const values = Object.fromEntries(
+          Object.entries(fields)
+            .filter(([, { readOnly }]) => readOnly !== true)
+            .map(([name]) => [name, row[name]])
+        );
+        const said = house.engine().ops[`${channel}:save`]?.({
+          ...values,
+          id: null,
+          version: null,
+        }) as { ok: boolean; message?: string };
+        expect(said.ok || (said.message as string).length > 10).toBe(true);
+        copied += 1;
+      }
+    expect(copied).toBeGreaterThan(40);
   });
 });

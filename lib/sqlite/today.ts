@@ -2,12 +2,21 @@ import { addDays } from "@handijitcom/date";
 import { freeByNight } from "@handijitcom/engine-accommodation";
 
 import { roomTitle } from "./modules/rooms";
+import { LEFT } from "./modules/folio";
+import { money, shownDay } from "./money";
 import type { AccommodationWorld } from "./world";
 
-/** Something that waits on Bugün: a line with the booking it opens. */
+/** Something that waits on Bugün: a line with the booking it opens, or the account. */
 type TodayItem = {
   readonly group:
-    "expired" | "late-arrival" | "overstay" | "overbooked" | "unassigned";
+    | "expired"
+    | "late-arrival"
+    | "overstay"
+    | "owing"
+    | "refund"
+    | "overdue"
+    | "overbooked"
+    | "unassigned";
   readonly id: string;
   readonly record: string;
   readonly title: string;
@@ -26,8 +35,6 @@ type TodayFigures = {
 
 /** The most lines of one kind; the lists hold the rest. */
 const MOST = 50;
-
-const shownDay = (day: string): string => day.split("-").reverse().join(".");
 
 type Line = {
   readonly id: string;
@@ -85,6 +92,40 @@ const readToday = ({
       tone,
     }));
 
+  /** Accounts that ask for something: money to take, to give back, or past its day. */
+  const accounts = (
+    group: "owing" | "refund" | "overdue",
+    condition: string,
+    text: (left: number, due: string) => string,
+    ...params: string[]
+  ): TodayItem[] =>
+    (
+      db
+        .prepare(
+          `SELECT t.id AS id, t.code AS code, t.title AS name, t.due_on AS due, ${LEFT} AS "left"
+           FROM accommodation_folio t WHERE t.deleted_at IS NULL AND ${condition}
+           ORDER BY t.opened_on, t.id LIMIT ${String(MOST)}`
+        )
+        .all(...params) as {
+        id: string;
+        code: string;
+        name: string;
+        due: string | null;
+        left: number;
+      }[]
+    ).map(({ id, code, name, due, left }) => ({
+      group,
+      id: `${group}:${id}`,
+      record: id,
+      title: `${name} · ${code}`,
+      text: text(left, due ?? ""),
+      tone: group === "overdue" ? "danger" : "warning",
+    }));
+  /** The rooms of an open account's booking: whether one is in that state. */
+  const hasRoom = (state: string): string =>
+    `EXISTS (SELECT 1 FROM accommodation_booking_room r WHERE r.booking_id = t.booking_id
+      AND r.deleted_at IS NULL AND ${state})`;
+
   const tonight = { arrivalOn: today, departureOn: addDays(today, 1) };
   const plan = house.planOf(tonight);
   const types = new Set(plan.rooms.map(({ typeId }) => typeId));
@@ -135,6 +176,25 @@ const readToday = ({
         const [on = "", time = ""] = until.split("T");
         return `Opsiyonu ${shownDay(on)} ${time}'de doldu; kesinleştirin ya da iptal edin.`;
       }),
+      ...accounts(
+        "overdue",
+        `t.status = 'closed' AND t.due_on < ?1 AND ${LEFT} > 0`,
+        (left, due) =>
+          `${money(left)} kaldı; ödeme tarihi ${shownDay(due)} idi.`,
+        today
+      ),
+      ...accounts(
+        "owing",
+        `t.status = 'open' AND t.kind = 'guest' AND t.charged > t.paid AND (${hasRoom("r.status = 'in_house' AND r.departure_on <= ?1")}
+          OR NOT ${hasRoom("r.status IN ('active','in_house')")})`,
+        (left) => `Çıkıyor ya da çıktı; ${money(left)} tahsil edilecek.`,
+        today
+      ),
+      ...accounts(
+        "refund",
+        `t.status = 'open' AND t.paid > t.charged AND NOT ${hasRoom("r.status IN ('active','in_house')")}`,
+        (left) => `Fazla ödemesi var; ${money(-left)} iade edilecek.`
+      ),
       ...items(
         "overbooked",
         "danger",

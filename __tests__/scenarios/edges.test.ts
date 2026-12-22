@@ -50,6 +50,7 @@ describe("who is in and who is told of", () => {
       book,
       call,
       checkIn,
+      checkOut,
       days,
       firstRoom,
       list,
@@ -62,7 +63,7 @@ describe("who is in and who is told of", () => {
     const count = (channel: string, filters: object): number =>
       list(channel, { filters }).total;
     days(1);
-    call("stays.checkOut", { stays: [stay] });
+    checkOut([stay]);
     expect(count("stays.guest", { "in-house": true })).toBe(1);
     expect(count("stays.guest", { "in-house": false })).toBe(1);
     expect(count("stays.notice", { state: ["overdue"] })).toBe(2);

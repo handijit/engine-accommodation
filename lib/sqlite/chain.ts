@@ -1,7 +1,10 @@
 import { DOC_TEMPLATE_MODULE } from "@handijitcom/doc-template/sqlite";
+import { COMMERCIAL_DOCUMENT_MODULE } from "@handijitcom/domain-commercial-document/sqlite";
 import { PARTY_MODULE } from "@handijitcom/domain-party/sqlite";
 import { PRICING_MODULE } from "@handijitcom/domain-pricing/sqlite";
 import { PRODUCT_MODULE } from "@handijitcom/domain-product/sqlite";
+import { TAX_MODULE } from "@handijitcom/domain-tax/sqlite";
+import { TREASURY_MODULE } from "@handijitcom/domain-treasury/sqlite";
 import { defineEngineModule } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -20,8 +23,11 @@ const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
   REPORT_MODULE,
   DOC_TEMPLATE_MODULE,
   PARTY_MODULE,
+  TAX_MODULE,
   PRODUCT_MODULE,
   PRICING_MODULE,
+  COMMERCIAL_DOCUMENT_MODULE,
+  TREASURY_MODULE,
 ];
 
 /** The engine's own module. */

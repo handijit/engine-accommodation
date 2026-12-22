@@ -45,6 +45,20 @@ export {
   CHANNELS,
   SEGMENTS,
 } from "./shared/records/bookings";
+export {
+  BOOK_CATEGORIES,
+  INVOICE,
+  MOVEMENT_KINDS,
+  PAYMENT,
+  PAYMENT_WAYS,
+} from "./shared/records/billing";
+export {
+  FOLIO_KINDS,
+  FOLIO_LINE_KINDS,
+  FOLIO_RECORD,
+  FOLIO_STATE_TONES,
+  FOLIO_STATES,
+} from "./shared/records/folio";
 export { GUEST, GUEST_KINDS, PREFERENCE_FIELDS } from "./shared/records/party";
 export { EXTRA, EXTRA_PER, PRICE } from "./shared/records/pricing";
 export { BLOCK, BLOCK_KINDS, ROOM, ROOM_TYPE } from "./shared/records/rooms";

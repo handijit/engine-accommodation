@@ -100,6 +100,8 @@ describe("a form", () => {
         "board",
         "price",
       ],
+      // The day it is issued.
+      invoice: ["date"],
     };
     const left = ALL_RECORDS.filter(({ id }) => id !== "season_price")
       .map(({ id, fields }) => [

@@ -63,6 +63,7 @@ type BookingRoomRow = Row & {
   readonly price_manual: number;
   readonly manual_reason: string;
   readonly overbook_reason: string;
+  readonly posted_until: string | null;
   readonly status: string;
 };
 type BookingRow = Row & {
@@ -74,6 +75,7 @@ type BookingRow = Row & {
   readonly contact_name: string;
   readonly phone_e164: string;
   readonly cancel_reason: string;
+  readonly has_folio: number;
 };
 
 type Bookings = {
@@ -230,9 +232,25 @@ const createBookings = (world: AccommodationWorld): Bookings => {
               on >= arrivalOn && on < departureOn && (isSameSale || on < today)
           );
     const nights = nightsOf(days);
+    // A night on the account is changed there: an agreed total is that of the others.
+    const written = kept.filter(
+      ({ on }) => on < (previous?.posted_until ?? "")
+    );
+    const isWritten = new Set(written.map(({ on }) => on));
+    const agree = (total: number): NightAmount[] => {
+      const open = nights.filter((on) => !isWritten.has(on));
+      const rest = total - sum(written);
+      if (open.length === 0 || rest < 0)
+        throw accommodationError(
+          "INVALID",
+          "Geçen geceler hesaba yazıldı; onların tutarını hesaptan düzeltin.",
+          "manual.total"
+        );
+      return [...written, ...spread(open, rest)];
+    };
     const priced =
       manual !== null
-        ? spread(nights, manual.total)
+        ? agree(manual.total)
         : kept.length === nights.length
           ? kept
           : quoteStay(world, {

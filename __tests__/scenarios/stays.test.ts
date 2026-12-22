@@ -115,6 +115,7 @@ describe("a stay", () => {
       book,
       call,
       checkIn,
+      checkOut,
       days,
       detail,
       get,
@@ -182,7 +183,7 @@ describe("a stay", () => {
         reason: "Gürültü",
       }).message
     ).toContain("Çıkış günü gelmiş");
-    call("stays.checkOut", { stays: [next] });
+    checkOut([next]);
     expect(issue("stays.checkOut", { stays: [next] }).code).toBe(
       "WRONG_STATUS"
     );

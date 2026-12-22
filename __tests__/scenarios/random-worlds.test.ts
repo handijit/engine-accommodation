@@ -1,6 +1,10 @@
 // Houses that nobody planned: random days of random desk work, and after every step what must
 // hold of a house (engine document section 3.4).
-import { freeByNight, nightsOf } from "@handijitcom/engine-accommodation";
+import {
+  freeByNight,
+  lodgingTax,
+  nightsOf,
+} from "@handijitcom/engine-accommodation";
 import type { AccommodationWorld } from "@handijitcom/engine-accommodation/sqlite";
 import { createTestWorld } from "@handijitcom/engine-accommodation/testing";
 import type { TestWorld } from "@handijitcom/engine-accommodation/testing";
@@ -16,6 +20,7 @@ type World = {
   readonly clock: { now: number };
   readonly types: readonly string[];
   readonly rooms: readonly string[];
+  readonly company: string;
 };
 type Id = { readonly id: string };
 
@@ -58,7 +63,19 @@ const setup = (): World => {
     revision: draft.id,
     version: draft.version,
   });
-  return { host, engine: engine as AccommodationWorld, clock, types, rooms };
+  const company = save("party.account", {
+    name: "Örnek Turizm",
+    kind: "company",
+    phone: null,
+  });
+  return {
+    host,
+    engine: engine as AccommodationWorld,
+    clock,
+    types,
+    rooms,
+    company,
+  };
 };
 
 /** What each operation has done somewhere, so that a world of refusals does not pass. */
@@ -115,6 +132,9 @@ const room = (world: World, random: Random) => {
   };
 };
 const ROOMS = "accommodation_booking_room WHERE deleted_at IS NULL";
+const FOLIOS =
+  "SELECT id, account_id, booking_id FROM accommodation_folio WHERE deleted_at IS NULL";
+const WAYS = ["cash", "card", "wire_transfer"] as const;
 let people = 0;
 const person = () => ({
   firstName: "Ali",
@@ -236,7 +256,168 @@ const STEPS: Readonly<Record<string, Step>> = {
         room: random.pick(world.rooms),
         reason: "Gürültü",
       });
-    else attempt(world, "stays.checkOut", { stays: [row.id] });
+    else {
+      const { accounts } = world.host.call<{
+        accounts: { id: string | null; kind: string; left: number }[];
+      }>("stays.checkOut.preview", { stays: [row.id] });
+      attempt(world, "stays.checkOut", {
+        stays: [row.id],
+        payments: accounts
+          .filter(({ kind, left }) => kind === "guest" && left > 0)
+          .map(({ id, left }) => ({
+            folio: id,
+            amount: left,
+            method: random.pick(WAYS),
+          })),
+        withInvoice: random.chance(0.5),
+      });
+    }
+  },
+  "stays.checkOut.reverse": (world, random) => {
+    const row = pickRow<Id>(
+      world,
+      random,
+      `SELECT id FROM ${ROOMS} AND status = 'checked_out'`
+    );
+    if (row !== undefined)
+      attempt(world, "stays.checkOut.reverse", { bookingRoom: row.id });
+  },
+  "folio.postNights": (world) => {
+    attempt(world, "folio.postNights", {});
+  },
+  "folio.post": (world, random) => {
+    const booking = pickRow<Id>(
+      world,
+      random,
+      "SELECT id FROM accommodation_booking WHERE deleted_at IS NULL"
+    );
+    if (booking !== undefined)
+      attempt(world, "folio.post", {
+        booking: booking.id,
+        description: "Minibar",
+        quantity: random.int(1, 40_000),
+        unitPrice: random.int(1, 9_999_999),
+        vatRate: random.pick([100, 1_000, 2_000]),
+      });
+  },
+  "folio.line": (world, random) => {
+    const row = pickRow<{ id: string; folio_id: string; amount: number }>(
+      world,
+      random,
+      "SELECT id, folio_id, amount FROM accommodation_folio_line"
+    );
+    if (row === undefined) return;
+    const amount = random.int(1, Math.max(1, Math.abs(row.amount)));
+    const other = pickRow<Id>(world, random, FOLIOS);
+    const { folio_id: folio, id: line } = row;
+    const [channel, input] = random.pick<readonly [string, object]>([
+      ["folio.correct", { line, amount: random.chance(0.5) ? amount : 0 }],
+      ["folio.discount", { folio, line: null, amount }],
+      ["folio.discount", { folio, line, amount }],
+      ["folio.transfer", { lines: [line], to: other?.id }],
+      [
+        "folio.split",
+        {
+          folio,
+          lines: [line],
+          title: "Öteki",
+          guest: random.chance(0.5) ? world.company : null,
+        },
+      ],
+    ]);
+    attempt(world, channel, { reason: "Yanlış yazıldı", ...input });
+  },
+  "folio.route": (world, random) => {
+    const booking = pickRow<Id>(
+      world,
+      random,
+      "SELECT id FROM accommodation_booking WHERE deleted_at IS NULL"
+    );
+    if (booking !== undefined)
+      attempt(world, "folio.route", {
+        booking: booking.id,
+        kind: random.pick(["room", "extra"]),
+        guest: random.chance(0.7) ? world.company : null,
+      });
+  },
+  "folio.close": (world, random) => {
+    const folio = pickRow<Id>(world, random, FOLIOS);
+    if (folio !== undefined)
+      attempt(world, random.pick(["folio.close", "folio.reopen"]), {
+        folio: folio.id,
+        withInvoice: random.chance(0.5),
+      });
+  },
+  "billing.invoice.issue": (world, random) => {
+    const invoice = pickRow<Id & { version: number }>(
+      world,
+      random,
+      "SELECT id, version FROM commercialdocument_document WHERE deleted_at IS NULL"
+    );
+    if (invoice !== undefined)
+      attempt(world, "billing.invoice.issue", {
+        invoice: invoice.id,
+        version: invoice.version,
+      });
+  },
+  "billing.collect": (world, random) => {
+    const folio = pickRow<Id & { account_id: string; booking_id: string }>(
+      world,
+      random,
+      FOLIOS
+    );
+    const booking = pickRow<Id>(
+      world,
+      random,
+      "SELECT id FROM accommodation_booking WHERE deleted_at IS NULL"
+    );
+    if (booking !== undefined)
+      attempt(world, "billing.collect", {
+        ...random.pick([
+          { booking: booking.id },
+          { folio: folio?.id ?? null, booking: booking.id },
+          { guest: folio?.account_id ?? world.company },
+        ]),
+        amount: random.int(1, 400_000),
+        method: random.pick(WAYS),
+      });
+  },
+  "billing.refund": (world, random) => {
+    const folio = pickRow<Id & { over: number }>(
+      world,
+      random,
+      "SELECT id, paid - charged AS over FROM accommodation_folio WHERE paid > charged"
+    );
+    if (folio !== undefined)
+      attempt(world, "billing.refund", {
+        folio: folio.id,
+        amount: random.int(1, folio.over),
+        method: "cash",
+        reason: "Fazla ödeme",
+      });
+  },
+  "billing.collect.reverse": (world, random) => {
+    const row = pickRow<Id>(
+      world,
+      random,
+      "SELECT id FROM treasury_movement WHERE deleted_at IS NULL AND party_account_id IS NOT NULL"
+    );
+    if (row !== undefined)
+      attempt(world, "billing.collect.reverse", {
+        movement: row.id,
+        reason: "Yanlış yazıldı",
+      });
+  },
+  "treasury.session.close": (world) => {
+    const { tills } = world.host.call<{
+      tills: { summary: { session: Id; expected: number } }[];
+    }>("treasury.session.read", {});
+    attempt(world, "treasury.session.close", {
+      counts: tills.map(({ summary }) => ({
+        sessionId: summary.session.id,
+        counted: Math.max(0, summary.expected),
+      })),
+    });
   },
   day: ({ clock }) => {
     clock.now += DAY_MS;
@@ -349,6 +530,99 @@ const INVARIANTS: readonly {
       ).toEqual([]);
     },
   },
+  {
+    // Section 3.4/5.
+    name: "an account is what its lines add up to, and one debt says the same",
+    check: (world) => {
+      expect(
+        readAll(
+          world,
+          `SELECT * FROM (SELECT f.code, f.charged, f.paid, f.kind, f.status,
+            COALESCE((SELECT SUM(l.amount) FROM accommodation_folio_line l
+              WHERE l.folio_id = f.id AND l.about <> 'money'), 0) AS written,
+            COALESCE((SELECT SUM(l.amount) FROM accommodation_folio_line l
+              WHERE l.folio_id = f.id AND l.about = 'money'), 0) AS money,
+            COALESCE((SELECT SUM(CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END) FROM party_movement m
+              WHERE m.source_type = 'accommodation.folio' AND m.source_id = f.id), 0) AS debt
+          FROM accommodation_folio f) WHERE charged <> written OR paid <> -money OR debt <> charged
+            OR charged < 0 OR (kind = 'guest' AND status = 'closed' AND charged <> paid)`
+        )
+      ).toEqual([]);
+    },
+  },
+  {
+    name: "a payer owes what was charged less what was paid",
+    check: (world) => {
+      expect(
+        readAll(
+          world,
+          `SELECT * FROM (SELECT a.id, COALESCE((SELECT b.debit - b.credit FROM party_balance b
+              WHERE b.account_id = a.id), 0) AS balance,
+            COALESCE((SELECT SUM(CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END) FROM party_movement m
+              WHERE m.account_id = a.id), 0) AS moved,
+            COALESCE((SELECT SUM(f.charged) FROM accommodation_folio f WHERE f.account_id = a.id), 0)
+              - COALESCE((SELECT SUM(m.amount) FROM treasury_movement m
+                WHERE m.party_account_id = a.id AND m.deleted_at IS NULL), 0) AS said
+          FROM party_account a) WHERE balance <> said OR balance <> moved`
+        )
+      ).toEqual([]);
+    },
+  },
+  {
+    // Section 3.4/6.
+    name: "a night is charged once, with its tax",
+    check: (world) => {
+      const standing = `accommodation_folio_line l WHERE l.reverses_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM accommodation_folio_line r WHERE r.reverses_id = l.id)`;
+      expect(
+        readAll(
+          world,
+          `SELECT l.source_id, l.night_on FROM ${standing} AND l.about = 'room'
+           GROUP BY 1, 2 HAVING COUNT(*) > 1`
+        )
+      ).toEqual([]);
+      const taxes = new Map(
+        readAll<{ source_id: string; amount: number }>(
+          world,
+          `SELECT l.source_id, l.amount FROM ${standing} AND l.about = 'lodging_tax'`
+        ).map(({ source_id, amount }) => [source_id, amount])
+      );
+      const priced = readAll<{ id: string; amount: number }>(
+        world,
+        `SELECT l.id, l.amount FROM ${standing} AND l.about IN ('room','room_discount')`
+      );
+      for (const { id, amount } of priced)
+        expect(taxes.get(id) ?? 0, id).toBe(lodgingTax(amount, 100) + 0);
+      expect(
+        [...taxes.keys()].filter((id) => !priced.some((one) => one.id === id))
+      ).toEqual([]);
+    },
+  },
+  {
+    name: "an invoice says what its account was charged",
+    check: (world) => {
+      const drafts = readAll<Id>(
+        world,
+        `SELECT id FROM commercialdocument_document WHERE deleted_at IS NULL`
+      );
+      for (const { id } of drafts) {
+        const { document, folio } = world.host.call<{
+          document: { totals: { payable: number } };
+          folio: string;
+        }>("billing.invoice.detail", { invoice: id });
+        const [sum] = readAll<{ status: string; total: number }>(
+          world,
+          `SELECT f.status AS status, SUM(CASE WHEN l.about IN ('money','fee') THEN 0 ELSE l.amount END) AS total
+           FROM accommodation_folio f JOIN accommodation_folio_line l ON l.folio_id = f.id
+           WHERE f.id = '${folio}'`
+        );
+        expect(sum).toEqual({
+          status: "closed",
+          total: document.totals.payable,
+        });
+      }
+    },
+  },
 ];
 
 it("keeps every random house whole", () => {
@@ -380,7 +654,7 @@ it("keeps every random house whole", () => {
         { length: Number(process.env["SEEDS"] ?? 200) },
         (_, index) => index + 1
       ),
-      length: 40,
+      length: 60,
       ops: [
         "bookings.create",
         "bookings.create",
@@ -391,6 +665,10 @@ it("keeps every random house whole", () => {
     })
   ).toEqual([]);
   expect([...done].sort()).toEqual([
+    "billing.collect",
+    "billing.collect.reverse",
+    "billing.invoice.issue",
+    "billing.refund",
     "bookings.assignRoom",
     "bookings.autoAssign",
     "bookings.cancel",
@@ -399,10 +677,21 @@ it("keeps every random house whole", () => {
     "bookings.confirm",
     "bookings.create",
     "bookings.noShow",
+    "folio.close",
+    "folio.correct",
+    "folio.discount",
+    "folio.post",
+    "folio.postNights",
+    "folio.reopen",
+    "folio.route",
+    "folio.split",
+    "folio.transfer",
     "rooms.block:save",
     "stays.checkIn",
     "stays.checkOut",
+    "stays.checkOut.reverse",
     "stays.moveRoom",
+    "treasury.session.close",
     "undo",
   ]);
 }, 600_000);

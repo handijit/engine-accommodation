@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { day, id } from "../input";
 import { ACCOMMODATION_TABLE } from "../schema";
+import { STATEMENT_SOURCES } from "../statement";
 import type { AccommodationWorld } from "../world";
 
 /** The texts `accommodation_guest` keeps beside a card, by the record's field. */
@@ -235,7 +236,7 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
         }),
         run: ({ guest, ...range }) =>
           customerStatement(
-            { ledger: party.ledger, sources: new Map() },
+            { ledger: party.ledger, sources: STATEMENT_SOURCES },
             need(guest).id as AccountId,
             range as { from?: string }
           ),

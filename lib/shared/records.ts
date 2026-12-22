@@ -1,6 +1,8 @@
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
 import { BOOKING, BOOKING_ROOM } from "./records/bookings";
+import { INVOICE, PAYMENT } from "./records/billing";
+import { FOLIO_RECORD } from "./records/folio";
 import { GUEST } from "./records/party";
 import { EXTRA, PRICE } from "./records/pricing";
 import { BLOCK, ROOM, ROOM_TYPE } from "./records/rooms";
@@ -19,6 +21,9 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   PRICE,
   BOOKING,
   BOOKING_ROOM,
+  FOLIO_RECORD,
+  PAYMENT,
+  INVOICE,
   OCCUPANT,
   NOTICE,
 ] as unknown as readonly RecordDefinition[]);

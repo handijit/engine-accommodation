@@ -1,0 +1,152 @@
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
+
+/** A labelled box of the theme (`hd-field`). */
+const field = (label: string, value: string, look = ""): string =>
+  `<div class="hd-field${look}"><div class="hd-field__label">${label}</div><div class="hd-field__value">${value}</div></div>`;
+const WIDE = " hd-field--2";
+
+/**
+ * Kapora makbuzu (TBK md. 177, 178): the money binds the bargain and comes off the price; it is
+ * no forfeit, and the paper never says it is not given back.
+ */
+const downPayment = (isRoll: boolean): TemplateDefinition => ({
+  key: isRoll
+    ? "accommodation.down-payment-roll"
+    : "accommodation.down-payment",
+  name: "Kapora makbuzu",
+  kind: "receipt",
+  paper: isRoll ? "receipt-80" : "A5-landscape",
+  source: `{{> letterhead}}
+{{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
+<p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}</p>
+<p>{{party}} adlı müşteriden, {{description}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
+<p>Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.</p>
+${ACCOUNT_LINE_PARTIAL}
+<div class="hd-signs"><div><span class="hd-sign__title">Teslim alan: {{company.name}}</span></div></div>
+{{> footer}}`,
+});
+
+/** Konaklama hesap dökümü: an account line by line, no invoice. */
+const FOLIO_STATEMENT: TemplateDefinition = {
+  key: "accommodation.folio-statement",
+  name: "Konaklama hesap dökümü",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<div class="hd-boxes">
+${field("Hesap", "{{folio.code}}", " hd-field--key")}
+${field("Ad", "{{folio.name}}", WIDE)}
+${field("Tarih", "{{today | day}}")}
+${field("Rezervasyon", '{{folio.booking | default:"–"}}')}
+${field("Oda", '{{folio.rooms | default:"–"}}')}
+${field("Giriş ve çıkış", '{{folio.days | default:"–"}}', WIDE)}
+</div>
+<table class="hd-table">
+<thead><tr><th>Tarih</th><th>Açıklama</th><th class="hd-num">Borç</th><th class="hd-num">Ödenen</th></tr></thead>
+<tbody>
+{{#each lines as line}}
+<tr><td>{{line.date | day}}</td><td>{{line.description}}</td><td class="hd-num">{{#if line.hasCharge}}{{line.charge | money}}{{/if}}</td><td class="hd-num">{{#if line.hasPaid}}{{line.paid | money}}{{/if}}</td></tr>
+{{/each}}
+<tr><td></td><td><strong>Toplam</strong></td><td class="hd-num"><strong>{{charged | money}}</strong></td><td class="hd-num"><strong>{{paid | money}}</strong></td></tr>
+</tbody>
+</table>
+{{#if hasComing}}<p>Kalan geceler için {{coming | money}} daha yazılacak.</p>{{/if}}
+<p>Bu döküm fatura yerine geçmez.</p>
+${ACCOUNT_LINE_PARTIAL}
+{{> footer}}`,
+};
+
+/** Rezervasyon teyidi (`metinler/accommodation.md` section 1). */
+const CONFIRMATION: TemplateDefinition = {
+  key: "accommodation.confirmation",
+  name: "Rezervasyon teyidi",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<p>No: <strong>{{code}}</strong> · Tarih: {{today | day}}</p>
+<p><strong>Tesis:</strong> {{firm}}, {{company.address}}, {{company.phone}}</p>
+<p><strong>Misafir:</strong> {{guest.name}}{{#if guest.phone}}, {{guest.phone}}{{/if}}</p>
+<table class="hd-table">
+<thead><tr><th>Oda</th><th>Giriş</th><th>Çıkış</th><th>Kişi</th><th>Pansiyon</th><th class="hd-num">Bedel</th></tr></thead>
+<tbody>
+{{#each rooms as room}}
+<tr><td>{{room.name}}</td><td>{{room.from | day}} {{checkIn}}</td><td>{{room.to | day}} {{checkOut}}</td><td>{{room.people}}</td><td>{{room.board}}</td><td class="hd-num">{{room.nights}} gece = {{room.total | money}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+<p><strong>Bedel (vergiler dahil):</strong> {{total | money}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}</p>
+{{#if optionText}}<p><strong>Opsiyon:</strong> Bu rezervasyon {{optionText}} tarihine kadar tutulur; o zamana kadar kesinleştirilmezse geçerli değildir.</p>{{/if}}
+<ul>
+{{#if hasRule}}
+<li>Girişten {{rule.freeDays}} gün öncesine kadar yapılan iptalde ödediğiniz tutarın tamamı iade edilir.</li>
+<li>Daha geç iptalde ya da gelmemeniz hâlinde en çok {{rule.nights}} gecelik bedel kesilir; oda yeniden satılırsa kesinti yapılmaz.</li>
+{{else}}
+<li>İptalde ya da gelmemeniz hâlinde kesinti yapılmaz; ödediğiniz tutarın tamamı iade edilir.</li>
+{{/if}}
+<li>Tesis rezervasyonu karşılayamazsa ödediğiniz tutarın tamamını hemen iade eder.</li>
+<li>Bu teyitteki bedel artırılmaz. Girişte bütün misafirlerin kimliği istenir.</li>
+</ul>
+{{> footer}}`,
+};
+
+/** Kayıt kartı (`metinler/accommodation.md` section 2; 1774 md. 2 and ek 1). */
+const REGISTRATION_CARD: TemplateDefinition = {
+  key: "accommodation.registration-card",
+  name: "Kayıt kartı",
+  kind: "report",
+  paper: "A5",
+  source: `{{> letterhead}}
+<p><strong>Oda {{room}}</strong> · {{from | day}} – {{to | day}}</p>
+<table class="hd-table">
+<thead><tr><th>Ad soyad</th><th>Kimlik ya da pasaport no</th><th>Uyruk</th><th>Doğum tarihi</th></tr></thead>
+<tbody>
+{{#each guests as guest}}
+<tr><td>{{guest.name}}</td><td>{{guest.idNo}}</td><td>{{guest.nationality}}</td><td>{{guest.birthOn | day}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+<p>Araç plakası: ........................</p>
+<p>Değerli eşyanızı saklanması için resepsiyona bırakabilirsiniz. Tesisin yanınızda getirdiğiniz eşyaya ilişkin kanuni sorumluluğu saklıdır.</p>
+<p><strong>Kişisel verileriniz:</strong> Veri sorumlusu {{firm}}, {{company.address}}. Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç). Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz; fatura bilgisi Gelir İdaresi Başkanlığı'na ve mali müşavire gider. 6698 sayılı Kanunun 11. maddesindeki haklarınız için resepsiyondan ayrıntılı metni isteyebilir, yukarıdaki adrese yazabilirsiniz.</p>
+<p>Okudum, bilgilendirildim.</p>
+<div class="hd-signs"><div><div class="hd-sign__title">Misafir</div><div class="hd-sign__caption">{{signer}}</div></div></div>
+{{> footer}}`,
+};
+
+/** Aydınlatma metni (`metinler/ortak.md` section 2; 6698 md. 10 and 11). */
+const PRIVACY_NOTICE: TemplateDefinition = {
+  key: "accommodation.privacy-notice",
+  name: "Aydınlatma metni",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<p><strong>Veri sorumlusu:</strong> {{firm}}, {{company.address}}, {{company.phone}}</p>
+<p><strong>Hangi verileriniz:</strong> Kimlik bilginiz, iletişim bilginiz, konaklama ve ödeme kaydınız.</p>
+<p><strong>Neden ve hangi hukuki sebeple:</strong> Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç).</p>
+<p><strong>Nasıl topluyoruz:</strong> Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz.</p>
+<p><strong>Kimlerle, neden paylaşıyoruz:</strong> Kimlik bilginiz kanun gereği kolluğa, fatura bilgisi Gelir İdaresi Başkanlığı'na ve mali müşavire gider.</p>
+<p><strong>Haklarınız (6698 sayılı Kanun, madde 11):</strong> Bize başvurarak;</p>
+<ul>
+<li>verinizin işlenip işlenmediğini öğrenebilir, işlenmişse bilgi isteyebilirsiniz,</li>
+<li>neden işlendiğini ve amacına uygun kullanılıp kullanılmadığını öğrenebilirsiniz,</li>
+<li>yurt içinde ya da yurt dışında kimlere aktarıldığını öğrenebilirsiniz,</li>
+<li>eksik ya da yanlış verinin düzeltilmesini isteyebilirsiniz,</li>
+<li>kanundaki koşullar oluşmuşsa silinmesini ya da yok edilmesini isteyebilirsiniz,</li>
+<li>düzeltme ve silmenin, verinin aktarıldığı kişilere bildirilmesini isteyebilirsiniz,</li>
+<li>yalnız otomatik sistemlerle yapılan bir inceleme sonucunda aleyhinize çıkan sonuca itiraz edebilirsiniz,</li>
+<li>kanuna aykırı işleme yüzünden zarar gördüyseniz zararınızın giderilmesini isteyebilirsiniz.</li>
+</ul>
+<p>Başvurunuzu yukarıdaki adrese yazılı olarak yapabilirsiniz.</p>
+<p>Bu metni okudum, bilgilendirildim.</p>
+<div class="hd-signs"><div><div class="hd-sign__title">{{person}}</div><div class="hd-sign__caption">Tarih: {{today | day}}</div></div></div>
+{{> footer}}`,
+};
+
+export {
+  CONFIRMATION,
+  downPayment,
+  FOLIO_STATEMENT,
+  PRIVACY_NOTICE,
+  REGISTRATION_CARD,
+};

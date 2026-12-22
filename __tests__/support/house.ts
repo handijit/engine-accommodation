@@ -173,6 +173,19 @@ const openHouse = (options: TestWorldOptions = {}) => {
       room: room.id,
       guests,
     }).stay;
+  /** The key back: what is left of the guests' accounts is paid by card as they leave. */
+  const checkOut = (stays: readonly string[], more: Values = {}) => {
+    const { accounts } = call<{
+      accounts: { id: string | null; kind: string; left: number }[];
+    }>("stays.checkOut.preview", { stays });
+    return call<{ papers: Row[]; invoices: Row[] }>("stays.checkOut", {
+      stays,
+      payments: accounts
+        .filter(({ kind, left }) => kind === "guest" && left > 0)
+        .map(({ id, left }) => ({ folio: id, amount: left, method: "card" })),
+      ...more,
+    });
+  };
   const setting = (key: string, value: unknown): void => {
     const [kept] = Object.values(
       call<Record<string, { version?: number }>>("core.settings.get", {
@@ -212,6 +225,7 @@ const openHouse = (options: TestWorldOptions = {}) => {
     book,
     change,
     checkIn,
+    checkOut,
     clock,
     days: (many: number) => {
       clock.now += many * DAY_MS;

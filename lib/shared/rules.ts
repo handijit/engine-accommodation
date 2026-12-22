@@ -43,3 +43,20 @@ export type {
   Party,
   TariffLine,
 } from "./rules/tariff";
+export {
+  cancelFee,
+  invoicedLines,
+  lodgingTax,
+  lodgingTaxRate,
+  nightsDue,
+  ROOM_VAT,
+  withLodgingTax,
+} from "./rules/folio";
+export type {
+  AgreedNight,
+  CancelRule,
+  ChargedLine,
+  InvoicedLine,
+  LineAbout,
+  LodgingTaxRate,
+} from "./rules/folio";

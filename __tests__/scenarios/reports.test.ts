@@ -21,7 +21,7 @@ const month = () => {
   days(1);
   call("stays.moveRoom", { stay: moved, room: third.id, reason: "Gürültü" });
   days(1);
-  call("stays.checkOut", { stays: [slept] });
+  house.checkOut([slept]);
   const late = house.list("bookings.booking", {
     filters: { state: ["confirmed"] },
   }).rows[0] as Row;

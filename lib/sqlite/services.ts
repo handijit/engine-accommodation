@@ -1,10 +1,23 @@
+import { readCompany } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import {
+  createCommercialDocumentService,
+  createSalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  CommercialDocumentService,
+  SalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type { AccountId, Contact } from "@handijitcom/domain-party";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createPricingService } from "@handijitcom/domain-pricing/sqlite";
 import type { PricingService } from "@handijitcom/domain-pricing/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
+import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
+import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import {
   PER_NIGHT,
   PER_PERSON,
@@ -32,6 +45,10 @@ type AccommodationServices = {
   readonly party: PartyStore;
   readonly products: ProductService;
   readonly pricing: PricingService;
+  readonly treasury: TreasuryService;
+  readonly documents: CommercialDocumentService;
+  /** The accounts' invoices: numbered, issued and returned. */
+  readonly invoices: SalesInvoices;
 };
 
 /** Makes the domain packages' services over the file, each told what the others need. */
@@ -40,12 +57,21 @@ const createServices = (
   clock: CompanyClock
 ): AccommodationServices => {
   const onEvent = events.emit;
+  // Whose days are business facts (a till's day, a price list's start): they read the company's
+  // moment, which a sample moves to its past; every other row keeps the file's own stamp.
+  const facts: DataContext = { ...data, now: clock.now };
   /** Every package in the chain that names a card: a new one is added here with its tables. */
   const moveCard = createCardMove(() => ({
     subjects: [pricing, products],
-    accounts: [],
+    accounts: [treasury, documents],
   }));
+  const treasury = createTreasuryService(facts, {
+    ledger: () => party.ledger,
+    onEvent,
+    requireReversalReason: true,
+  });
   const party = createPartyStore(data, {
+    cash: treasury.cashBridge,
     onEvent,
     onContactMerge: (from, to) => {
       moveCard("party.contact", from, to);
@@ -61,13 +87,37 @@ const createServices = (
     flags: [PER_NIGHT, PER_PERSON],
     onEvent,
   });
-  // Its day is the company's: a sample writes its price list in the past.
-  const facts: DataContext = { ...data, now: clock.now };
   const pricing = createPricingService(facts, {
     dimensions: PRICE_DIMENSIONS,
     onEvent,
   });
-  return { party, products, pricing };
+  const payer = (accountId: string) => {
+    const { contactId } = party.accounts.get(accountId as AccountId) as {
+      contactId: Contact["id"];
+    };
+    const contact = party.contacts.get(contactId) as Contact;
+    return { ...contact, phone: contact.phoneE164 };
+  };
+  const documents = createCommercialDocumentService(data, {
+    ledger: () => party.ledger,
+    partyOf: payer,
+    // The account it is of has written the debt (engine document section 3.5).
+    unpostedTypes: [...SALES_INVOICE_TYPES],
+    onEvent,
+  });
+  const invoices = createSalesInvoices(documents, {
+    contactOf: payer,
+    company: readCompany.bind(null, data),
+    eInvoice: false,
+  });
+  return {
+    party,
+    products,
+    pricing,
+    treasury,
+    documents,
+    invoices,
+  };
 };
 
 export type { AccommodationServices };

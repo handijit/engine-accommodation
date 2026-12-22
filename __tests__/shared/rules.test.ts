@@ -5,6 +5,8 @@ import {
   freeByNight,
   freeRooms,
   identityIssues,
+  invoicedLines,
+  lodgingTaxRate,
   NATIONALITIES,
   nightCount,
   nightsOf,
@@ -16,6 +18,7 @@ import {
   weekdayOf,
 } from "@handijitcom/engine-accommodation";
 import type {
+  ChargedLine,
   GuestIdentity,
   HousePlan,
   Take,
@@ -241,5 +244,70 @@ describe("the price list's lines", () => {
       )?.message
     ).toContain("en çok 1 çocuk");
     expect(capacityIssue(room, { adults: 2, childAges: [] })).toBeNull();
+  });
+});
+
+describe("the lines of an invoice", () => {
+  const line = (id: string, more: Partial<ChargedLine>): ChargedLine => ({
+    id,
+    about: "room",
+    description: id,
+    quantity: 10_000,
+    unitPrice: null,
+    amount: 100_000,
+    vatRate: 1_000,
+    sourceId: "a",
+    nightOn: "2026-12-22",
+    ...more,
+  });
+  const lines = (...given: ChargedLine[]) =>
+    invoicedLines(given, (room) => `Oda ${room}`);
+
+  it("group the nights of a room, by the day when each cost the same", () => {
+    const next = line("n2", { nightOn: "2026-12-23" });
+    // Moved here later, an earlier night is still the first.
+    expect(lines(next, line("n1", {}))).toMatchObject([
+      {
+        description: "Geceleme, Oda a, 22.12.2026 – 23.12.2026 (2 gece)",
+        quantity: 20_000,
+        unitCode: "DAY",
+        unitPrice: 10_000_000,
+      },
+    ]);
+    expect(lines(line("n1", { amount: 90_000 }), next)).toMatchObject([
+      { quantity: 10_000, unitCode: "C62", unitPrice: 19_000_000 },
+    ]);
+  });
+
+  it("spread a discount and its tax over the rooms, and leave out what is free", () => {
+    expect(
+      lines(
+        line("n1", { amount: 50_000 }),
+        line("t1", { about: "lodging_tax", sourceId: "n1", amount: 455 }),
+        line("n2", { sourceId: "b" }),
+        line("t2", { about: "lodging_tax", sourceId: "n2", amount: 909 }),
+        line("d", { about: "room_discount", sourceId: null, amount: -70_000 }),
+        line("td", { about: "lodging_tax", sourceId: "d", amount: -636 }),
+        line("e", { about: "extra", amount: 5_000 }),
+        line("x", { about: "extra_discount", sourceId: "e", amount: -1_000 }),
+        line("f", { about: "extra", amount: 0 })
+      )
+    ).toMatchObject([
+      { discount: 50_000, tax: 0 },
+      { discount: 20_000, tax: 728 },
+      { description: "e", unitPrice: 500_000, discount: 1_000 },
+    ]);
+  });
+
+  it("know the rate of a night's own day", () => {
+    const rates = [
+      { from: "2026-01-01", to: "2026-12-31", rate: 100 },
+      { from: "2028-01-01", to: null, rate: 200 },
+    ];
+    expect(
+      ["2026-06-01", "2027-06-01", "2030-06-01"].map((day) =>
+        lodgingTaxRate(rates, day)
+      )
+    ).toEqual([100, 0, 200]);
   });
 });

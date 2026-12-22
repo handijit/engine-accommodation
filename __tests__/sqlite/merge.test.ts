@@ -15,6 +15,18 @@ import {
 
 type Card = Contact & { readonly account: string };
 
+/** Columns that by their name could be a card and never are (ORTAK section 17). */
+const DOCUMENT = "the record the money or the paper came from, never a card";
+const EXEMPT = {
+  "accommodation_folio_line.source_id": "the room, the line or the movement",
+  "commercialdocument_document.origin_id": DOCUMENT,
+  "commercialdocument_line.origin_id": DOCUMENT,
+  "treasury_account.owner_id": "a staff member's own till",
+  "treasury_deposit.source_id": DOCUMENT,
+  "treasury_expected_receipt.source_id": DOCUMENT,
+  "treasury_movement.source_id": DOCUMENT,
+} as const;
+
 /** The open file's services. */
 const open = (): AccommodationWorld => {
   let engine: AccommodationWorld | undefined;
@@ -39,7 +51,9 @@ describe("a merge of two cards", () => {
       data,
       services: { party },
     } = open();
-    expect(auditPartyMerge({ data, party, exempt: {} }).problems).toEqual([]);
+    expect(auditPartyMerge({ data, party, exempt: EXEMPT }).problems).toEqual(
+      []
+    );
   });
 
   it("leaves one card with one account", () => {

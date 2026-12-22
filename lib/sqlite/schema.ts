@@ -16,10 +16,14 @@ const {
   optionalDay,
   optionalWallTime,
   list,
+  object,
   key,
   flag,
   whole,
   scaled,
+  signed,
+  optionalScaled,
+  optionalId,
   ref,
   optionalRef,
   choice,
@@ -131,6 +135,8 @@ const TABLES = {
       room_count: whole("$ >= 0", 0),
       total: scaled("kurus"),
       currency,
+      // Whether money or a charge is on it: its undo, and its removal, stop here.
+      has_folio: flag(),
     },
     search: ["code", "contact_name", "phone_e164", "voucher_no", "group_name"],
     unique: [["code_key"]],
@@ -165,6 +171,9 @@ const TABLES = {
       price_manual: flag(),
       manual_reason: text,
       overbook_reason: text,
+      // The first night that is not on the account yet; null: none is. A room whose nights are
+      // written has changed since, so no older step of the undo stack reaches it.
+      posted_until: optionalDay,
       status: choice([
         "active",
         "in_house",
@@ -238,6 +247,87 @@ const TABLES = {
     },
     unique: [["stay_guest_id", "kind"]],
     index: [["status", "due_on"]],
+  },
+  // folio
+  folio: {
+    columns: {
+      code: required,
+      code_key: key("code"),
+      kind: choice(["guest", "company", "agency"]),
+      booking_id: optionalRef("accommodation_booking"),
+      // The booking's own account: what no route sends elsewhere is written on it.
+      is_main: flag(),
+      account_id: ref("party_account"),
+      title: required,
+      opened_on: day,
+      // The day its debt counts from: that of the first thing written on it.
+      charged_on: optionalDay,
+      due_on: optionalDay,
+      // What goes to another account of the booking, by its kind (`room`, `extra`).
+      route_json: object,
+      status: choice(["open", "closed"]),
+      closed_on: optionalDay,
+      // Its lines' sums, written with every line: what was charged, and what was paid of it.
+      charged: scaled("kurus"),
+      paid: signed("kurus"),
+      currency,
+    },
+    search: ["code", "title"],
+    unique: [["code_key"]],
+    index: [["booking_id"], ["account_id"], ["status", "opened_on"]],
+    raw: [
+      `CREATE UNIQUE INDEX $_main_idx ON $ (booking_id) WHERE is_main = 1 AND deleted_at IS NULL`,
+    ],
+    checks: ["(status = 'closed') = (closed_on IS NOT NULL)"],
+  },
+  folio_line: {
+    class: "ledger",
+    columns: {
+      folio_id: ref("accommodation_folio"),
+      business_date: day,
+      kind: choice([
+        "room",
+        "extra",
+        "lodging_tax",
+        "discount",
+        "fee",
+        "payment",
+        "refund",
+        "transfer_in",
+        "transfer_out",
+        "correction",
+      ]),
+      // What it is about, which a line that moved or was corrected keeps.
+      about: choice([
+        "room",
+        "extra",
+        "lodging_tax",
+        "fee",
+        "room_discount",
+        "extra_discount",
+        "money",
+      ]),
+      description: required,
+      product_id: optionalRef("product_product"),
+      qty: scaled("qty4"),
+      unit_price: optionalScaled("price4"),
+      amount: signed("kurus"),
+      vat_rate: scaled("pct2"),
+      // A night's room, the line a tax or a discount is of, the money's movement.
+      source_type: text,
+      source_id: optionalId,
+      night_on: optionalDay,
+      // The line this one takes back: by its reversal, or by its move to another account.
+      reverses_id: optionalRef("accommodation_folio_line"),
+      reason: text,
+    },
+    index: [["folio_id", "business_date"], ["source_id"], ["business_date"]],
+    raw: [
+      "CREATE UNIQUE INDEX $_reverses_idx ON $ (reverses_id) WHERE reverses_id IS NOT NULL",
+      // A night is written once: taken back, its right amount is a correction.
+      "CREATE UNIQUE INDEX $_night_idx ON $ (source_id, night_on) WHERE kind = 'room' AND reverses_id IS NULL",
+    ],
+    checks: ["reverses_id IS NULL OR kind <> 'transfer_in'"],
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 
