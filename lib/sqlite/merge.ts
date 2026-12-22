@@ -1,5 +1,8 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
-import type { TableDefinition } from "@handijitcom/data";
+import { createStore } from "@handijitcom/data/sqlite";
+import type { Row, TableDefinition } from "@handijitcom/data";
+
+import { ACCOMMODATION_TABLE } from "./schema";
 
 /** A package's face that moves what it keeps about a merged card (ORTAK section 17). */
 type SubjectMover = {
@@ -78,5 +81,36 @@ const moveReferences = (
   }
 };
 
+/** What a card says of its guest: the one that stays keeps its own, and takes what it lacks. */
+const GUEST_TEXTS = [
+  "nationality",
+  "pillow",
+  "allergy",
+  "diet",
+  "celebration",
+] as const;
+
+/** Two guests' own rows become one: on the black list, or asked a deposit, when either was. */
+const foldGuest = (data: DataContext, from: string, to: string): void => {
+  const store = createStore(data, ACCOMMODATION_TABLE.guest);
+  const rowOf = (accountId: string): Row | undefined =>
+    store.list({ where: "account_id = ?", params: [accountId] })[0];
+  const goes = rowOf(from);
+  const stays = rowOf(to);
+  if (goes === undefined || stays === undefined) return;
+  store.remove(goes["id"] as string, goes["version"] as number);
+  store.update(stays["id"] as string, stays["version"] as number, {
+    blacklisted: stays["blacklisted"] === 1 || goes["blacklisted"] === 1,
+    deposit_required:
+      stays["deposit_required"] === 1 || goes["deposit_required"] === 1,
+    ...Object.fromEntries(
+      GUEST_TEXTS.map((column) => [
+        column,
+        stays[column] === "" ? goes[column] : stays[column],
+      ])
+    ),
+  });
+};
+
 export type { CardMove, CardMovers };
-export { createCardMove, moveReferences, referencesTo };
+export { createCardMove, foldGuest, moveReferences, referencesTo };

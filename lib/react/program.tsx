@@ -8,23 +8,88 @@ import {
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import { ALL_RECORDS } from "@handijitcom/engine-accommodation";
+import { useNavigation } from "@handijitcom/app-kit/react";
+import type { SearchHit } from "@handijitcom/app-kit/react";
+import {
+  ALL_RECORDS,
+  BUSINESS_TYPES,
+  omit,
+} from "@handijitcom/engine-accommodation";
 import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommodation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
+import { CalendarPage } from "./booking/calendar";
+import { BookingsPage } from "./booking/list";
+import { BookingNewPage } from "./booking/new";
+import { BookingPage } from "./booking/page";
 import { HELP } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
+import { GuestPage } from "./pages/GuestPage";
+import { GuestsPage } from "./pages/GuestsPage";
+import { PricesPage } from "./pages/PricesPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
+import { RoomsPage } from "./pages/RoomsPage";
 import { SettingsScreen } from "./pages/SettingsScreen";
 import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
-import { TOURS } from "./tours";
+import { CheckInPage } from "./stay/check-in";
+import { OccupantsPage } from "./stay/list";
+import { toursOf } from "./tours";
 
 type AccommodationProgramProps = {
   readonly program: AccommodationProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
+};
+
+/** The page of what the search found (`shell.search`). */
+const routeOf = ({ kind, id }: SearchHit): Route | null => {
+  switch (kind) {
+    case "guest":
+    case "booking":
+      return { view: kind, id: String(id) };
+    case "room":
+      return { view: "rooms" };
+    default:
+      return null;
+  }
+};
+
+type Command = "ask" | "new";
+
+/** Runs a shortcut where the navigation is known: inside the frame. */
+const RunCommand = ({
+  command,
+  onDone,
+}: {
+  readonly command: Command;
+  readonly onDone: () => void;
+}): null => {
+  const navigation = useNavigation<Route>();
+  useEffect(() => {
+    onDone();
+    navigation.navigate(
+      command === "ask"
+        ? { view: "calendar", isAsking: true }
+        : { view: "booking-new" }
+    );
+    // Once, when the key was pressed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [command]);
+  return null;
+};
+
+/** What the house is, asked once at the first start: rooms are sold by type or by name. */
+const SETUP = {
+  label: "İşletmeniz",
+  description:
+    "Otelde rezervasyon oda tipine, pansiyonda ve butik otelde doğrudan odaya yapılır.",
+  options: BUSINESS_TYPES,
+  save: (
+    [businessType]: readonly string[],
+    call: (channel: string, input?: unknown) => Promise<unknown>
+  ) => call("core.businessType.apply", { businessType }),
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
@@ -37,31 +102,98 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
   const items = useMemo(
-    () => program.menu.map((id) => ({ id, ...MENU[id] })),
+    () =>
+      program.menu.map((id) => {
+        const { term, label, ...item } = MENU[id];
+        return {
+          id,
+          ...item,
+          label: term === undefined ? label : program.term(term),
+        };
+      }),
     [program]
   );
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
   );
+  const tours = useMemo(
+    () =>
+      toursOf(
+        program,
+        Object.fromEntries(items.map(({ id, label }) => [id, label]))
+      ),
+    [items, program]
+  );
+  const [command, setCommand] = useState<Command | null>(null);
+  const shortcuts = useMemo(
+    () => [
+      {
+        id: "accommodation.new",
+        shortcut: "Mod+N",
+        label: "Yeni rezervasyon",
+        group: "Program",
+        run: () => setCommand("new"),
+      },
+      {
+        id: "accommodation.ask",
+        shortcut: "F2",
+        label: "Müsaitlik sor",
+        group: "Program",
+        run: () => setCommand("ask"),
+      },
+    ],
+    []
+  );
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
+      case "calendar":
+        return (
+          <CalendarPage
+            key={`${String(imports)}:${String(route.isAsking ?? false)}`}
+            {...omit(route, "view")}
+          />
+        );
+      case "bookings":
+        return <BookingsPage key={imports} {...omit(route, "view")} />;
+      case "booking-new":
+        return <BookingNewPage {...omit(route, "view")} />;
+      case "booking":
+        return <BookingPage key={route.id} {...omit(route, "view")} />;
+      case "occupants":
+        return <OccupantsPage key={imports} {...omit(route, "view")} />;
+      case "check-in":
+        return <CheckInPage key={route.id} id={route.id} />;
+      case "guests":
+        return (
+          <GuestsPage
+            key={`${String(imports)}:${String(route.isAdding ?? false)}`}
+            {...omit(route, "view")}
+          />
+        );
+      case "guest":
+        return <GuestPage key={route.id} {...omit(route, "view")} />;
+      case "rooms":
+        return <RoomsPage key={imports} {...omit(route, "view")} />;
+      case "prices":
+        return <PricesPage key={imports} {...omit(route, "view")} />;
       case "reports":
         return <ReportsScreen />;
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
       case "import":
-        return <ImportPage onDone={() => setImports((count) => count + 1)} />;
-      case "settings":
-        // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
         return (
-          <SettingsScreen
-            bridge={bridge}
-            {...(route.section === undefined ? {} : { section: route.section })}
+          <ImportPage
+            onDone={(outcome) => {
+              if (outcome !== "cancelled") setImports((count) => count + 1);
+            }}
           />
         );
+      case "settings":
+        // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
+        return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
   return (
@@ -72,15 +204,27 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
-      search={<ProgramSearch<Route> routeOf={() => null} />}
+      shortcuts={shortcuts}
+      search={
+        <ProgramSearch<Route>
+          routeOf={routeOf}
+          placeholder="Misafir, telefon, rezervasyon no ya da oda ara"
+          kindLabels={{
+            guest: program.term("guest"),
+            booking: program.term("booking"),
+            room: program.term("room"),
+          }}
+        />
+      }
       help={HELP}
-      tours={TOURS}
+      tours={tours}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart
           name={program.name}
           glyph={glyph}
-          objects="kayıtlar"
+          objects="odalar, misafirler ve rezervasyonlar"
+          setup={SETUP}
           done={done}
         />
       )}
@@ -91,6 +235,9 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           terms={program.lookup}
           records={ALL_RECORDS}
         >
+          {command !== null && (
+            <RunCommand command={command} onDone={() => setCommand(null)} />
+          )}
           {screenOf(route)}
         </EngineProvider>
       )}

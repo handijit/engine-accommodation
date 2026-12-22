@@ -1,0 +1,549 @@
+import {
+  accommodationError,
+  assignRooms,
+  BOOKING,
+  BOOKING_ROOM,
+  nightCount,
+  ROOM,
+} from "@handijitcom/engine-accommodation";
+import type { StayDays } from "@handijitcom/engine-accommodation";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import {
+  operation,
+  operationTable,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type {
+  BookingHead,
+  BookingRoomRow,
+  Bookings,
+  NightAmount,
+} from "../bookings";
+import {
+  board,
+  day,
+  id,
+  isStay,
+  kurus,
+  party,
+  phone,
+  reason,
+  stayDays,
+  version,
+} from "../input";
+import { boardLabel } from "../quote";
+import { ACCOMMODATION_TABLE } from "../schema";
+import { between, bookingHas, has, roomHas, searchIn } from "../search";
+import type { AccommodationWorld } from "../world";
+import { roomTitle } from "./rooms";
+
+/** Where a booking stands: an option is over when its hour is (`$now` is the wall clock). */
+const stateSql = (alias: string, now: string): string =>
+  `(CASE WHEN ${alias}.status = 'option' AND ${alias}.option_until < '${now}' THEN 'expired' ELSE ${alias}.status END)`;
+const nightsSql = (alias: string): string =>
+  `CAST(julianday(${alias}.departure_on) - julianday(${alias}.arrival_on) AS INTEGER)`;
+/** Whether a booking still to come has a room without its number. */
+const ROOM_MISSING = `EXISTS (SELECT 1 FROM accommodation_booking_room r WHERE r.booking_id = t.id
+  AND r.deleted_at IS NULL AND r.status = 'active' AND r.room_id IS NULL)`;
+const OVERBOOKED = `EXISTS (SELECT 1 FROM accommodation_booking_room r WHERE r.booking_id = t.id
+  AND r.deleted_at IS NULL AND r.status IN ('active','in_house') AND r.overbook_reason <> '')`;
+const whether =
+  (clause: string) =>
+  (value: unknown): { sql: string; params: [] } => ({
+    sql: value === true ? clause : `NOT ${clause}`,
+    params: [],
+  });
+const oneOf =
+  (sql: () => string) =>
+  (value: unknown): { sql: string; params: string[] } => ({
+    sql: `${sql()} IN (${(value as string[]).map(() => "?").join(",")})`,
+    params: value as string[],
+  });
+/** The bookings with the word in their own text, or a room of theirs in its number. */
+const BOOKING_SEARCH = [
+  has("t.search"),
+  `t.id IN (SELECT r.booking_id FROM accommodation_booking_room r WHERE r.deleted_at IS NULL AND ${roomHas("r.room_id")})`,
+];
+
+/** The fields of the record that belong to its room: changed on the booking's page. */
+const ROOM_FIELDS = [
+  "arrival_on",
+  "departure_on",
+  "room_type",
+  "room",
+  "adults",
+  "board",
+] as const;
+
+const bookingRecord = (
+  world: AccommodationWorld,
+  bookings: Bookings
+): RecordService => {
+  const { data, wallNow } = world;
+  const text = searchIn(BOOKING_SEARCH);
+  const state = (): string => stateSql("t", wallNow());
+  const first = data.db.prepare(
+    `SELECT room_type_id AS room_type, room_id AS room, adults, board_code AS board
+     FROM accommodation_booking_room WHERE booking_id = ? AND deleted_at IS NULL
+     ORDER BY arrival_on, created_at, id LIMIT 1`
+  );
+  const view = tableView(data, {
+    table: ACCOMMODATION_TABLE.booking,
+    read: ({ id: booking }) => first.get(booking) as RecordServiceRow,
+    select: () => `t.code AS code, t.contact_name AS contact_name,
+      NULLIF(t.phone_e164, '') AS phone, NULLIF(t.email, '') AS email, t.account_id AS guest,
+      t.arrival_on AS arrival_on, t.departure_on AS departure_on, t.channel AS channel,
+      NULLIF(t.voucher_no, '') AS voucher_no, NULLIF(t.segment, '') AS segment,
+      NULLIF(t.group_name, '') AS group_name, t.option_until AS option_until,
+      NULLIF(t.note, '') AS note, ${state()} AS state, ${nightsSql("t")} AS nights,
+      t.room_count AS room_count, t.total AS total, t.contact_name || ' · ' || t.code AS title,
+      NULLIF(t.cancel_reason, '') AS cancel_reason, t.cancelled_on AS cancelled_on,
+      ${ROOM_MISSING} AS is_room_missing, ${OVERBOOKED} AS is_overbooked`,
+    booleans: ["is_room_missing", "is_overbooked"],
+    name: "t.arrival_on",
+    sorts: { code: "t.code", departure_on: "t.departure_on" },
+    filters: {
+      ...text.filter,
+      state: oneOf(state),
+      arrival: between("t.arrival_on"),
+      channel: "t.channel",
+      "room-missing": whether(ROOM_MISSING),
+      overbooked: whether(OVERBOOKED),
+      guest: "t.account_id",
+    },
+  });
+  return {
+    ...view,
+    list: text.list(view.list),
+    save: ({ id: booking, values, version: seen }, previous) => {
+      const value = <T>(field: string): T =>
+        ((Object.hasOwn(values, field) ? values[field] : previous?.[field]) ??
+          null) as T;
+      const head: BookingHead = {
+        contactName: value("contact_name"),
+        phone: value<string | null>("phone") ?? "",
+        email: value<string | null>("email") ?? "",
+        guest: value("guest"),
+        channel: value("channel"),
+        voucherNo: value<string | null>("voucher_no") ?? "",
+        segment: value<string | null>("segment") ?? "",
+        groupName: value<string | null>("group_name") ?? "",
+        optionUntil: value("option_until"),
+        note: value<string | null>("note") ?? "",
+      };
+      if (booking === null || previous === null) {
+        const price = value<number | null>("price");
+        return bookings.create(head, [
+          {
+            roomType: value("room_type"),
+            room: value("room"),
+            arrivalOn: value("arrival_on"),
+            departureOn: value("departure_on"),
+            adults: value("adults"),
+            childAges: [],
+            board: value("board"),
+            manual:
+              price === null
+                ? null
+                : { total: price, reason: "Anlaşılan tutar" },
+            overbookReason: "",
+          },
+        ]);
+      }
+      const changed = ROOM_FIELDS.find(
+        (field) => value(field) !== (previous[field] ?? null)
+      );
+      if (changed !== undefined)
+        throw accommodationError(
+          "INVALID",
+          "Oda ve tarih, rezervasyonun Odalar bölümünden değişir.",
+          changed
+        );
+      bookings.update(booking, seen as number, {
+        account_id: head.guest,
+        contact_name: head.contactName,
+        phone_e164: head.phone,
+        email: head.email,
+        voucher_no: head.voucherNo,
+        channel: head.channel,
+        segment: head.segment,
+        group_name: head.groupName,
+        // Only an option has an end.
+        ...(bookings.need(booking).status === "option" &&
+        head.optionUntil !== null
+          ? { option_until: head.optionUntil }
+          : {}),
+        note: head.note,
+      });
+      return booking;
+    },
+    remove: ({ id: booking, version: seen }) => {
+      if (
+        bookings
+          .rowsOf(booking)
+          .some(
+            ({ status }) => status === "in_house" || status === "checked_out"
+          )
+      )
+        throw accommodationError(
+          "CONFLICT",
+          "Konaklaması olan rezervasyon silinmez."
+        );
+      bookings.remove(booking, seen);
+    },
+  };
+};
+
+const bookingRoomRecord = ({ data }: AccommodationWorld): RecordService => {
+  const text = searchIn([bookingHas("t.booking_id"), roomHas("t.room_id")]);
+  const view = tableView(data, {
+    table: ACCOMMODATION_TABLE.booking_room,
+    joins: `JOIN accommodation_booking b ON b.id = t.booking_id
+      JOIN accommodation_room_type y ON y.id = t.room_type_id
+      LEFT JOIN accommodation_room m ON m.id = t.room_id`,
+    select: `t.booking_id AS booking, b.code AS code, b.contact_name AS contact_name,
+      NULLIF(b.phone_e164, '') AS phone, t.room_id AS room, ${roomTitle("m")} AS room_title,
+      t.room_type_id AS room_type, y.name AS type_name, t.arrival_on AS arrival_on,
+      t.departure_on AS departure_on, ${nightsSql("t")} AS nights, t.adults AS adults,
+      json_array_length(t.child_ages_json) AS children, t.board_code AS board, t.status AS state,
+      b.status = 'option' AS is_option, t.total AS total,
+      (SELECT s.id FROM accommodation_stay s WHERE s.booking_room_id = t.id AND s.left_on IS NULL
+        AND s.deleted_at IS NULL) AS stay`,
+    booleans: ["is_option"],
+    name: "t.arrival_on",
+    sorts: { departure_on: "t.departure_on" },
+    filters: {
+      ...text.filter,
+      state: "t.status",
+      arrival: between("t.arrival_on"),
+      departure: between("t.departure_on"),
+      "room-type": "t.room_type_id",
+    },
+  });
+  const final = (): never => {
+    throw accommodationError(
+      "WRONG_STATUS",
+      "Oda, rezervasyonun kendi işlemleriyle değişir."
+    );
+  };
+  return { ...view, list: text.list(view.list), save: final, remove: final };
+};
+
+const roomRequest = z.object({
+  ...stayDays,
+  ...party,
+  roomType: id,
+  room: id.nullable().default(null),
+  board,
+  manual: z.object({ total: kurus, reason }).nullable().default(null),
+  overbookReason: z.string().trim().max(300).default(""),
+});
+const bookedRoom = roomRequest.superRefine(isStay);
+const head = z.object({
+  contactName: z.string().trim().min(1, "Adını yazın.").max(120),
+  phone: phone.default(""),
+  email: z.string().trim().max(200).default(""),
+  guest: id.nullable().default(null),
+  channel: z.enum(
+    ["phone", "walk_in", "message", "agency", "online", "other"],
+    { error: "Nereden geldiğini seçin." }
+  ),
+  voucherNo: z.string().trim().max(40).default(""),
+  segment: z.string().max(20).default(""),
+  groupName: z.string().trim().max(80).default(""),
+  optionUntil: z
+    .string()
+    .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/, "Gün ve saati yazın.")
+    .nullable()
+    .default(null),
+  note: z.string().trim().max(1_000).default(""),
+});
+const change = roomRequest.extend({ bookingRoom: id, version });
+
+/** `bookings`: a booking from the first call to its end, and the rooms it is given. */
+const bookingsModule = (
+  world: AccommodationWorld,
+  bookings: Bookings
+): OperationTable => {
+  const { bridge, clock, data, house, operations } = world;
+
+  const needActive = (bookingRoom: string): BookingRoomRow => {
+    const row = bookings.needRoom(bookingRoom);
+    if (row.status !== "active")
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Bu oda için giriş yapılmış ya da rezervasyon kapanmış."
+      );
+    return row;
+  };
+  const planned = ({
+    bookingRoom,
+    version: seen,
+    ...request
+  }: z.infer<typeof change>) => {
+    const row = bookings.needRoom(bookingRoom);
+    if (row.status !== "active" && row.status !== "in_house")
+      throw accommodationError("WRONG_STATUS", "Bu oda kapanmış.");
+    if (row.version !== seen)
+      throw accommodationError(
+        "CONFLICT",
+        "Rezervasyon bu arada değişti; sayfayı yenileyip yeniden deneyin."
+      );
+    if (row.status === "in_house") {
+      if (
+        request.arrivalOn !== row.arrival_on ||
+        request.room !== row.room_id ||
+        request.roomType !== row.room_type_id
+      )
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Misafir içeride: yalnız çıkış günü, kişi sayısı ve pansiyon tipi değişir; oda için “Oda değiştir”i kullanın."
+        );
+      if (request.departureOn < clock.today())
+        throw accommodationError(
+          "INVALID",
+          "Çıkış bugünden önce olamaz.",
+          "departureOn"
+        );
+    }
+    return { row, patch: bookings.planChange(row, request) };
+  };
+  /** Bookings whose first night is a day, or earlier without a word, waiting for a room. */
+  const waitingOn = (
+    on: string
+  ): (StayDays & { id: string; typeId: string })[] =>
+    data.db
+      .prepare(
+        `SELECT id, room_type_id AS typeId, arrival_on AS arrivalOn, departure_on AS departureOn
+         FROM accommodation_booking_room WHERE deleted_at IS NULL AND status = 'active'
+           AND room_id IS NULL AND arrival_on <= ?1 AND departure_on > ?1
+         ORDER BY arrival_on, id`
+      )
+      .all(on) as (StayDays & { id: string; typeId: string })[];
+  const end = (
+    booking: string,
+    status: "cancelled" | "no_show",
+    why: string
+  ): void => {
+    const rows = bookings.rowsOf(booking);
+    if (rows.some((row) => row.status === "in_house"))
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Misafir içeride; önce çıkışını yapın."
+      );
+    const open = rows.filter((row) => row.status === "active");
+    if (open.length === 0)
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Bu rezervasyon zaten kapanmış."
+      );
+    if (
+      status === "no_show" &&
+      open.some((row) => row.arrival_on > clock.today())
+    )
+      throw accommodationError(
+        "INVALID",
+        "Giriş günü gelmeden “Gelmedi” yazılmaz."
+      );
+    for (const row of open) bookings.updateRoom(row, { status });
+    bookings.settle(booking, why);
+  };
+
+  return {
+    ...bridge(BOOKING, bookingRecord(world, bookings)),
+    ...bridge(BOOKING_ROOM, bookingRoomRecord(world)),
+    ...operationTable(operations, "bookings", {
+      "bookings.create": operation({
+        input: head.extend({
+          rooms: z.array(bookedRoom).min(1, "En az bir oda seçin.").max(100),
+        }),
+        undo: "Rezervasyon açıldı",
+        run: ({ rooms, ...input }) => {
+          const booking = bookings.create(input, rooms);
+          return world.record(BOOKING.id).get(booking);
+        },
+      }),
+      "bookings.detail": operation({
+        input: z.object({ booking: id }),
+        run: ({ booking }) => {
+          const row = world.record(BOOKING.id).get(booking);
+          if (row === null)
+            throw accommodationError("NOT_FOUND", "Rezervasyon bulunamadı.");
+          return {
+            booking: row,
+            rooms: bookings.rowsOf(booking).map((each) => ({
+              ...(world.record(BOOKING_ROOM.id).get(each.id) as object),
+              boardLabel: boardLabel(each.board_code),
+              childAges: JSON.parse(each.child_ages_json) as number[],
+              nightly: JSON.parse(each.nights_json) as NightAmount[],
+              manualReason: each.manual_reason,
+              overbookReason: each.overbook_reason,
+              guests: data.db
+                .prepare(
+                  `SELECT g.id AS id, g.first_name || ' ' || g.last_name AS name, s.id AS stay,
+                     s.entered_on AS enteredOn, s.left_on AS leftOn, ${roomTitle("m")} AS room
+                   FROM accommodation_stay_guest g JOIN accommodation_stay s ON s.id = g.stay_id
+                   JOIN accommodation_room m ON m.id = s.room_id
+                   WHERE s.booking_room_id = ? AND s.deleted_at IS NULL AND g.deleted_at IS NULL
+                   ORDER BY s.entered_on, s.created_at, g.is_primary DESC, g.id`
+                )
+                .all(each.id),
+            })),
+          };
+        },
+      }),
+      "bookings.confirm": operation({
+        input: z.object({ booking: id }),
+        undo: "Rezervasyon kesinleşti",
+        run: ({ booking }) => {
+          const { status, version: seen } = bookings.need(booking);
+          if (status !== "option")
+            throw accommodationError(
+              "WRONG_STATUS",
+              "Yalnız opsiyonlu rezervasyon kesinleştirilir."
+            );
+          bookings.update(booking, seen, { status: "confirmed" });
+        },
+      }),
+      "bookings.roomAdd": operation({
+        input: z.object({ booking: id, room: bookedRoom }),
+        undo: "Rezervasyona oda eklendi",
+        run: ({ booking, room }) => {
+          const { status } = bookings.need(booking);
+          if (!["option", "confirmed", "in_house"].includes(status))
+            throw accommodationError(
+              "WRONG_STATUS",
+              "Kapanan rezervasyona oda eklenmez."
+            );
+          const added = bookings.addRoom(booking, room);
+          bookings.settle(booking);
+          return { id: added };
+        },
+      }),
+      "bookings.assignRoom": operation({
+        input: z.object({ bookingRoom: id, room: id }),
+        undo: "Oda atandı",
+        run: ({ bookingRoom, room }) => {
+          const row = needActive(bookingRoom);
+          bookings.updateRoom(
+            row,
+            bookings.planChange(row, { ...bookings.requestOf(row), room })
+          );
+        },
+      }),
+      "bookings.autoAssign.preview": operation({
+        input: z.object({ day }),
+        run: ({ day: on }) => {
+          const waiting = waitingOn(on);
+          const last = waiting
+            .map(({ departureOn }) => departureOn)
+            .sort()
+            .at(-1);
+          const found = new Map(
+            last === undefined
+              ? []
+              : assignRooms(
+                  waiting,
+                  house.planOf({
+                    arrivalOn: waiting
+                      .map(({ arrivalOn }) => arrivalOn)
+                      .sort()[0] as string,
+                    departureOn: last,
+                  })
+                ).map(({ id: row, roomId }) => [row, roomId])
+          );
+          return waiting.map(({ id: row }) => {
+            const shown = world
+              .record(BOOKING_ROOM.id)
+              .get(row) as RecordServiceRow;
+            const room = found.get(row) ?? null;
+            return {
+              bookingRoom: row,
+              name: shown["contact_name"] as string,
+              type: shown["type_name"] as string,
+              arrivalOn: shown["arrival_on"] as string,
+              departureOn: shown["departure_on"] as string,
+              room,
+              /** The room found; null: none is free for all the nights. */
+              roomTitle:
+                room === null
+                  ? null
+                  : (world.record(ROOM.id).get(room)?.["title"] as string),
+            };
+          });
+        },
+      }),
+      "bookings.autoAssign": operation({
+        input: z.object({
+          rooms: z
+            .array(z.object({ bookingRoom: id, room: id }))
+            .min(1, "Atanacak oda yok."),
+        }),
+        undo: "Odalar atandı",
+        run: ({ rooms }) => {
+          for (const { bookingRoom, room } of rooms) {
+            const row = needActive(bookingRoom);
+            bookings.updateRoom(
+              row,
+              bookings.planChange(row, { ...bookings.requestOf(row), room })
+            );
+          }
+          return { assigned: rooms.length };
+        },
+      }),
+      "bookings.changeRoom.preview": operation({
+        input: change.superRefine(isStay),
+        run: (input) => {
+          const { row, patch } = planned(input);
+          return {
+            before: { nights: nightCount(input), total: row.total },
+            after: {
+              total: patch["total"] as number,
+              nightly: JSON.parse(
+                patch["nights_json"] as string
+              ) as NightAmount[],
+            },
+            difference: (patch["total"] as number) - row.total,
+          };
+        },
+      }),
+      "bookings.changeRoom": operation({
+        input: change.superRefine(isStay),
+        undo: "Rezervasyonun odası değişti",
+        run: (input) => {
+          const { row, patch } = planned(input);
+          bookings.updateRoom(row, patch);
+          bookings.settle(row.booking_id);
+        },
+      }),
+      "bookings.cancelRoom": operation({
+        input: z.object({ bookingRoom: id, reason }),
+        undo: "Rezervasyondan oda çıkarıldı",
+        run: ({ bookingRoom, reason: why }) => {
+          const row = needActive(bookingRoom);
+          bookings.updateRoom(row, { status: "cancelled" });
+          bookings.settle(row.booking_id, why);
+        },
+      }),
+      "bookings.cancel": operation({
+        input: z.object({ booking: id, reason }),
+        undo: "Rezervasyon iptal edildi",
+        run: ({ booking, reason: why }) => {
+          end(booking, "cancelled", why);
+        },
+      }),
+      "bookings.noShow": operation({
+        input: z.object({ booking: id }),
+        undo: "Gelmedi olarak işaretlendi",
+        run: ({ booking }) => {
+          end(booking, "no_show", "Gelmedi");
+        },
+      }),
+    }),
+  };
+};
+
+export { bookingsModule, nightsSql, stateSql };

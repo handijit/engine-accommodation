@@ -35,12 +35,18 @@ describe("a merge of two cards", () => {
   // names a card, fails here. A column that never names one is exempt, with the reason (ORTAK
   // section 17).
   it("moves every column that names a card", () => {
-    const { data, party } = open();
+    const {
+      data,
+      services: { party },
+    } = open();
     expect(auditPartyMerge({ data, party, exempt: {} }).problems).toEqual([]);
   });
 
   it("leaves one card with one account", () => {
-    const { data, party } = open();
+    const {
+      data,
+      services: { party },
+    } = open();
     const [keep, gone] = ["Veli Can", "Veli C."].map((name) => {
       const card = party.contacts.save({ kind: "customer", name });
       return { ...card, account: party.accounts.ensure(card.id).id };
@@ -73,7 +79,10 @@ describe("a merge of two cards", () => {
   });
 
   it("moves the engine's own rows, each in the journal", () => {
-    const { data, party } = open();
+    const {
+      data,
+      services: { party },
+    } = open();
     const [from, to] = ["Veli C.", "Veli Can"].map(
       (name) => party.contacts.save({ kind: "customer", name }).id
     ) as [string, string];

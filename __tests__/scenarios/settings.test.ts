@@ -1,0 +1,90 @@
+import { BUSINESS_TYPES } from "@handijitcom/engine-accommodation";
+import { expect, it } from "vitest";
+
+import { openHouse, smallHotel, tl } from "../support/house";
+
+const save = (key: string, value: unknown) => ({ key, value });
+
+it("asks what the house is once, before its first room", () => {
+  const { call, issue, setting } = openHouse();
+  for (const { value } of BUSINESS_TYPES)
+    call("core.businessType.apply", { businessType: value });
+  expect(
+    call("core.settings.get", { keys: ["core.businessType", "core.sellBy"] })
+  ).toMatchObject({
+    "core.businessType": { value: "guesthouse" },
+    "core.sellBy": { value: "room" },
+  });
+  expect(() => {
+    setting("core.sellBy", "room_type");
+  }).toThrow("ilk kurulumda");
+  expect(
+    issue("core.businessType.apply", { businessType: "yurt" }).message
+  ).toBeTruthy();
+  expect(
+    smallHotel().issue("core.businessType.apply", { businessType: "boutique" })
+      .code
+  ).toBe("WRONG_STATUS");
+});
+
+it("refuses a rule that does not hold", () => {
+  const { issue, call } = openHouse();
+  const refused = (key: string, value: unknown) =>
+    issue("core.settings.save", save(key, value)).fields[0];
+  expect(refused("core.checkInTime", "25:00")?.message).toContain("14:00");
+  expect(refused("bookings.optionHours", 0)?.message).toContain("En az");
+  expect(refused("pricing.boards", [])?.message).toContain("pansiyon");
+  expect(refused("messaging.text.thanks", " ")?.message).toContain("boş");
+  expect(
+    refused("pricing.childRates", [
+      { to: 6, percent: 0 },
+      { to: 6, percent: 50 },
+    ])?.message
+  ).toContain("iki kez");
+  expect(
+    refused("pricing.seasons", [
+      { code: "a", name: "Yaz", from: "06-01", to: "09-01" },
+      { code: "b", name: "Bayram", from: "08-01", to: "08-10" },
+    ])
+  ).toBeDefined();
+  call("core.settings.save", save("sample.note", "x"));
+});
+
+it("finds a room, a guest and a booking from the top bar", () => {
+  const { add, book, call, standard, want } = smallHotel();
+  add("party.account", { name: "Deniz Kaya", phone: "0532 111 22 33" });
+  book([want(standard, 0, 1)], { contactName: "Deniz Kaya" });
+  const find = (text: string) =>
+    call<{ kind: string; title: string; subtitle: string }[]>("shell.search", {
+      text,
+    });
+  expect(find("deniz")).toMatchObject([
+    { kind: "guest", subtitle: "+90 532 111 22 33" },
+    {
+      kind: "booking",
+      title: "Deniz Kaya · RZ-000001",
+      subtitle: "22.12.2026 · Kesin",
+    },
+  ]);
+  expect(find("101")).toMatchObject([
+    { kind: "room", title: "101", subtitle: "Standart" },
+  ]);
+  expect(call("shell.firstRun")).toMatchObject({ due: false });
+});
+
+it("sells an extra person only at a price somebody wrote", () => {
+  const { call, issue, setting, standard, suite, want } = smallHotel();
+  expect(
+    issue("pricing.quote", want(suite, 0, 2, { adults: 3 }))
+  ).toMatchObject({
+    fields: [{ field: "adults" }],
+    details: { reason: "missingNights", missingNights: expect.any(Array) },
+  });
+  setting("pricing.childRates", []);
+  expect(
+    call<{ total: number }>(
+      "pricing.quote",
+      want(standard, 0, 1, { childAges: [3] })
+    ).total
+  ).toBe(tl(4_000));
+});

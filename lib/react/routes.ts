@@ -1,11 +1,71 @@
 import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
+type BookingsTab =
+  "option" | "confirmed" | "today" | "cancelled" | "all" | "rules";
+type OccupantsTab = "arriving" | "in" | "leaving" | "notices" | "all";
+type GuestsTab =
+  "person" | "company" | "agency" | "debtors" | "blacklisted" | "all";
+type RoomsTab = "rooms" | "types" | "blocks";
+type PricesTab = "list" | "extras" | "rules";
+
+/** What a new booking starts from: a place of the calendar, an answer of "Müsaitlik sor", a guest. */
+type BookingStart = {
+  readonly arrivalOn?: string;
+  readonly departureOn?: string;
+  readonly roomType?: string;
+  readonly room?: string;
+  readonly adults?: number;
+  readonly childAges?: readonly number[];
+  readonly board?: string;
+  readonly guest?: string;
+};
+
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
   | { readonly view: "today" }
+  | {
+      readonly view: "calendar";
+      /** "Müsaitlik sor" stands open (F2). */
+      readonly isAsking?: boolean;
+    }
+  | { readonly view: "bookings"; readonly tab?: BookingsTab }
+  | { readonly view: "booking-new"; readonly start?: BookingStart }
+  | {
+      readonly view: "booking";
+      readonly id: string;
+      /** `summary`, `rooms`, `occupants`. */
+      readonly tab?: string;
+    }
+  | { readonly view: "occupants"; readonly tab?: OccupantsTab }
+  | {
+      readonly view: "check-in";
+      /** The booking's room that is entered. */
+      readonly id: string;
+    }
+  | {
+      readonly view: "guests";
+      readonly tab?: GuestsTab;
+      readonly isAdding?: boolean;
+    }
+  | {
+      readonly view: "guest";
+      readonly id: string;
+      /** `summary`, `bookings`, `account`. */
+      readonly tab?: string;
+    }
+  | { readonly view: "rooms"; readonly tab?: RoomsTab }
+  | { readonly view: "prices"; readonly tab?: PricesTab }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
-export type { Route };
+export type {
+  BookingStart,
+  BookingsTab,
+  GuestsTab,
+  OccupantsTab,
+  PricesTab,
+  RoomsTab,
+  Route,
+};

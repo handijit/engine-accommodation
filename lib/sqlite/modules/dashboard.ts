@@ -1,5 +1,4 @@
-import { REPORT_GROUPS, REPORTS } from "@handijitcom/engine-accommodation";
-import { operationTable } from "@handijitcom/engine-kit/sqlite";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
 import {
@@ -7,27 +6,32 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
+import { nothing } from "../input";
+import { accommodationReports, REPORT_GROUPS } from "../reports";
+import { readToday } from "../today";
 import type { AccommodationWorld } from "../world";
 
-/** `dashboard`: Raporlar, each report as a page, a printout and an Excel file. */
-const dashboardModule = ({
-  clock,
-  db,
-  operations,
-  outputs,
-  program,
-}: AccommodationWorld): OperationTable => {
+/** `dashboard`: Bugün, and Raporlar, each report as a page, a printout and an Excel file. */
+const dashboardModule = (world: AccommodationWorld): OperationTable => {
+  const { clock, db, operations, outputs, program } = world;
+  const definitions = accommodationReports(world);
   registerReportFunctions(db.raw);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => REPORTS,
+    definitions: () => definitions,
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
     today: clock.today,
     now: clock.now,
   });
   outputs.register(reportOutput(reports));
-  return operationTable(operations, "dashboard", reports.operations);
+  return operationTable(operations, "dashboard", {
+    ...reports.operations,
+    "dashboard.today": operation({
+      input: nothing,
+      run: () => readToday(world),
+    }),
+  });
 };
 
 export { dashboardModule };

@@ -5,6 +5,100 @@ import type { Route } from "./routes";
 /** The help panel's articles (TASARIM section 11): one per main task, the open screen's first. */
 const HELP: readonly HelpArticle<Route>[] = [
   {
+    id: "booking",
+    title: "Rezervasyon almak",
+    summary: "Yeni rezervasyon (Ctrl+N) ya da takvimde boş güne tıklamak.",
+    body: (
+      <p>
+        Tarihleri ve kişi sayısını yazın; program boş odaları ve fiyatı
+        gösterir. Misafir henüz karar vermediyse Opsiyonlu seçin: bitiş zamanı
+        gelince Bugün ekranında uyarı görünür. Oda numarasını şimdi vermek
+        zorunda değilsiniz.
+      </p>
+    ),
+    keywords: ["rezervasyon", "opsiyon", "müsaitlik", "boş oda", "fiyat"],
+    screens: ["bookings", "calendar"],
+    route: { view: "bookings" },
+  },
+  {
+    id: "change",
+    title: "Tarihi, kişiyi ya da odayı değiştirmek",
+    summary: "Rezervasyon > Odalar > Değiştir; takvimde çubuğu sürüklemek.",
+    body: (
+      <p>
+        Önceden anlaşılan gecelerin fiyatı değişmez; yalnız eklenen geceler
+        fiyat listesinden hesaplanır ve fark size gösterilir. Başka tipten oda
+        verdiğinizde satılan tipin fiyatı kalır. Misafir içerideyse Oda
+        değiştir&apos;i kullanın.
+      </p>
+    ),
+    keywords: ["uzatma", "tarih", "oda değişikliği", "sürükle", "fark"],
+    screens: ["bookings", "calendar"],
+    route: { view: "calendar" },
+  },
+  {
+    id: "check-in",
+    title: "Giriş ve çıkış yapmak",
+    summary: "Konaklayanlar > Gelecekler > Giriş yap; Çıkacaklar > Çıkış yap.",
+    body: (
+      <p>
+        Girişte odayı seçin ve odada kalan herkesin kimliğini yazın; daha önce
+        kalan misafirin bilgisi hazır gelir. Aynı anda birçok misafir geliyorsa
+        önce Odaları ata&apos;ya basın: program boş odaları önerir.
+      </p>
+    ),
+    keywords: ["giriş", "çıkış", "kimlik", "oda atama", "konaklayan"],
+    screens: ["occupants"],
+    route: { view: "occupants" },
+  },
+  {
+    id: "notices",
+    title: "Kimlik bildirimi",
+    summary: "Konaklayanlar > Kimlik bildirimi > Elle bildirildi.",
+    body: (
+      <p>
+        Program kolluğa bilgi göndermez. Giriş, çıkış ve oda değişikliğinde
+        bildirilecekler bu sekmede bekler. Kendi bildirim ekranınızda girdikten
+        sonra satırları seçip Elle bildirildi&apos;ye basın; o gün
+        işaretlenmeyen kırmızı görünür.
+      </p>
+    ),
+    keywords: ["kimlik", "bildirim", "emniyet", "jandarma", "1774"],
+    screens: ["occupants"],
+    route: { view: "occupants", tab: "notices" },
+  },
+  {
+    id: "prices",
+    title: "Fiyatları yazmak ve değiştirmek",
+    summary: "Fiyatlar: tabloyu doldurun, Yürürlüğe koy'a basın.",
+    body: (
+      <p>
+        Her oda tipi için gece fiyatını yazın; hafta sonu, tek kişi ve ek kişi
+        fiyatı isteğe bağlıdır. Ek kişi fiyatı boşsa o tipe fazla kişi listeden
+        satılmaz. Yaz ve bayram gibi dönemleri Kurallar sekmesinde sezon olarak
+        ekleyin. Toplu değiştir, bütün listeye oranla zam yapar.
+      </p>
+    ),
+    keywords: ["fiyat", "sezon", "zam", "çocuk", "hafta sonu", "pansiyon"],
+    screens: ["prices"],
+    route: { view: "prices" },
+  },
+  {
+    id: "rooms",
+    title: "Odalar ve satış dışı günler",
+    summary: "Odalar: yeni oda, oda tipi, satış dışı.",
+    body: (
+      <p>
+        Arızalı ya da bakımdaki odayı Satış dışı sekmesinde ilk gece ve yeniden
+        açılış günüyle yazın; o gecelerde satılmaz ve takvimde taralı görünür.
+        Artık kullanmadığınız odanın Satışa açık işaretini kaldırın.
+      </p>
+    ),
+    keywords: ["oda", "arıza", "bakım", "satış dışı", "oda tipi"],
+    screens: ["rooms"],
+    route: { view: "rooms" },
+  },
+  {
     id: "backup",
     title: "Yedek almak ve geri yüklemek",
     summary: "Ayarlar > Yedekleme: otomatik yedek, şimdi yedek al, geri yükle.",

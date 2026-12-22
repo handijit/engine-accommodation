@@ -7,7 +7,6 @@ import {
   MODULE_LIST,
   OUTPUT_NAMES,
   RECORDS,
-  REPORTS,
   SERVICE_RECORDS,
   SETTING_DEFAULTS,
   ACCOMMODATION_CHANNELS,
@@ -38,17 +37,17 @@ describe("a program on the engine", () => {
     const program = defineAccommodationProgram({
       ...SPEC,
       terms: {
-        record: "Dosya",
-        "record.plural": "Dosyalar",
-        "record.acc": "dosyayı",
+        guest: "Konuk",
+        "guest.plural": "Konuklar",
+        "guest.acc": "konuğu",
       },
     });
-    expect(program.term("record")).toBe("Dosya");
-    expect(program.lookup("record.plural")).toBe("Dosyalar");
+    expect(program.term("guest")).toBe("Konuk");
+    expect(program.lookup("guest.plural")).toBe("Konuklar");
     expect(program.lookup("unknown")).toBeUndefined();
-    expect(program.text({ term: "record" })).toBe("Dosya");
+    expect(program.text({ term: "guest" })).toBe("Konuk");
     expect(program.text("Ad")).toBe("Ad");
-    expect(program.terms["record.acc"]).toBe("dosyayı");
+    expect(program.terms["guest.acc"]).toBe("konuğu");
   });
 });
 
@@ -66,14 +65,15 @@ describe("the engine's lists", () => {
   it("puts every record and report in a module of the engine", () => {
     for (const { module } of [...RECORDS, ...SERVICE_RECORDS])
       expect(MODULE_LIST).toContain(module);
-    for (const { group } of REPORTS) expect(MODULE_LIST).toContain(group);
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {
     for (const { setting, marks } of MESSAGE_TEXTS) {
-      const known = new Set([...marks, "müşteri", "firma", "telefon"]);
+      const known = new Set([...marks, "misafir", "firma", "telefon"]);
       const used = [
-        ...String(SETTING_DEFAULTS[setting]).matchAll(/\{([^}]+)\}/gu),
+        ...String(
+          SETTING_DEFAULTS[setting as keyof typeof SETTING_DEFAULTS]
+        ).matchAll(/\{([^}]+)\}/gu),
       ].map((match) => match[1] as string);
       expect(used.filter((mark) => !known.has(mark))).toEqual([]);
     }

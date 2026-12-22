@@ -1,0 +1,281 @@
+import { PatternState } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { Alert, FormGrid, FormGridItem } from "@handijitcom/ui";
+import type { ReactElement, ReactNode } from "react";
+
+import { ChoiceField, MoneyField, moneyText, TextField } from "../kit";
+import type { House } from "./house";
+import { askedOf } from "./stay";
+import type { Errors, StayDraft } from "./stay";
+import type { TypePlace } from "./types";
+
+/** A room of a booking as it is being chosen. */
+type RoomDraft = StayDraft & {
+  readonly roomType: string | null;
+  /** The type of the room given; another than the one sold keeps the price of the one sold. */
+  readonly givenType: string | null;
+  readonly room: string | null;
+  readonly board: string;
+  /** The price of the whole stay when it is not the list's. */
+  readonly total: number | null;
+  readonly manualReason: string;
+  readonly overbookReason: string;
+};
+type Choices = {
+  readonly types: readonly TypePlace[];
+  readonly rooms: readonly { readonly id: string; readonly title: string }[];
+};
+
+/** The types with their places and prices for a stay, and the rooms free of the type given. */
+const useRoomChoices = (
+  draft: RoomDraft,
+  except?: string
+): { readonly data: Choices | null; readonly error: string | null } => {
+  const { call } = useEngine();
+  const asked = askedOf(draft);
+  const key = asked === null ? "" : JSON.stringify(asked);
+  const types = useLoad(
+    () =>
+      asked === null
+        ? Promise.resolve([])
+        : call<readonly TypePlace[]>("rooms.availability", asked),
+    [key]
+  );
+  const rooms = useLoad(
+    () =>
+      asked === null || draft.givenType === null
+        ? Promise.resolve([])
+        : call<Choices["rooms"]>("rooms.free", {
+            arrivalOn: asked.arrivalOn,
+            departureOn: asked.departureOn,
+            roomType: draft.givenType,
+            ...(except === undefined ? {} : { except }),
+          }),
+    [asked?.arrivalOn, asked?.departureOn, draft.givenType]
+  );
+  return {
+    data:
+      types.data === null
+        ? null
+        : { types: types.data, rooms: rooms.data ?? [] },
+    error: types.error ?? rooms.error,
+  };
+};
+
+/** The list's price of the type and board chosen; null when the list has none. */
+const listPrice = (
+  { types }: Choices,
+  { board, roomType }: Pick<RoomDraft, "board" | "roomType">
+): number | null =>
+  types
+    .find(({ id }) => id === roomType)
+    ?.prices.find((price) => price.board === board)?.total ?? null;
+
+/** What a room is saved as, once its stay is whole. */
+const requestOf = (
+  draft: RoomDraft,
+  price: number | null
+): Readonly<Record<string, unknown>> => ({
+  ...askedOf(draft),
+  roomType: draft.roomType,
+  room: draft.room,
+  board: draft.board,
+  manual:
+    draft.total === null || draft.total === price
+      ? null
+      : { total: draft.total, reason: draft.manualReason },
+  overbookReason: draft.overbookReason,
+});
+
+/** What is plainly missing of the choice, on its field. */
+const roomIssues = (
+  draft: RoomDraft,
+  { isByRoom }: Pick<House, "isByRoom">,
+  price: number | null
+): Errors => ({
+  ...(draft.roomType === null
+    ? { roomType: isByRoom ? "Odayı seçin." : "Oda tipini seçin." }
+    : draft.total === null && price === null
+      ? { total: "Fiyat listesinde yok; tutarı yazın." }
+      : {}),
+  ...(draft.total !== null &&
+  draft.total !== price &&
+  draft.manualReason.trim().length < 3
+    ? { manualReason: "Fiyatı neden değiştirdiğinizi yazın." }
+    : {}),
+});
+
+/** Oda tipi, pansiyon tipi, oda ve tutar. */
+const RoomFields = ({
+  draft,
+  house: { boards, isByRoom },
+  choices,
+  price,
+  priceHint,
+  errors,
+  isRoomAsked = true,
+  isFull,
+  onChange,
+}: {
+  readonly draft: RoomDraft;
+  readonly house: House;
+  readonly choices: Choices;
+  /** What it costs unless another price is agreed. */
+  readonly price: number | null;
+  readonly priceHint: string;
+  readonly errors: Errors;
+  /** Several rooms at once get their numbers later. */
+  readonly isRoomAsked?: boolean;
+  /** The type has no place left: it is sold only with a reason. */
+  readonly isFull: boolean;
+  readonly onChange: (patch: Partial<RoomDraft>) => void;
+}): ReactElement => {
+  const type = choices.types.find(({ id }) => id === draft.roomType);
+  const isAgreed = draft.total !== null && draft.total !== price;
+  return (
+    <FormGrid>
+      <FormGridItem span={6}>
+        <ChoiceField<string>
+          label={isByRoom ? "Oda" : "Oda tipi"}
+          isRequired
+          options={choices.types.map(({ id, name, free, prices, issue }) => ({
+            value: id,
+            label: [
+              name,
+              issue !== null
+                ? "kişi sayısı sığmaz"
+                : free === 0
+                  ? "dolu"
+                  : isByRoom
+                    ? "boş"
+                    : `${String(free)} boş`,
+              moneyText(
+                prices.find(({ board }) => board === draft.board)?.total
+              ),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          }))}
+          value={draft.roomType}
+          error={errors["roomType"] ?? type?.issue ?? undefined}
+          onChange={(roomType) =>
+            onChange({ roomType, givenType: roomType, room: null, total: null })
+          }
+        />
+      </FormGridItem>
+      <FormGridItem span={6}>
+        <ChoiceField<string>
+          label="Pansiyon tipi"
+          isRequired
+          options={boards}
+          value={draft.board}
+          error={errors["board"]}
+          onChange={(board) => onChange({ board, total: null })}
+        />
+      </FormGridItem>
+      {!isByRoom && isRoomAsked && (
+        <>
+          <FormGridItem span={6}>
+            <ChoiceField<string>
+              label="Verilecek odanın tipi"
+              options={choices.types.map(({ id, name }) => ({
+                value: id,
+                label: name,
+              }))}
+              value={draft.givenType}
+              hint={
+                draft.givenType === draft.roomType
+                  ? "Başka tipten oda verirseniz fiyat değişmez."
+                  : `${type?.name ?? ""} fiyatıyla verilir.`
+              }
+              onChange={(givenType) => onChange({ givenType, room: null })}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <ChoiceField<string>
+              label="Oda"
+              options={[
+                { value: "", label: "Sonra atanacak" },
+                ...choices.rooms.map(({ id, title }) => ({
+                  value: id,
+                  label: title,
+                })),
+              ]}
+              value={draft.room ?? ""}
+              error={errors["room"]}
+              onChange={(room) => onChange({ room: room || null })}
+            />
+          </FormGridItem>
+        </>
+      )}
+      <FormGridItem span={6}>
+        <MoneyField
+          label="Tutar (KDV dahil)"
+          isRequired
+          value={draft.total ?? price}
+          error={errors["total"]}
+          hint={priceHint}
+          onChange={(total) => onChange({ total })}
+        />
+      </FormGridItem>
+      <FormGridItem span={6}>
+        {isAgreed ? (
+          <TextField
+            label="Fiyat neden değişti?"
+            isRequired
+            value={draft.manualReason}
+            error={errors["manualReason"]}
+            onChange={(manualReason) => onChange({ manualReason })}
+          />
+        ) : null}
+      </FormGridItem>
+      {(isFull ||
+        draft.overbookReason !== "" ||
+        errors["overbookReason"] !== undefined) && (
+        <>
+          <FormGridItem span={12}>
+            <Alert tone="warning">
+              Bu tarihlerde boş oda yok. Yine de satarsanız rezervasyon fazla
+              satış olarak işaretlenir ve Bugün ekranında bekler.
+            </Alert>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <TextField
+              label="Neden yine de satılıyor?"
+              isRequired
+              value={draft.overbookReason}
+              error={errors["overbookReason"]}
+              placeholder="Bir rezervasyonun iptali bekleniyor"
+              onChange={(overbookReason) => onChange({ overbookReason })}
+            />
+          </FormGridItem>
+        </>
+      )}
+    </FormGrid>
+  );
+};
+
+/** What a form of a room waits for before it can be drawn. */
+const WhenRead = ({
+  isReady,
+  error,
+  children,
+}: {
+  readonly isReady: boolean;
+  readonly error: string | null;
+  readonly children: ReactNode;
+}): ReactElement => (
+  <PatternState isLoading={!isReady && error === null} error={error}>
+    {isReady ? children : null}
+  </PatternState>
+);
+
+export type { Choices, RoomDraft };
+export {
+  listPrice,
+  requestOf,
+  RoomFields,
+  roomIssues,
+  useRoomChoices,
+  WhenRead,
+};

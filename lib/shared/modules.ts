@@ -4,17 +4,28 @@
  */
 const MODULE_LIST = [
   "core",
-  "shell",
-  "sample",
-  "transfer",
+  "party",
+  "rooms",
+  "pricing",
+  "bookings",
+  "stays",
   "dashboard",
+  "transfer",
+  "sample",
+  "shell",
 ] as const;
 
 type AccommodationModule = (typeof MODULE_LIST)[number];
 
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
+  party: "core",
+  rooms: "core",
+  pricing: "rooms",
+  bookings: "pricing",
+  stays: "bookings",
   dashboard: "core",
+  transfer: "core",
 });
 
 export type { AccommodationModule };

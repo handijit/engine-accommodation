@@ -1,0 +1,74 @@
+import { normalizePhone } from "@handijitcom/tr";
+import {
+  BOARDS,
+  MAX_NIGHTS,
+  nightCount,
+} from "@handijitcom/engine-accommodation";
+import type { BoardCode } from "@handijitcom/engine-accommodation";
+import { z } from "zod";
+
+/** The operations' inputs: a record's id, a day, a reason, a version. */
+const id = z.string().min(1, "Seçin.");
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tarih yazın.");
+const version = z.number().int();
+const reason = z.string().trim().min(3, "Nedenini yazın.").max(300);
+const kurus = z.number().int().min(0).max(100_000_000_000);
+/** An operation that asks for nothing. */
+const nothing = z.object({}).optional();
+const phone = z
+  .string()
+  .trim()
+  .transform((text, context) => {
+    if (text === "") return "";
+    const parsed = normalizePhone(text);
+    if (parsed === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: "Telefon numarasını kontrol edin.",
+      });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+const board = z.enum(
+  BOARDS.map(({ value }) => value) as [BoardCode, ...BoardCode[]],
+  { error: "Pansiyon tipini seçin." }
+);
+
+/** A stay's two days, the right way round and not longer than a year. */
+const isStay = (
+  { arrivalOn, departureOn }: { arrivalOn: string; departureOn: string },
+  context: z.RefinementCtx
+): void => {
+  const nights = nightCount({ arrivalOn, departureOn });
+  if (nights < 1 || nights > MAX_NIGHTS)
+    context.addIssue({
+      code: "custom",
+      path: ["departureOn"],
+      message:
+        nights < 1
+          ? "Çıkış girişten sonra olmalı."
+          : `Bir rezervasyon en çok ${String(MAX_NIGHTS)} gece olabilir.`,
+    });
+};
+
+const party = {
+  adults: z.number().int().min(1, "En az bir yetişkin yazın.").max(20),
+  childAges: z.array(z.number().int().min(0).max(17)).max(10).default([]),
+};
+const stayDays = { arrivalOn: day, departureOn: day };
+
+export {
+  board,
+  day,
+  id,
+  isStay,
+  kurus,
+  nothing,
+  party,
+  phone,
+  reason,
+  stayDays,
+  version,
+};

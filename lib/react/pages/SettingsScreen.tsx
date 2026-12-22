@@ -18,6 +18,7 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { FC } from "react";
 
+import { COMMON_MARKS } from "../dialogs/message";
 import type { Route } from "../routes";
 
 type SettingsScreenProps = {
@@ -38,7 +39,10 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
 }) => {
   const navigation = useNavigation<Route>();
   const company = useCompanySettings();
-  const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
+  const messages = useMessageTextSettings({
+    texts: MESSAGE_TEXTS,
+    commonMarks: COMMON_MARKS,
+  });
   return (
     <SettingsPage
       sections={[

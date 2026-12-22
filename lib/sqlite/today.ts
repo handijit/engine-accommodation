@@ -1,0 +1,162 @@
+import { addDays } from "@handijitcom/date";
+import { freeByNight } from "@handijitcom/engine-accommodation";
+
+import { roomTitle } from "./modules/rooms";
+import type { AccommodationWorld } from "./world";
+
+/** Something that waits on Bugün: a line with the booking it opens. */
+type TodayItem = {
+  readonly group:
+    "expired" | "late-arrival" | "overstay" | "overbooked" | "unassigned";
+  readonly id: string;
+  readonly record: string;
+  readonly title: string;
+  readonly text: string;
+  readonly tone: "danger" | "warning";
+};
+/** Bugün's figures, each the count of the list it opens. */
+type TodayFigures = {
+  readonly arrivals: number;
+  readonly inHouse: number;
+  readonly departures: number;
+  readonly notices: number;
+  /** The rooms left tonight; below zero where a type is sold twice. */
+  readonly freeTonight: number;
+};
+
+/** The most lines of one kind; the lists hold the rest. */
+const MOST = 50;
+
+const shownDay = (day: string): string => day.split("-").reverse().join(".");
+
+type Line = {
+  readonly id: string;
+  readonly record: string;
+  readonly name: string;
+  readonly code: string;
+  readonly what: string;
+};
+
+/** Bugün as its page reads it: who comes, who is in, who leaves, and what waits. */
+const readToday = ({
+  clock,
+  data: { db },
+  house,
+  wallNow,
+}: AccommodationWorld): {
+  readonly day: string;
+  readonly figures: TodayFigures;
+  readonly items: readonly TodayItem[];
+} => {
+  const today = clock.today();
+  const count = (sql: string, ...params: string[]): number =>
+    (db.prepare(sql).get(...params) as { n: number }).n;
+  const rows = (condition: string, ...params: string[]): number =>
+    count(
+      `SELECT COUNT(*) AS n FROM accommodation_booking_room WHERE deleted_at IS NULL AND ${condition}`,
+      ...params
+    );
+  const lines = (
+    what: string,
+    condition: string,
+    ...params: string[]
+  ): Line[] =>
+    db
+      .prepare(
+        `SELECT r.id AS id, r.booking_id AS record, b.contact_name AS name, b.code AS code, ${what} AS what
+         FROM accommodation_booking_room r JOIN accommodation_booking b ON b.id = r.booking_id
+         JOIN accommodation_room_type y ON y.id = r.room_type_id
+         LEFT JOIN accommodation_room m ON m.id = r.room_id
+         WHERE r.deleted_at IS NULL AND ${condition} ORDER BY r.arrival_on, r.id LIMIT ${String(MOST)}`
+      )
+      .all(...params) as Line[];
+  const items = (
+    group: TodayItem["group"],
+    tone: TodayItem["tone"],
+    found: readonly Line[],
+    text: (what: string) => string
+  ): TodayItem[] =>
+    found.map(({ id, record, name, code, what }) => ({
+      group,
+      id: `${group}:${id}`,
+      record,
+      title: `${name} · ${code}`,
+      text: text(what),
+      tone,
+    }));
+
+  const tonight = { arrivalOn: today, departureOn: addDays(today, 1) };
+  const plan = house.planOf(tonight);
+  const types = new Set(plan.rooms.map(({ typeId }) => typeId));
+  const expired = db
+    .prepare(
+      `SELECT id, id AS record, contact_name AS name, code, option_until AS what
+       FROM accommodation_booking WHERE deleted_at IS NULL AND status = 'option' AND option_until < ?
+       ORDER BY option_until LIMIT ${String(MOST)}`
+    )
+    .all(wallNow()) as Line[];
+  return {
+    day: today,
+    figures: {
+      arrivals: rows("status = 'active' AND arrival_on <= ?", today),
+      inHouse: rows("status = 'in_house'"),
+      departures: rows("status = 'in_house' AND departure_on <= ?", today),
+      notices: count(
+        `SELECT COUNT(*) AS n FROM accommodation_guest_notice n
+         JOIN accommodation_stay_guest g ON g.id = n.stay_guest_id AND g.deleted_at IS NULL
+         WHERE n.deleted_at IS NULL AND n.status = 'pending'`
+      ),
+      freeTonight: [...types]
+        .flatMap((type) => freeByNight(type, tonight, plan))
+        .reduce((sum, { free }) => sum + free, 0),
+    },
+    items: [
+      ...items(
+        "overstay",
+        "danger",
+        lines(
+          roomTitle("m"),
+          "r.status = 'in_house' AND r.departure_on < ?",
+          today
+        ),
+        (room) => `Oda ${room}: çıkış günü geçti; çıkışını yapın ya da uzatın.`
+      ),
+      ...items(
+        "late-arrival",
+        "danger",
+        lines(
+          "r.arrival_on",
+          "r.status = 'active' AND r.arrival_on < ?",
+          today
+        ),
+        (on) => `${shownDay(on)} günü gelecekti; giriş yapılmadı.`
+      ),
+      ...items("expired", "danger", expired, (until) => {
+        const [on = "", time = ""] = until.split("T");
+        return `Opsiyonu ${shownDay(on)} ${time}'de doldu; kesinleştirin ya da iptal edin.`;
+      }),
+      ...items(
+        "overbooked",
+        "danger",
+        lines(
+          "y.name",
+          "r.status = 'active' AND r.overbook_reason <> '' AND r.room_id IS NULL"
+        ),
+        (type) => `${type}: fazla satış, odası yok.`
+      ),
+      ...items(
+        "unassigned",
+        "warning",
+        lines(
+          "y.name",
+          "r.status = 'active' AND r.room_id IS NULL AND r.overbook_reason = '' AND r.arrival_on BETWEEN ?1 AND date(?1, '+1 day')",
+          today
+        ),
+        (type) => `${type}: oda atanmadı.`
+      ),
+    ],
+  };
+};
+
+export type { TodayFigures, TodayItem };
+export { readToday };

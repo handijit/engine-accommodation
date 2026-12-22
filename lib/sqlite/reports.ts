@@ -1,0 +1,271 @@
+import { addDays } from "@handijitcom/date";
+import {
+  BOARDS,
+  CHANNELS,
+  MAX_NIGHTS,
+  NATIONALITIES,
+} from "@handijitcom/engine-accommodation";
+import type {
+  FilterValues,
+  ReportDefinition,
+  ReportGroup,
+} from "@handijitcom/report";
+
+import { SLEEPS } from "./calendar";
+import { nightsSql } from "./modules/bookings";
+import { roomTitle } from "./modules/rooms";
+import type { AccommodationWorld } from "./world";
+
+type Option = { readonly value: string; readonly label: string };
+type Range = { readonly from: string | null; readonly to: string | null };
+
+/** Raporlar's headings: the modules that have reports, in order. */
+const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
+  { id: "bookings", label: "Doluluk ve rezervasyon" },
+  { id: "stays", label: "Misafir" },
+]);
+
+/** A choice column in the user's words. */
+const words = (column: string, options: readonly Option[]): string =>
+  `CASE ${column} ${options
+    .map(
+      ({ value, label }) =>
+        `WHEN '${value}' THEN '${label.replace(/'/g, "''")}'`
+    )
+    .join(" ")} ELSE '' END`;
+const choices = (options: readonly Option[]): Option[] =>
+  options.map(({ label }) => ({ value: label, label }));
+
+/** What a night is sold for, out of its room's own nights; one stayed over has no price yet. */
+const NIGHT_AMOUNT = `COALESCE((SELECT json_extract(n.value, '$.amount') FROM json_each(z.nights_json) n
+  WHERE json_extract(n.value, '$.on') = d.day), 0)`;
+
+/**
+ * How full the house was and will be: the rooms slept in, and those sold for the nights to come,
+ * over the rooms that could be sold. A period without an end opens on the first and closes on the
+ * last night there is.
+ */
+const occupancy = (today: () => string): ReportDefinition => ({
+  id: "occupancy",
+  group: "bookings",
+  title: "Doluluk",
+  description:
+    "Satılan oda, doluluk, ortalama oda fiyatı ve oda başına gelir; geçmişte kalınan, gelecekte satılan geceler. Tutarlar KDV dahildir, opsiyonlar sayılır.",
+  keywords: "doluluk oda gece adr revpar ortalama fiyat",
+  source: (values: FilterValues) => {
+    const now = today();
+    const period = (values["period"] ?? { from: null, to: null }) as Range;
+    const by = values["by"];
+    const [key, label] =
+      by === "month"
+        ? ["substr(h.day, 1, 7)", "substr(h.day, 1, 7) || '-01'"]
+        : by === "type"
+          ? ["h.type_id", "MIN(h.day)"]
+          : ["h.day", "h.day"];
+    return {
+      sql: `WITH RECURSIVE span (from_on, to_on) AS (SELECT
+          COALESCE(?1, (SELECT MIN(arrival_on) FROM accommodation_booking_room WHERE deleted_at IS NULL), '${now}'),
+          COALESCE(?2, (SELECT date(MAX(departure_on), '-1 day') FROM accommodation_booking_room
+            WHERE deleted_at IS NULL AND status IN ('active','in_house','checked_out')), '${now}')),
+        days (day) AS (SELECT from_on FROM span WHERE from_on <= to_on
+          UNION ALL SELECT date(day, '+1 day') FROM days, span WHERE day < span.to_on),
+        slept AS (${SLEEPS.replaceAll("?1", `'${now}'`)}
+          AND r.arrival_on <= (SELECT to_on FROM span)
+          AND r.arrival_on >= date((SELECT from_on FROM span), '-${String(2 * MAX_NIGHTS)} days')),
+        sold AS (SELECT d.day AS day, COALESCE(m.room_type_id, z.room_type_id) AS type_id,
+            COUNT(*) AS rooms, SUM(${NIGHT_AMOUNT}) AS amount
+          FROM slept z JOIN days d ON d.day >= z.from_on AND d.day < z.to_on
+            AND (z.is_slept = 1 OR d.day >= '${now}')
+          LEFT JOIN accommodation_room m ON m.id = z.room_id GROUP BY 1, 2),
+        house AS (SELECT d.day AS day, m.room_type_id AS type_id, COUNT(*) AS rooms
+          FROM days d CROSS JOIN accommodation_room m
+          WHERE m.deleted_at IS NULL AND m.sellable = 1 AND NOT EXISTS (
+            SELECT 1 FROM accommodation_room_block b WHERE b.room_id = m.id AND b.deleted_at IS NULL
+              AND b.starts_on <= d.day AND b.ends_on > d.day) GROUP BY 1, 2)
+        SELECT ${key} AS id, ${label} AS day, ${by === "type" ? "y.name" : "''"} AS type_name,
+          SUM(COALESCE(s.rooms, 0)) AS sold, SUM(MAX(h.rooms, COALESCE(s.rooms, 0))) AS rooms,
+          CAST(ROUND(SUM(COALESCE(s.rooms, 0)) * 10000.0 / SUM(MAX(h.rooms, COALESCE(s.rooms, 0)))) AS INTEGER) AS occupancy,
+          SUM(COALESCE(s.amount, 0)) AS amount,
+          CASE WHEN SUM(COALESCE(s.rooms, 0)) = 0 THEN 0
+            ELSE CAST(ROUND(SUM(COALESCE(s.amount, 0)) * 1.0 / SUM(s.rooms)) AS INTEGER) END AS average,
+          CAST(ROUND(SUM(COALESCE(s.amount, 0)) * 1.0 / SUM(MAX(h.rooms, COALESCE(s.rooms, 0)))) AS INTEGER) AS per_room
+        FROM house h JOIN accommodation_room_type y ON y.id = h.type_id
+        LEFT JOIN sold s ON s.day = h.day AND s.type_id = h.type_id
+        GROUP BY ${key}`,
+      params: [period.from, period.to],
+    };
+  },
+  rowKey: "id",
+  columns: [
+    { key: "day", label: "Tarih", kind: "date", sort: true },
+    { key: "type_name", label: "Oda tipi", kind: "text" },
+    { key: "sold", label: "Satılan gece", kind: "integer", total: "sum" },
+    { key: "rooms", label: "Satılabilir gece", kind: "integer", total: "sum" },
+    { key: "occupancy", label: "Doluluk", kind: "pct", sort: true },
+    { key: "amount", label: "Oda geliri", kind: "money", total: "sum" },
+    { key: "average", label: "Ortalama oda fiyatı", kind: "money" },
+    { key: "per_room", label: "Oda başına gelir", kind: "money" },
+  ],
+  filters: [
+    { key: "period", label: "Tarih", type: "dateRange", default: "month" },
+    {
+      key: "by",
+      label: "Döküm",
+      type: "choice",
+      options: [
+        { value: "day", label: "Güne göre" },
+        { value: "month", label: "Aya göre" },
+        { value: "type", label: "Oda tipine göre" },
+      ],
+      default: "day",
+    },
+  ],
+  sort: { key: "day", direction: "asc" },
+});
+
+/** Who is still to come: the days, the rooms and what they were sold for. */
+const upcoming = (): ReportDefinition => ({
+  id: "upcoming",
+  group: "bookings",
+  title: "Gelecek rezervasyonlar",
+  description:
+    "Girişi beklenen odalar, beklenen gelir ve fazla satışların nedenleri; tutarlar KDV dahildir.",
+  keywords: "gelecek beklenen geliş fazla satış opsiyon",
+  source: `SELECT t.id AS id, t.arrival_on AS arrival_on, t.departure_on AS departure_on,
+      b.code AS code, b.contact_name AS name, y.name AS type_name,
+      COALESCE(${roomTitle("m")}, 'Atanmadı') AS room, ${nightsSql("t")} AS nights,
+      ${words("t.board_code", BOARDS)} AS board, t.total AS amount,
+      CASE b.status WHEN 'option' THEN 'Opsiyon' ELSE 'Kesin' END AS state,
+      t.overbook_reason AS overbook_reason
+    FROM accommodation_booking_room t JOIN accommodation_booking b ON b.id = t.booking_id
+    JOIN accommodation_room_type y ON y.id = t.room_type_id
+    LEFT JOIN accommodation_room m ON m.id = t.room_id
+    WHERE t.deleted_at IS NULL AND t.status = 'active'`,
+  rowKey: "id",
+  columns: [
+    { key: "arrival_on", label: "Giriş", kind: "date", sort: true },
+    { key: "departure_on", label: "Çıkış", kind: "date" },
+    { key: "code", label: "No", kind: "code" },
+    { key: "name", label: "Misafir", kind: "text" },
+    { key: "type_name", label: "Oda tipi", kind: "text" },
+    { key: "room", label: "Oda", kind: "text" },
+    { key: "nights", label: "Gece", kind: "integer", total: "sum" },
+    { key: "board", label: "Pansiyon tipi", kind: "text" },
+    { key: "state", label: "Durum", kind: "text" },
+    { key: "amount", label: "Tutar", kind: "money", total: "sum" },
+    { key: "overbook_reason", label: "Fazla satış nedeni", kind: "text" },
+  ],
+  filters: [
+    {
+      key: "arrival_on",
+      label: "Giriş",
+      type: "dateRange",
+      column: "arrival_on",
+    },
+    {
+      key: "state",
+      label: "Durum",
+      type: "choice",
+      column: "state",
+      options: [
+        { value: "Kesin", label: "Kesin" },
+        { value: "Opsiyon", label: "Opsiyon" },
+      ],
+    },
+  ],
+  sort: { key: "arrival_on", direction: "asc" },
+});
+
+/** What did not come: who, why and what it was sold for. */
+const cancellations = (): ReportDefinition => ({
+  id: "cancellations",
+  group: "bookings",
+  title: "İptal ve gelmedi",
+  description: "İptal edilen ve gelinmeyen rezervasyonlar, nedenleriyle.",
+  keywords: "iptal gelmedi neden kanal",
+  source: `SELECT b.id AS id, b.cancelled_on AS cancelled_on, b.arrival_on AS arrival_on, b.code AS code,
+      b.contact_name AS name, ${words("b.channel", CHANNELS)} AS channel,
+      CASE b.status WHEN 'no_show' THEN 'Gelmedi' ELSE 'İptal' END AS state,
+      b.cancel_reason AS reason, ${nightsSql("b")} AS nights, b.total AS amount
+    FROM accommodation_booking b WHERE b.deleted_at IS NULL AND b.status IN ('cancelled','no_show')`,
+  rowKey: "id",
+  columns: [
+    { key: "cancelled_on", label: "Tarih", kind: "date", sort: true },
+    { key: "code", label: "No", kind: "code" },
+    { key: "name", label: "Misafir", kind: "text" },
+    { key: "arrival_on", label: "Giriş", kind: "date" },
+    { key: "nights", label: "Gece", kind: "integer", total: "sum" },
+    { key: "channel", label: "Nereden geldi", kind: "text" },
+    { key: "state", label: "Durum", kind: "text" },
+    { key: "reason", label: "Neden", kind: "text" },
+    { key: "amount", label: "Tutar", kind: "money", total: "sum" },
+  ],
+  filters: [
+    {
+      key: "cancelled_on",
+      label: "Tarih",
+      type: "dateRange",
+      column: "cancelled_on",
+      default: "month",
+    },
+    {
+      key: "channel",
+      label: "Nereden geldi",
+      type: "choice",
+      column: "channel",
+      options: choices(CHANNELS),
+    },
+  ],
+  sort: { key: "cancelled_on", direction: "desc" },
+});
+
+/** Where the guests come from: each guest once a stay, whatever rooms they changed. */
+const nationalities = (today: () => string): ReportDefinition => ({
+  id: "nationalities",
+  group: "stays",
+  title: "Ülkeye göre misafir",
+  description:
+    "Dönemde giriş yapan konaklayanlar ve kaldıkları gece, uyruğa göre.",
+  keywords: "ülke uyruk yabancı misafir sayısı",
+  source: (values: FilterValues) => {
+    const period = (values["period"] ?? { from: null, to: null }) as Range;
+    const now = today();
+    return {
+      sql: `SELECT g.nationality AS id, ${words("g.nationality", NATIONALITIES)} AS country,
+          SUM(s.moved_from_id IS NULL) AS guests,
+          SUM(CAST(julianday(COALESCE(s.left_on, '${addDays(now, 1)}')) - julianday(s.entered_on) AS INTEGER)) AS nights
+        FROM accommodation_stay_guest g JOIN accommodation_stay s ON s.id = g.stay_id
+        WHERE g.deleted_at IS NULL AND s.deleted_at IS NULL AND s.entered_on >= COALESCE(?1, '')
+          AND s.entered_on <= COALESCE(?2, '9999') GROUP BY g.nationality`,
+      params: [period.from, period.to],
+    };
+  },
+  rowKey: "id",
+  columns: [
+    { key: "country", label: "Ülke", kind: "text" },
+    {
+      key: "guests",
+      label: "Konaklayan",
+      kind: "integer",
+      total: "sum",
+      sort: true,
+    },
+    { key: "nights", label: "Kişi gecesi", kind: "integer", total: "sum" },
+  ],
+  filters: [
+    { key: "period", label: "Giriş", type: "dateRange", default: "month" },
+  ],
+  sort: { key: "guests", direction: "desc" },
+});
+
+/** The engine's reports: the screen, printout and Excel of each come from its definition. */
+const accommodationReports = ({
+  clock,
+}: AccommodationWorld): readonly ReportDefinition[] => [
+  occupancy(clock.today),
+  upcoming(),
+  cancellations(),
+  nationalities(clock.today),
+];
+
+export { accommodationReports, REPORT_GROUPS };

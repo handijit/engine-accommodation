@@ -8,11 +8,17 @@ import type {
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createBookings } from "./bookings";
 import { ACCOMMODATION_MIGRATION_CHAIN } from "./chain";
+import { bookingsModule } from "./modules/bookings";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { partyModule } from "./modules/party";
+import { pricingModule } from "./modules/pricing";
+import { roomsModule } from "./modules/rooms";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import { staysModule } from "./modules/stays";
 import { transferModule } from "./modules/transfer";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -59,9 +65,15 @@ const createAccommodationDataHost = ({
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      const bookings = createBookings(world);
       const operations = {
         ...coreModule(world),
-        ...shellModule(world, { sources: [], hasRecords: () => false }),
+        ...partyModule(world),
+        ...roomsModule(world),
+        ...pricingModule(world),
+        ...bookingsModule(world, bookings),
+        ...staysModule(world, bookings),
+        ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),

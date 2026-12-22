@@ -1,11 +1,23 @@
 import type { MenuItemId } from "@handijitcom/engine-accommodation";
 import type { ReactNode } from "react";
-import { BarChart, Gear, House } from "react-bootstrap-icons";
+import {
+  BarChart,
+  Calendar3,
+  DoorOpen,
+  Gear,
+  House,
+  JournalCheck,
+  People,
+  PersonCheck,
+  Tags,
+} from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
 
 type MenuItem = {
   readonly label: string;
+  /** The engine's word it is called by, where a sector may say it its own way. */
+  readonly term?: string;
   readonly route: Route;
   /** The other screens the item is current on (a record's page under its list). */
   readonly matches?: readonly Route["view"][];
@@ -15,6 +27,39 @@ type MenuItem = {
 /** Every item of the sidebar; the program's menu names those it has, in its order. */
 const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
   today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
+  calendar: {
+    label: "Doluluk takvimi",
+    route: { view: "calendar" },
+    icon: <Calendar3 />,
+  },
+  bookings: {
+    label: "Rezervasyonlar",
+    term: "booking.plural",
+    route: { view: "bookings" },
+    matches: ["booking", "booking-new"],
+    icon: <JournalCheck />,
+  },
+  occupants: {
+    label: "Konaklayanlar",
+    term: "occupant.plural",
+    route: { view: "occupants" },
+    matches: ["check-in"],
+    icon: <PersonCheck />,
+  },
+  guests: {
+    label: "Misafirler",
+    term: "guest.plural",
+    route: { view: "guests" },
+    matches: ["guest"],
+    icon: <People />,
+  },
+  rooms: {
+    label: "Odalar",
+    term: "room.plural",
+    route: { view: "rooms" },
+    icon: <DoorOpen />,
+  },
+  prices: { label: "Fiyatlar", route: { view: "prices" }, icon: <Tags /> },
   reports: {
     label: "Raporlar",
     route: { view: "reports" },
