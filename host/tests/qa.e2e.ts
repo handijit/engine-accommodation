@@ -127,7 +127,7 @@ const ROUTES = [
   {
     name: "Odalar",
     open: { menu: "Odalar" },
-    tabs: ["Odalar", "Oda tipleri", "Satış dışı"],
+    tabs: ["Odalar", "Oda tipleri", "Satış dışı odalar"],
     dialogs: [dialog("Yeni oda")],
   },
   {
