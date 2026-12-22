@@ -242,17 +242,18 @@ const staysModule = (
   const cardOf = (booking: string, first: GuestInput): string | null => {
     const head = bookings.need(booking);
     const known = contactOf(first);
+    const name = `${first.firstName} ${first.lastName}`;
     const account =
       head.account_id ??
       (known === null
-        ? null
+        ? folios.knownCard({ name, phone: head.phone_e164 })
         : services.party.accounts.ensure(known as ContactId).id) ??
       world.record(GUEST.id).save(
         {
           id: null,
           version: null,
           values: {
-            name: `${first.firstName} ${first.lastName}`,
+            name,
             kind: "guest",
             phone: head.phone_e164 === "" ? null : head.phone_e164,
             nationality: first.nationality,
@@ -271,8 +272,22 @@ const staysModule = (
       (card["tax_number"] === first.idNo ||
         (card["tax_number"] === null &&
           (known === card.id ||
-            foldTurkish(card["name"] as string) ===
-              foldTurkish(`${first.firstName} ${first.lastName}`))));
+            foldTurkish(card["name"] as string) === foldTurkish(name))));
+    // The number they give now is what finds them the next time.
+    if (
+      isOwn &&
+      card["tax_number"] === null &&
+      known === null &&
+      first.idKind === "tckn"
+    )
+      world.record(GUEST.id).save(
+        {
+          id: card.id,
+          version: card.version,
+          values: { tax_number: first.idNo },
+        },
+        card
+      );
     return isOwn
       ? (
           services.party.accounts.get(account as AccountId) as {

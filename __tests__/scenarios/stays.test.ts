@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DAY, on, smallHotel, tckn } from "../support/house";
+import { DAY, on, smallHotel, tckn, tl } from "../support/house";
 import type { Row } from "../support/house";
 
 describe("a stay", () => {
@@ -107,6 +107,39 @@ describe("a stay", () => {
       }),
     ]);
     expect(contactOf(theirs)).toEqual([null, ayse]);
+  });
+
+  it("keeps one card for a guest a kapora was taken from first", () => {
+    const h = smallHotel();
+    const phone = "0532 111 22 33";
+    const zeynep = h.person("Zeynep Demir");
+    const booked = (more = {}) =>
+      h.book([h.want(h.standard, 0, 1)], {
+        contactName: "Zeynep Demir",
+        phone,
+        ...more,
+      });
+    const guestOf = (booking: Row) =>
+      h.get("bookings.booking", booking.id)["guest"] as string;
+    const [first, second, third] = [
+      booked(),
+      booked(),
+      booked({ phone: "0533 444 55 66" }),
+    ];
+    h.call("billing.collect", {
+      booking: first.id,
+      amount: tl(100),
+      method: "cash",
+    });
+    const card = guestOf(first);
+    expect(h.get("party.account", card)["tax_number"]).toBeNull();
+    // Known by the name and the number that called, before any identity was read.
+    h.checkIn(second, h.rooms[1], [zeynep]);
+    expect(guestOf(second)).toBe(card);
+    expect(h.get("party.account", card)["tax_number"]).toBe(zeynep.idNo);
+    // From another phone, by the number written at that check-in.
+    h.checkIn(third, h.rooms[2], [zeynep]);
+    expect(guestOf(third)).toBe(card);
   });
 
   it("moves to another room and ends, each told on its day", () => {

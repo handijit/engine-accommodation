@@ -84,6 +84,11 @@ type NewLine = {
 };
 
 type Folios = {
+  /** The account of the card with this name at this number; null when there is none. */
+  readonly knownCard: (person: {
+    readonly name: string;
+    readonly phone: string;
+  }) => string | null;
   readonly need: (folio: string) => FolioRow;
   readonly ofBooking: (booking: string) => readonly FolioRow[];
   /** The booking's own account, opened when there is none, and its payer's card with it. */
@@ -234,6 +239,17 @@ const createFolios = (
     });
     return need(id as string);
   };
+  const knownCard: Folios["knownCard"] = ({ name, phone }) => {
+    if (phone === "") return null;
+    const known = contacts
+      .suggestDuplicates({ phone, name })
+      .find(
+        ({ contact }) =>
+          contact.phoneE164 === phone &&
+          foldTurkish(contact.name) === foldTurkish(name)
+      )?.contact;
+    return known === undefined ? null : accounts.ensure(known.id).id;
+  };
   /** The card of who booked: the one chosen, the same name at the same number, or a new one. */
   const payerOf = ({
     account_id: chosen,
@@ -241,24 +257,16 @@ const createFolios = (
     phone_e164: phone,
   }: BookingRow): string => {
     if (chosen !== null) return chosen;
-    const known =
-      phone === ""
-        ? undefined
-        : contacts
-            .suggestDuplicates({ phone, name })
-            .find(
-              ({ contact }) =>
-                contact.phoneE164 === phone &&
-                foldTurkish(contact.name) === foldTurkish(name)
-            )?.contact;
-    if (known !== undefined) return accounts.ensure(known.id).id;
-    return world.record(GUEST.id).save(
-      {
-        id: null,
-        version: null,
-        values: { name, kind: "guest", phone: phone === "" ? null : phone },
-      },
-      null
+    return (
+      knownCard({ name, phone }) ??
+      world.record(GUEST.id).save(
+        {
+          id: null,
+          version: null,
+          values: { name, kind: "guest", phone: phone === "" ? null : phone },
+        },
+        null
+      )
     );
   };
   const ensure: Folios["ensure"] = (booking) => {
@@ -508,6 +516,7 @@ const createFolios = (
   };
 
   return {
+    knownCard,
     need,
     ofBooking,
     ensure,

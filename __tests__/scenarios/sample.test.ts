@@ -53,6 +53,11 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         count(house, "bookings.booking", { state: [state] })
       )
     ).toEqual([30, 10, 2, 1]);
+    // One who came twice has one card.
+    const names = house
+      .list("party.account", { limit: 100 })
+      .rows.map(({ name }) => name);
+    expect(new Set(names).size).toBe(names.length);
     const { figures, items } = house.today();
     // With the one awaited since yesterday, and the one who should have left.
     expect(figures).toMatchObject({ arrivals: 5, departures: 3 });
@@ -188,7 +193,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
       expect(house.get(record, id)).toMatchObject({ id });
     // Only what was built on is left, and every page of it opens.
     expect(count(house, "bookings.booking")).toBeLessThan(loaded / 2);
-    for (const { channel } of ALL_RECORDS)
+    for (const { channel = "" } of ALL_RECORDS)
       for (const { id } of house.list(channel, { limit: 100 }).rows)
         house.get(channel, id);
     for (const booking of house.list("bookings.booking", { limit: 100 }).rows)
@@ -237,7 +242,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
           db
             .prepare(`SELECT * FROM "${name}"`)
             .all()
-            .map((row) => ({ ...row, updated_at: null })),
+            .map((row) => ({ ...(row as object), updated_at: null })),
         ])
       );
     // The till, the bank and the POS stay the house's once they are opened.
@@ -262,7 +267,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     const house = open();
     house.call("sample.load");
     let copied = 0;
-    for (const { channel, fields } of ALL_RECORDS)
+    for (const { channel = "", fields } of ALL_RECORDS)
       for (const row of house.list(channel, { limit: 30 }).rows) {
         const values = Object.fromEntries(
           Object.entries(fields)

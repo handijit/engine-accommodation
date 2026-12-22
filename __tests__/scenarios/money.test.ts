@@ -326,7 +326,11 @@ describe("a check-out", () => {
       house.want(house.standard, 0, 1),
       house.want(house.standard, 0, 3),
     ]);
-    const [one, two, three] = house.detail(booking).rooms as [Row, Row, Row];
+    const [one, two, three] = house.detail(booking).rooms as unknown as [
+      Row,
+      Row,
+      Row,
+    ];
     const enter = (row: Row, room: Row): string =>
       house.call<{ stay: string }>("stays.checkIn", {
         bookingRoom: row.id,

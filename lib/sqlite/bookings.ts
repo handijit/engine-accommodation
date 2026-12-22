@@ -429,4 +429,4 @@ export type {
   NightAmount,
   RoomRequest,
 };
-export { createBookings };
+export { createBookings, spread };

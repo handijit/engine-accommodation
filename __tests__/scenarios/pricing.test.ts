@@ -72,6 +72,10 @@ describe("the price list", () => {
     expect(price(13)).toBe(tl(4_000));
     // 1 July 2027.
     expect(price(191)).toBe(tl(7_000));
+    // An agreed price is told with its tax too, whatever the list says.
+    expect(
+      call("pricing.quote", { ...want(standard, 6, 2), total: tl(2_200) })
+    ).toMatchObject({ total: tl(2_200), lodgingTax: tl(20) });
     clock.now += 11 * 86_400_000;
     expect(read()).toMatchObject({
       current: { effectiveFrom: on(10) },

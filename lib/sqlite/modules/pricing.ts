@@ -5,6 +5,7 @@ import {
   accommodationError,
   BOARDS,
   EXTRA,
+  nightsOf,
   PER_NIGHT,
   PER_PERSON,
   PRICE,
@@ -30,7 +31,9 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { compareTr, foldTurkish } from "@handijitcom/tr";
 import { z } from "zod";
 
+import { spread } from "../bookings";
 import {
+  amount,
   board,
   day,
   id,
@@ -417,10 +420,20 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
       }),
       "pricing.quote": operation({
         input: z
-          .object({ ...stayDays, ...party, roomType: id, board })
+          .object({
+            ...stayDays,
+            ...party,
+            roomType: id,
+            board,
+            /** What was agreed instead of the list's price. */
+            total: amount.nullable().default(null),
+          })
           .superRefine(isStay),
-        run: (input) => {
-          const quote = quoteStay(world, input);
+        run: ({ total, ...input }) => {
+          const quote =
+            total === null
+              ? quoteStay(world, input)
+              : { nights: spread(nightsOf(input), total), total };
           return {
             ...quote,
             /** Added to the price on the account, as its own line. */

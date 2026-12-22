@@ -36,6 +36,7 @@ const stateSql = (
   today: string
 ): string => `(CASE WHEN t.status = 'open' THEN 'open'
   WHEN ${LEFT} <= 0 THEN 'paid' WHEN t.due_on < '${today}' THEN 'overdue' ELSE 'waiting' END)`;
+const CLOSED_STATES = ["waiting", "overdue", "paid"] as const;
 /** The rooms of the booking, by their numbers. */
 const ROOMS = `(SELECT group_concat(code, ', ') FROM (SELECT DISTINCT m.code AS code
   FROM accommodation_booking_room r JOIN accommodation_room m ON m.id = r.room_id
@@ -65,10 +66,25 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
     sorts: { code: "t.code", opened_on: "t.opened_on" },
     filters: {
       ...text.filter,
-      state: (value) => ({
-        sql: `${state()} IN (${(value as string[]).map(() => "?").join(",")})`,
-        params: value as string[],
-      }),
+      // What is asked for whole is on the row itself; only a part of the closed ones is reckoned.
+      state: (value) => {
+        const asked = value as readonly string[];
+        const closed = CLOSED_STATES.filter((each) => asked.includes(each));
+        const own = [
+          ...(asked.includes("open") ? ["t.status = 'open'"] : []),
+          ...(closed.length === CLOSED_STATES.length
+            ? ["t.status = 'closed'"]
+            : closed.length > 0
+              ? [
+                  `(t.status = 'closed' AND ${state()} IN (${closed.map(() => "?").join(",")}))`,
+                ]
+              : []),
+        ];
+        return {
+          sql: own.length === 0 ? "0" : `(${own.join(" OR ")})`,
+          params: closed.length === CLOSED_STATES.length ? [] : [...closed],
+        };
+      },
       // The search of an account to move a line to asks for this one alone.
       "is-open": () => ({ sql: "t.status = 'open'", params: [] }),
       kind: "t.kind",

@@ -223,7 +223,11 @@ describe("who pays what (engine document section 9, S05, S14 and S15)", () => {
       house.issue("folio.correct", { line: wrong.line, reason: "İki kez" }).code
     ).toBe("CONFLICT");
     route("extra", firm.id);
-    const [, , company] = accountsOf(house, booking) as [Row, Row, Row];
+    const [, , company] = accountsOf(house, booking) as unknown as [
+      Row,
+      Row,
+      Row,
+    ];
     house.call("folio.transfer", { lines: [taxi.line], to: company.id });
     expect(house.minibar(booking, tl(50)).folio).toBe(company.id);
     const moved = accountOf(house, company.id);
@@ -279,7 +283,7 @@ describe("the lines of an account", () => {
     const stay = house.checkIn(booking, house.rooms[0]);
     house.days(1);
     house.call("folio.postNights");
-    const [{ id }] = accountsOf(house, booking) as [Row];
+    const [{ id }] = accountsOf(house, booking) as unknown as [Row];
     const charged = () => accountOf(house, id).folio.charged;
     const standing = (about: string) =>
       accountOf(house, id).lines.filter(
@@ -452,13 +456,16 @@ it("lists the accounts by their state, their day and who pays", () => {
     [
       { state: ["open"] },
       { state: ["paid", "waiting"] },
+      { state: ["waiting", "overdue", "paid"] },
+      { state: ["open", "paid"] },
+      { state: [] },
       { owing: true },
       { owing: false },
       { guest: [guest.id] },
       { opened: { from: on(1), to: on(2) } },
       { kind: ["guest"] },
     ].map(listed)
-  ).toEqual([2, 0, 2, 0, 1, 0, 2]);
+  ).toEqual([2, 0, 0, 2, 0, 2, 0, 1, 0, 2]);
   // A room that was never given has only its type to be called by.
   expect(house.main(known)).toMatchObject({ coming: tl(2_000) });
 });
