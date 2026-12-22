@@ -141,4 +141,28 @@ describe("the guests", () => {
     engine().undo.undo();
     expect(get("party.account", card.id)["diet"]).toBe("Vegan");
   });
+
+  it("stay while a contract or a channel names them", () => {
+    const { add, issue, remove } = smallHotel();
+    const card = (name: string) =>
+      add("party.account", { ...guest(name), kind: "agency" });
+    const [agency, site] = [card("Örnek Tur"), card("Örnek Site")];
+    add("agency.contract", {
+      account: agency.id,
+      name: "Kış",
+      starts_on: DAY,
+      ends_on: "2027-03-01",
+    });
+    const channel = add("channels.channel", {
+      name: "Örnek Site",
+      account: site.id,
+    });
+    expect(remove("party.account", agency)).toBe("CONFLICT");
+    expect(
+      issue("party.account:remove", { id: site.id, version: site.version })
+        .message
+    ).toContain("Kanallar");
+    expect(remove("channels.channel", channel)).toBeUndefined();
+    expect(remove("party.account", site)).toBeUndefined();
+  });
 });

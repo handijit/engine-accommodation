@@ -12,8 +12,10 @@ import {
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
+import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import {
   ALL_RECORDS,
+  ATTACHMENTS_CHANNEL,
   BUSINESS_TYPES,
   isDayClosed,
   isHousekept,
@@ -31,6 +33,7 @@ import { ChannelClosePage } from "./channels/close";
 import { ChannelImportPage } from "./channels/import";
 import { HELP } from "./help";
 import { HousekeepingPage } from "./housekeeping/page";
+import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { AccountPage } from "./money/account";
 import { AccountsPage } from "./money/accounts";
@@ -157,6 +160,16 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         };
       }),
     [program, shown]
+  );
+  const files = useMemo(
+    () =>
+      program.isModuleOn("attachments")
+        ? createAttachmentClient(
+            (method, args) =>
+              bridge.invoke(ATTACHMENTS_CHANNEL, { method, args }) as never
+          )
+        : null,
+    [bridge, program]
   );
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
@@ -305,18 +318,22 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           terms={program.lookup}
           records={ALL_RECORDS}
         >
-          {command !== null && (
-            <RunCommand command={command} onDone={() => setCommand(null)} />
-          )}
-          {/* The nights that are over are on the accounts before a screen counts them. */}
-          <DayStart channel="folio.postNights">
-            {/* And the morning's rooms are listed before the board draws them. */}
-            {program.isModuleOn("housekeeping") ? (
-              <DayStart channel="housekeeping.plan">{screenOf(route)}</DayStart>
-            ) : (
-              screenOf(route)
+          <AttachmentsContext value={files}>
+            {command !== null && (
+              <RunCommand command={command} onDone={() => setCommand(null)} />
             )}
-          </DayStart>
+            {/* The nights that are over are on the accounts before a screen counts them. */}
+            <DayStart channel="folio.postNights">
+              {/* And the morning's rooms are listed before the board draws them. */}
+              {program.isModuleOn("housekeeping") ? (
+                <DayStart channel="housekeeping.plan">
+                  {screenOf(route)}
+                </DayStart>
+              ) : (
+                screenOf(route)
+              )}
+            </DayStart>
+          </AttachmentsContext>
         </EngineProvider>
       )}
     </ProgramFrame>

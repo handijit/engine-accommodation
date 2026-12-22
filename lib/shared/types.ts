@@ -1,5 +1,6 @@
 /** The names other packages' rows call the engine's records by (`source_type`, `entity_type`). */
 const ACCOMMODATION_RECORD_TYPES = Object.freeze({
+  agencyContract: "accommodation.agency_contract",
   booking: "accommodation.booking",
   bookingRoom: "accommodation.booking_room",
   stay: "accommodation.stay",

@@ -5,6 +5,7 @@
 const MODULE_LIST = [
   "core",
   "party",
+  "attachments",
   "rooms",
   "pricing",
   "agency",
@@ -27,6 +28,7 @@ type AccommodationModule = (typeof MODULE_LIST)[number];
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   party: "core",
+  attachments: "core",
   rooms: "core",
   pricing: "rooms",
   agency: "pricing",

@@ -1,5 +1,6 @@
 import { ACCESS_MODULE } from "@handijitcom/access/sqlite";
 import { DOC_TEMPLATE_MODULE } from "@handijitcom/doc-template/sqlite";
+import { ATTACHMENT_MODULE } from "@handijitcom/domain-attachment/sqlite";
 import { COMMERCIAL_DOCUMENT_MODULE } from "@handijitcom/domain-commercial-document/sqlite";
 import { EMPLOYEE_MODULE } from "@handijitcom/domain-employee/sqlite";
 import { PARTY_MODULE } from "@handijitcom/domain-party/sqlite";
@@ -26,6 +27,7 @@ const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
   DOC_TEMPLATE_MODULE,
   PARTY_MODULE,
   TAX_MODULE,
+  ATTACHMENT_MODULE,
   PRODUCT_MODULE,
   PRICING_MODULE,
   COMMERCIAL_DOCUMENT_MODULE,

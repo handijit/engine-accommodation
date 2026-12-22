@@ -16,6 +16,7 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import type { AttachmentApi } from "@handijitcom/domain-attachment";
 import {
   DateField,
   Combobox,
@@ -31,7 +32,7 @@ import {
 } from "@handijitcom/ui";
 import type { FieldChildProps, FormGridSpan } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 import type { Route } from "./routes";
 
@@ -44,6 +45,11 @@ type Page<Row> = {
 };
 type Named = { readonly id: string; readonly name: string };
 type Option = { readonly value: string; readonly label: string };
+
+/** The files kept beside a record; null in a program without them. */
+const AttachmentsContext = createContext<AttachmentApi | null>(null);
+const useAttachments = (): AttachmentApi | null =>
+  useContext(AttachmentsContext);
 
 /** The most rows a list draws; past it the search narrows. */
 const LIST_LIMIT = 200;
@@ -428,6 +434,7 @@ export type { Named, Option, Page };
 export {
   DayField,
   act,
+  AttachmentsContext,
   ChoiceField,
   countText,
   GuestField,
@@ -443,6 +450,7 @@ export {
   plusDays,
   refusedFields,
   TextField,
+  useAttachments,
   useLanding,
   useOpen,
   wallText,

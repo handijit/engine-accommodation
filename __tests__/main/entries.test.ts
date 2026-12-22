@@ -1,18 +1,30 @@
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
+  ATTACHMENTS_CHANNEL,
+  MODULE_LIST,
   defineAccommodationProgram,
   OUTPUT_NAMES,
   ACCOMMODATION_CHANNELS,
 } from "@handijitcom/engine-accommodation";
 import { accommodationProgramOptions } from "@handijitcom/engine-accommodation/main";
-import { exposeAccommodationProgramBridge } from "@handijitcom/engine-accommodation/preload";
+import {
+  ACCOMMODATION_PRELOAD_CHANNELS,
+  exposeAccommodationProgramBridge,
+} from "@handijitcom/engine-accommodation/preload";
 import { contextBridge } from "electron";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-const program = defineAccommodationProgram({
+import { smallHotel } from "../support/house";
+
+const identity = {
   id: "deneme",
   name: "Deneme",
   glyph: "program-frame",
-});
+} as const;
+const program = defineAccommodationProgram(identity);
 
 it("gives startProgram the page's channels, the guarded writes and the outputs' names", () => {
   const options = accommodationProgramOptions(program);
@@ -39,10 +51,79 @@ it("posts the slept nights every night, and lists the rooms every morning", asyn
   expect(asked).toEqual(["folio.postNights", "housekeeping.plan"]);
 });
 
-it("exposes one bridge, window.desktop", () => {
+describe("the files kept beside a booking", () => {
+  it("are kept by main, their records by the data process; a read-only program only opens them", async () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 0, 2)]);
+    const folder = mkdtempSync(join(tmpdir(), "files-"));
+    const paper = join(folder, "dekont.pdf");
+    writeFileSync(paper, "%PDF-1.4\n%%EOF\n");
+    let isReadOnly = false;
+    const options = accommodationProgramOptions(program);
+    const handlers = options.extension?.handlers({
+      data: {
+        request: ({ channel, input }: { channel: string; input: unknown }) =>
+          Promise.resolve(house.answer(channel, input)),
+      },
+      dialog: {
+        showOpenDialog: () =>
+          Promise.resolve({ canceled: false, filePaths: [paper] }),
+      },
+      folders: { folder, attachments: folder, backups: folder },
+      guard: {
+        check: (channel: string) =>
+          isReadOnly && [...options.writeChannels].includes(channel)
+            ? { ok: false, code: "READ_ONLY", message: "Salt okunur" }
+            : null,
+      },
+      window: () => null,
+    } as never) as unknown as Record<
+      string,
+      (input: object) => Promise<{ ok: boolean; value?: unknown[] }>
+    >;
+    const call = handlers[ATTACHMENTS_CHANNEL] as (
+      input: object
+    ) => Promise<{ ok: boolean; value?: unknown[] }>;
+    const entity = { type: "accommodation.booking", id: booking.id };
+    const pick = {
+      method: "pick",
+      args: [{ entity, category: "Dekont" }],
+    };
+    expect(await call(pick)).toMatchObject({ ok: true });
+    const list = { method: "list", args: [entity] };
+    expect((await call(list)).value).toHaveLength(1);
+    const [stored] = readdirSync(folder).filter(
+      (name) => name.endsWith(".pdf") && name !== "dekont.pdf"
+    );
+    expect(readFileSync(join(folder, stored as string), "utf8")).toContain(
+      "PDF"
+    );
+    isReadOnly = true;
+    expect((await call(list)).value).toHaveLength(1);
+    expect(await call(pick)).toMatchObject({
+      ok: false,
+      error: { code: "READ_ONLY" },
+    });
+  });
+
+  it("are not there in a program without the module", () => {
+    const options = accommodationProgramOptions(
+      defineAccommodationProgram({
+        ...identity,
+        modules: MODULE_LIST.filter((module) => module !== "attachments"),
+      })
+    );
+    expect(options.extension).toBeUndefined();
+  });
+});
+
+it("exposes one bridge, window.desktop, with main's channel for the files", () => {
   exposeAccommodationProgramBridge();
   expect(contextBridge.exposeInMainWorld).toHaveBeenCalledWith(
     "desktop",
     expect.anything()
   );
+  expect(Object.keys(ACCOMMODATION_PRELOAD_CHANNELS.invoke)).toEqual([
+    ATTACHMENTS_CHANNEL,
+  ]);
 });

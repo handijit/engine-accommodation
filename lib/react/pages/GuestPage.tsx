@@ -43,6 +43,7 @@ import { MergeDialog } from "../dialogs/guest";
 import { Message } from "../dialogs/message";
 import { act, dayText, Fact, labelIn, useLanding } from "../kit";
 import { CollectFor, PayDialog } from "../money/collect";
+import { filesTab } from "../parts/files";
 import { Related } from "../parts/related";
 import type { Route } from "../routes";
 import { contractColumns } from "./contracts";
@@ -107,7 +108,7 @@ const GuestPage = ({
   readonly id: string;
   readonly tab?: string;
 }): ReactElement => {
-  const { call, print, term } = useEngine();
+  const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const landing = useLanding();
   const house = useHouse();
@@ -364,6 +365,7 @@ const GuestPage = ({
               />
             ),
           },
+          ...(has("attachments") ? [filesTab("party.account", id)] : []),
         ]}
       />
       {guest === null || dialog === null ? null : dialog === "edit" ||

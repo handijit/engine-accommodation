@@ -1,6 +1,7 @@
 import { readCompany } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import {
   createCommercialDocumentService,
   createSalesInvoices,
@@ -51,6 +52,8 @@ type AccommodationServices = {
   readonly documents: CommercialDocumentService;
   /** The accounts' invoices: numbered, issued and returned. */
   readonly invoices: SalesInvoices;
+  /** The records of the files kept beside a guest, a booking or a contract. */
+  readonly attachments: ReturnType<typeof createAttachmentStore>;
   /** Who works in the house. */
   readonly employee: EmployeeService;
 };
@@ -66,7 +69,7 @@ const createServices = (
   const facts: DataContext = { ...data, now: clock.now };
   /** Every package in the chain that names a card: a new one is added here with its tables. */
   const moveCard = createCardMove(() => ({
-    subjects: [pricing, products, employee],
+    subjects: [attachments, employee, pricing, products],
     accounts: [treasury, documents],
   }));
   const treasury = createTreasuryService(facts, {
@@ -91,6 +94,7 @@ const createServices = (
     flags: [PER_NIGHT, PER_PERSON],
     onEvent,
   });
+  const attachments = createAttachmentStore(data);
   const pricing = createPricingService(facts, {
     dimensions: PRICE_DIMENSIONS,
     onEvent,
@@ -125,6 +129,7 @@ const createServices = (
     treasury,
     documents,
     invoices,
+    attachments,
     employee,
   };
 };

@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { ACCOMMODATION_RECORD_TYPES } from "@handijitcom/engine-accommodation";
 import {
   CONTRACT_STATE_TONES,
   CONTRACT_STATES,
@@ -23,6 +24,7 @@ import { bookingColumns } from "../booking/columns";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
 import { act, Fact, labelIn, useLanding, useOpen } from "../kit";
+import { filesTab } from "../parts/files";
 import { Related } from "../parts/related";
 import type { Route } from "../routes";
 import { Allotment } from "./contract-allotment";
@@ -49,7 +51,7 @@ const ContractPage = ({
   readonly id: string;
   readonly tab?: string;
 }): ReactElement => {
-  const { call, print, term } = useEngine();
+  const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const landing = useLanding();
   const open = useOpen();
@@ -257,6 +259,9 @@ const ContractPage = ({
               />
             ),
           },
+          ...(has("attachments")
+            ? [filesTab(ACCOMMODATION_RECORD_TYPES.agencyContract, id)]
+            : []),
         ]}
       />
       {row === null || dialog === null ? null : dialog === "edit" ? (

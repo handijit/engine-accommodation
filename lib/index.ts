@@ -2,6 +2,8 @@ export {
   ACCOMMODATION_CHANNELS,
   ACCOMMODATION_OPERATIONS,
   ACCOMMODATION_OUTPUT_CHANNELS,
+  ATTACHMENT_RECORDS_CHANNEL,
+  ATTACHMENTS_CHANNEL,
 } from "./shared/channels";
 export { accommodationError } from "./shared/errors";
 export { FORM_FIELDS, FORM_RECORDS } from "./shared/forms";

@@ -17,6 +17,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
+  ACCOMMODATION_RECORD_TYPES,
   BOOKING_ROOM_STATE_TONES,
   BOOKING_ROOM_STATES,
   BOOKING_STATE_TONES,
@@ -53,6 +54,7 @@ import {
   wallText,
 } from "../kit";
 import { useContracts } from "../pages/contracts";
+import { filesTab } from "../parts/files";
 import type { Route } from "../routes";
 import {
   AddRoomDialog,
@@ -126,7 +128,7 @@ const BookingPage = ({
   readonly id: string;
   readonly tab?: string;
 }): ReactElement => {
-  const { call, print, term } = useEngine();
+  const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const landing = useLanding();
   const open = useOpen();
@@ -399,6 +401,9 @@ const BookingPage = ({
               />
             ),
           },
+          ...(has("attachments")
+            ? [filesTab(ACCOMMODATION_RECORD_TYPES.booking, id)]
+            : []),
         ]}
       />
       {row === null || dialog === null ? null : dialog.kind === "edit" ? (

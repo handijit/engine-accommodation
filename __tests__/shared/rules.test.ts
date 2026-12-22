@@ -12,6 +12,7 @@ import {
   nightsOf,
   roomConflicts,
   soldOutNights,
+  suggestColumns,
   tariffIssues,
   tariffLines,
   tariffRows,
@@ -146,6 +147,13 @@ describe("the rooms left", () => {
       Object.fromEntries(given.map((one) => [one.id, one.roomId]))
     ).toEqual({ long: "2", short: "1", late: "1" });
   });
+});
+
+it("a channel's columns are known by their headers, in either language", () => {
+  expect(
+    suggestColumns(["Booking number", "Misafir", "Check-in", "Çıkış", "Xyz"])
+  ).toMatchObject({ reference: 0, name: 1, arrival: 2, departure: 3 });
+  expect(suggestColumns(["Xyz"])).toEqual({});
 });
 
 describe("a guest's identity", () => {

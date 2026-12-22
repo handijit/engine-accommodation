@@ -22,6 +22,7 @@ import type {
   SalesChannel,
 } from "./bookings";
 import { typeOf } from "./quote";
+import { refusalOf } from "./refusal";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
 
@@ -188,18 +189,16 @@ const createChannelImport = (
   /** Runs what may be refused and leaves nothing of it behind. */
   const tried = (work: () => void): EngineError | null => {
     const UNDO = new Error("undo");
-    try {
-      operations.transaction(() => {
-        work();
-        throw UNDO;
-      });
-    } catch (error) {
-      if (error === UNDO) return null;
-      if (error instanceof EngineError) return error;
-      throw error;
-    }
-    /* c8 ignore next */
-    return null;
+    return refusalOf(() => {
+      try {
+        operations.transaction(() => {
+          work();
+          throw UNDO;
+        });
+      } catch (error) {
+        if (error !== UNDO) throw error;
+      }
+    });
   };
 
   const plansOf = (input: ListInput) => {

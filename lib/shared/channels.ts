@@ -112,15 +112,27 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "dashboard.report.page": "read",
   });
 
+/** The one channel of the attachments' page service: main answers it, the files are there. */
+const ATTACHMENTS_CHANNEL = "attachments:call";
+
+/** The data channel main's attachment service keeps its records over, never a page. */
+const ATTACHMENT_RECORDS_CHANNEL = "attachment-records";
+
 /** The engine's channels: the records', the shared operations and its own. */
 const ACCOMMODATION_CHANNELS = engineChannels({
   records: [...RECORDS, ...SERVICE_RECORDS],
   operations: { ...ENGINE_KIT_OPERATIONS, ...ACCOMMODATION_OPERATIONS },
-  internal: [...ENGINE_KIT_INTERNAL_CHANNELS, ...ACCOMMODATION_OUTPUT_CHANNELS],
+  internal: [
+    ...ENGINE_KIT_INTERNAL_CHANNELS,
+    ...ACCOMMODATION_OUTPUT_CHANNELS,
+    ATTACHMENT_RECORDS_CHANNEL,
+  ],
 });
 
 export {
   ACCOMMODATION_CHANNELS,
   ACCOMMODATION_OPERATIONS,
   ACCOMMODATION_OUTPUT_CHANNELS,
+  ATTACHMENT_RECORDS_CHANNEL,
+  ATTACHMENTS_CHANNEL,
 };

@@ -5,12 +5,12 @@ import {
   roomConflicts,
   soldOutNights,
 } from "@handijitcom/engine-accommodation";
-import { EngineError } from "@handijitcom/engine-kit";
 
 import type { BookingRoomRow, Bookings } from "./bookings";
 import type { Folios } from "./folios";
 import type { Invoicing } from "./invoicing";
 import { refuseTaken } from "./modules/rooms";
+import { refusalOf } from "./refusal";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
 
@@ -85,16 +85,8 @@ const createReturns = (
 
   return {
     need,
-    isOpen: ({ id, status }) => {
-      if (status !== "checked_out") return false;
-      try {
-        need(id);
-        return true;
-      } catch (error) {
-        if (error instanceof EngineError) return false;
-        throw error;
-      }
-    },
+    isOpen: ({ id, status }) =>
+      status === "checked_out" && refusalOf(() => need(id)) === null,
   };
 };
 

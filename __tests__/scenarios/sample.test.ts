@@ -1,4 +1,8 @@
-import { ALL_RECORDS } from "@handijitcom/engine-accommodation";
+import {
+  ALL_RECORDS,
+  defineAccommodationProgram,
+  MODULE_LIST,
+} from "@handijitcom/engine-accommodation";
 import {
   ACCOMMODATION_MIGRATION_CHAIN,
   ACCOMMODATION_SAMPLE,
@@ -365,6 +369,20 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         copied += 1;
       }
     expect(copied).toBeGreaterThan(40);
+  });
+
+  it("sells on no site in a program without the channels", () => {
+    const house = openHouse({
+      program: defineAccommodationProgram({
+        id: "deneme",
+        name: "Deneme",
+        glyph: "program-frame",
+        modules: MODULE_LIST.filter((module) => module !== "channels"),
+      }),
+      sector: { sample: ACCOMMODATION_SAMPLE },
+    });
+    house.call("sample.load");
+    expect(count(house, "bookings.booking")).toBe(60);
   });
 
   it("writes an extra the house has a card of without a second card", () => {
