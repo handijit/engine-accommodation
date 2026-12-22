@@ -26,6 +26,22 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   expect(titleOf?.("unknown")).toBeUndefined();
 });
 
+it("posts the slept nights to the accounts every night", async () => {
+  const asked: string[] = [];
+  const data = {
+    request: ({ channel }: { channel: string }) => {
+      asked.push(channel);
+      return Promise.resolve({ ok: true, value: { posted: 0 } });
+    },
+  };
+  const [job, ...others] = accommodationProgramOptions(program).jobs(
+    data as never
+  );
+  expect(others).toEqual([]);
+  await job?.run(undefined as never);
+  expect(asked).toEqual(["folio.postNights"]);
+});
+
 it("exposes one bridge, window.desktop", () => {
   exposeAccommodationProgramBridge();
   expect(contextBridge.exposeInMainWorld).toHaveBeenCalledWith(
