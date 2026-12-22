@@ -20,7 +20,7 @@ import {
   omit,
 } from "@handijitcom/engine-accommodation";
 import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommodation";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { CalendarPage } from "./booking/calendar";
@@ -105,6 +105,16 @@ const SETUP = {
 
 /** The pages only a house with staff of its own has (ux/accommodation.md section 1). */
 const STAFFED: readonly string[] = ["housekeeping", "staff"];
+
+/** The screens that hold what was not saved yet: an import taken back does not empty them. */
+const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
+  "import",
+  "settings",
+  "booking-new",
+  "check-in",
+  "day-end",
+  "close-day",
+]);
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const AccommodationProgram: FC<AccommodationProgramProps> = ({
@@ -193,28 +203,27 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
-        return <TodayPage key={imports} />;
+        return <TodayPage />;
       case "calendar":
         return (
           <CalendarPage
-            key={`${String(imports)}:${String(route.isAsking ?? false)}`}
+            key={String(route.isAsking ?? false)}
             {...omit(route, "view")}
           />
         );
       case "bookings":
-        return <BookingsPage key={imports} {...omit(route, "view")} />;
+        return <BookingsPage {...omit(route, "view")} />;
       case "booking-new":
         return <BookingNewPage {...omit(route, "view")} />;
       case "booking":
         return <BookingPage key={route.id} {...omit(route, "view")} />;
       case "occupants":
-        return <OccupantsPage key={imports} {...omit(route, "view")} />;
+        return <OccupantsPage {...omit(route, "view")} />;
       case "check-in":
         return <CheckInPage key={route.id} id={route.id} />;
       case "accounts":
         return (
           <AccountsPage
-            key={imports}
             hasClosing={
               program.isModuleOn("nightaudit") && isDayClosed(businessType)
             }
@@ -236,20 +245,20 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
       case "guests":
         return (
           <GuestsPage
-            key={`${String(imports)}:${String(route.isAdding ?? false)}`}
+            key={String(route.isAdding ?? false)}
             {...omit(route, "view")}
           />
         );
       case "guest":
         return <GuestPage key={route.id} {...omit(route, "view")} />;
       case "rooms":
-        return <RoomsPage key={imports} {...omit(route, "view")} />;
+        return <RoomsPage {...omit(route, "view")} />;
       case "housekeeping":
-        return <HousekeepingPage key={imports} {...omit(route, "view")} />;
+        return <HousekeepingPage {...omit(route, "view")} />;
       case "staff":
-        return <StaffPage key={imports} {...omit(route, "view")} />;
+        return <StaffPage {...omit(route, "view")} />;
       case "prices":
-        return <PricesPage key={imports} {...omit(route, "view")} />;
+        return <PricesPage {...omit(route, "view")} />;
       case "reports":
         return <ReportsScreen />;
       case "report":
@@ -267,6 +276,11 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
+  const drawn = (route: Route): ReactNode => (
+    <Fragment key={HALF_FILLED.has(route.view) ? "kept" : imports}>
+      {screenOf(route)}
+    </Fragment>
+  );
   return (
     <ProgramFrame<Route>
       name={program.name}
@@ -313,9 +327,9 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           <DayStart channel="folio.postNights">
             {/* And the morning's rooms are listed before the board draws them. */}
             {program.isModuleOn("housekeeping") ? (
-              <DayStart channel="housekeeping.plan">{screenOf(route)}</DayStart>
+              <DayStart channel="housekeeping.plan">{drawn(route)}</DayStart>
             ) : (
-              screenOf(route)
+              drawn(route)
             )}
           </DayStart>
         </EngineProvider>
