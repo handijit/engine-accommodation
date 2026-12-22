@@ -442,10 +442,18 @@ const STEPS: Readonly<Record<string, Step>> = {
       });
   },
   "billing.invoice.issue": (world, random) => {
+    // Its account closes in the same step: a draft of another step is seldom still there.
+    const folio = pickRow<Id>(
+      world,
+      random,
+      "SELECT id FROM accommodation_folio WHERE status = 'open' AND charged > 0 AND deleted_at IS NULL"
+    );
+    if (folio !== undefined)
+      attempt(world, "folio.close", { folio: folio.id, withInvoice: true });
     const invoice = pickRow<Id & { version: number }>(
       world,
       random,
-      "SELECT id, version FROM commercialdocument_document WHERE deleted_at IS NULL"
+      "SELECT id, version FROM commercialdocument_document WHERE status = 'draft' AND deleted_at IS NULL"
     );
     if (invoice !== undefined)
       attempt(world, "billing.invoice.issue", {
