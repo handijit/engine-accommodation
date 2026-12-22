@@ -96,11 +96,15 @@ describe("a stay", () => {
       tax_number: "1234567890",
     });
     const theirs = h.book([h.want(h.standard, 0, 1)], { guest: firm.id });
-    const passport = { idKind: "passport", idNo: "U123" };
     h.checkIn(theirs, h.rooms[2], [
       h.person("Can Kaya"),
-      // Chosen by their card, whatever they show this time.
-      h.person("Ayşe Yılmaz", { ...passport, contact: ayse }),
+      // Chosen by their card: a passport of another country says nothing of whose it is.
+      h.person("Ayşe Yılmaz", {
+        nationality: "DE",
+        idKind: "passport",
+        idNo: "U1234567",
+        contact: ayse,
+      }),
     ]);
     expect(contactOf(theirs)).toEqual([null, ayse]);
   });
