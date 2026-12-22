@@ -11,7 +11,7 @@ import type {
   ReportGroup,
 } from "@handijitcom/report";
 
-import { SLEEPS } from "./calendar";
+import { SLEEPS, sleptAfter } from "./calendar";
 import { nightsSql } from "./modules/bookings";
 import { roomTitle } from "./modules/rooms";
 import type { AccommodationWorld } from "./world";
@@ -37,8 +37,8 @@ const choices = (options: readonly Option[]): Option[] =>
   options.map(({ label }) => ({ value: label, label }));
 
 /** What a night is sold for, out of its room's own nights; one stayed over has no price yet. */
-const NIGHT_AMOUNT = `COALESCE((SELECT json_extract(n.value, '$.amount') FROM json_each(z.nights_json) n
-  WHERE json_extract(n.value, '$.on') = d.day), 0)`;
+const NIGHT_AMOUNT = `COALESCE((SELECT json_extract(n.value, '$.amount') FROM json_each(nights.nights_json) n
+  WHERE json_extract(n.value, '$.on') = nights.day), 0)`;
 
 /**
  * How full the house was and will be: the rooms slept in, and those sold for the nights to come,
@@ -71,12 +71,16 @@ const occupancy = (today: () => string): ReportDefinition => ({
           UNION ALL SELECT date(day, '+1 day') FROM days, span WHERE day < span.to_on),
         slept AS (${SLEEPS.replaceAll("?1", `'${now}'`)}
           AND r.arrival_on <= (SELECT to_on FROM span)
+          AND ${sleptAfter("(SELECT from_on FROM span)")}
           AND r.arrival_on >= date((SELECT from_on FROM span), '-${String(2 * MAX_NIGHTS)} days')),
-        sold AS (SELECT d.day AS day, COALESCE(m.room_type_id, z.room_type_id) AS type_id,
-            COUNT(*) AS rooms, SUM(${NIGHT_AMOUNT}) AS amount
-          FROM slept z JOIN days d ON d.day >= z.from_on AND d.day < z.to_on
-            AND (z.is_slept = 1 OR d.day >= '${now}')
-          LEFT JOIN accommodation_room m ON m.id = z.room_id GROUP BY 1, 2),
+        nights (day, to_on, type_id, nights_json) AS (SELECT
+            MAX(z.from_on, p.from_on, CASE z.is_slept WHEN 1 THEN '' ELSE '${now}' END),
+            MIN(z.to_on, date(p.to_on, '+1 day')), COALESCE(m.room_type_id, z.room_type_id), z.nights_json
+          FROM slept z CROSS JOIN span p LEFT JOIN accommodation_room m ON m.id = z.room_id
+          UNION ALL SELECT date(day, '+1 day'), to_on, type_id, nights_json FROM nights
+            WHERE date(day, '+1 day') < to_on),
+        sold AS (SELECT day, type_id, COUNT(*) AS rooms, SUM(${NIGHT_AMOUNT}) AS amount
+          FROM nights WHERE day < to_on GROUP BY 1, 2),
         house AS (SELECT d.day AS day, m.room_type_id AS type_id, COUNT(*) AS rooms
           FROM days d CROSS JOIN accommodation_room m
           WHERE m.deleted_at IS NULL AND m.sellable = 1 AND NOT EXISTS (

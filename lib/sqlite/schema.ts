@@ -173,7 +173,7 @@ const TABLES = {
         "no_show",
       ]),
     },
-    index: [["booking_id"], ["arrival_on"], ["departure_on"]],
+    index: [["booking_id"], ["arrival_on", "departure_on"], ["departure_on"]],
     raw: [
       // What is still to come or in the house: a few rows of all there ever were.
       `CREATE INDEX $_live_idx ON $ (arrival_on, departure_on, status, room_id, room_type_id, deleted_at)
@@ -196,7 +196,12 @@ const TABLES = {
       moved_from_id: optionalRef("accommodation_stay"),
       move_reason: text,
     },
-    index: [["booking_room_id"], ["room_id", "left_on"], ["entered_on"]],
+    index: [
+      ["booking_room_id"],
+      ["room_id", "left_on"],
+      ["entered_on"],
+      ["left_on", "booking_room_id"],
+    ],
     raw: [
       "CREATE UNIQUE INDEX $_open_idx ON $ (booking_room_id) WHERE left_on IS NULL AND deleted_at IS NULL",
     ],

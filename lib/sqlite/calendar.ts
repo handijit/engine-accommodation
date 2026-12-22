@@ -38,6 +38,13 @@ const SLEEPS = `SELECT COALESCE(s.id, r.id) AS id, r.id AS row_id, r.booking_id 
   FROM accommodation_booking_room r
   LEFT JOIN accommodation_stay s ON s.booking_room_id = r.id AND s.deleted_at IS NULL
   WHERE r.deleted_at IS NULL AND r.status IN ('active','in_house','checked_out')`;
+/**
+ * The rows of `SLEEPS` that may reach past a day, told by the indexes before a stay is read: the
+ * days booked, who is in the house, and who left later than they were to.
+ */
+const sleptAfter = (day: string): string =>
+  `(r.departure_on > ${day} OR r.status = 'in_house' OR r.id IN (
+    SELECT l.booking_room_id FROM accommodation_stay l WHERE l.left_on > ${day} AND l.deleted_at IS NULL))`;
 
 const calendarItems = (
   { clock, data, wallNow }: AccommodationWorld,
@@ -52,7 +59,7 @@ const calendarItems = (
            WHEN b.status = 'option' AND b.option_until < ?5 THEN 'expired'
            WHEN b.status = 'option' THEN 'option' ELSE 'confirmed' END AS state,
          b.code AS code, b.contact_name AS name, z.overbook_reason <> '' AS isOverbooked
-       FROM (${SLEEPS} AND r.arrival_on < ?3 AND r.arrival_on >= ?4) z
+       FROM (${SLEEPS} AND r.arrival_on < ?3 AND r.arrival_on >= ?4 AND ${sleptAfter("?2")}) z
        JOIN accommodation_booking b ON b.id = z.booking_id
        WHERE z.from_on < ?3 AND z.to_on > ?2
          AND (?6 IS NULL OR z.room_type_id = ?6
@@ -86,4 +93,4 @@ const calendarItems = (
 };
 
 export type { CalendarItem };
-export { calendarItems, SLEEPS };
+export { calendarItems, SLEEPS, sleptAfter };

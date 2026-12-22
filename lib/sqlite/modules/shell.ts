@@ -44,6 +44,8 @@ const shellModule = (world: AccommodationWorld): OperationTable => {
           sort: { field: order, direction },
           offset: 0,
           limit,
+          // Nobody sees how many there are in all.
+          countLimit: limit,
         })
         .rows.map((row) => ({ kind: record.id, id: row.id, ...hit(row) })),
   });
