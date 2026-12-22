@@ -157,6 +157,22 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
     });
   });
 
+  // Extras to pick from; one the house has a card of is written by its name instead.
+  const known = new Set(
+    call<{ rows: readonly SampleRow[] }>("pricing.extra:list", {
+      limit: 200,
+    }).rows.map(({ name }) => name)
+  );
+  const products = EXTRAS.map(({ description, price, vatRate }) =>
+    known.has(description)
+      ? null
+      : add("pricing.extra", {
+          name: description,
+          sale_price: price * 100,
+          vat_rate: vatRate,
+        }).id
+  );
+
   let count = 0;
   const book = (
     stays: readonly Stay[],
@@ -221,10 +237,14 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
         });
     });
   const extra = (booking: string, index: number): void => {
-    const { price, ...line } = EXTRAS[
-      index % EXTRAS.length
-    ] as (typeof EXTRAS)[number];
-    call("folio.post", { booking, ...line, unitPrice: price * 10_000 });
+    const at = index % EXTRAS.length;
+    const { price, ...line } = EXTRAS[at] as (typeof EXTRAS)[number];
+    call("folio.post", {
+      booking,
+      ...line,
+      product: products[at],
+      unitPrice: price * 10_000,
+    });
   };
   const issue = ({ id, version }: SampleRow): void => {
     call("billing.invoice.issue", { invoice: id, version });

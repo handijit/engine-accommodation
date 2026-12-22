@@ -58,6 +58,7 @@ import {
   ChangeRoomDialog,
   MoveDialog,
 } from "./room-dialogs";
+import { AddSleeperDialog } from "../stay/add-sleeper";
 import { CheckOutDialog } from "../stay/check-out";
 import { BookingAccounts } from "./accounts";
 import { EndDialog } from "./end";
@@ -98,7 +99,8 @@ const bookingMessage = (
   };
 };
 
-type RoomAct = "assign" | "back" | "change" | "checkOut" | "drop" | "move";
+type RoomAct =
+  "assign" | "back" | "change" | "checkOut" | "drop" | "move" | "sleeper";
 type Dialog =
   | {
       readonly kind:
@@ -448,6 +450,12 @@ const BookingPage = ({
           onClose={close}
           onSaved={changed}
         />
+      ) : dialog.kind === "sleeper" ? (
+        <AddSleeperDialog
+          room={dialog.room}
+          onClose={close}
+          onSaved={changed}
+        />
       ) : dialog.kind === "back" ? (
         <AskFirst
           title={`Oda ${dialog.room.room_title ?? ""} çıkışı geri alınsın mı?`}
@@ -514,6 +522,7 @@ const RoomsCard = ({
     if (room.state === "in_house")
       return [
         { label: "Çıkış yap", run: () => onAct("checkOut", room) },
+        { label: "Konaklayan ekle", run: () => onAct("sleeper", room) },
         ...(room.departure_on > today
           ? [{ label: "Oda değiştir", run: () => onAct("move", room) }]
           : []),

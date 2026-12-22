@@ -33,11 +33,10 @@ import { AutoAssignDialog } from "../booking/room-dialogs";
 import { partyText } from "../booking/stay";
 import type { BookingRoomRow } from "../booking/types";
 import { dayText, labelIn, TextField } from "../kit";
+import { PostDialog } from "../money/line-dialogs";
 import { listTab, TabbedList } from "../parts/list";
 import type { OccupantsTab, Route } from "../routes";
 import { CheckOutDialog } from "./check-out";
-import { guestInput, newPerson, PersonFields } from "./person";
-import type { Person } from "./person";
 
 type OccupantRow = {
   readonly id: string;
@@ -63,60 +62,6 @@ type NoticeRow = {
   readonly due_on: string;
   readonly state: string;
   readonly is_open: boolean;
-};
-
-/** Konaklayan ekle: someone who came after the others; their notice waits like the others'. */
-const AddSleeperDialog = ({
-  room,
-  onClose,
-  onSaved,
-}: {
-  readonly room: BookingRoomRow;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [initial] = useState(newPerson);
-  const [person, setPerson] = useState<Person>(initial);
-  const names = Object.keys(guestInput(initial));
-  const save = useFormSave(names.map((name) => `guest.${name}`));
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Konaklayan ekle · Oda ${room.room_title ?? ""}`}
-      submitLabel="Ekle"
-      isSubmitting={save.isSaving}
-      isDirty={person !== initial}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("stays.addGuest", {
-            stay: room.stay,
-            guest: guestInput(person),
-          })
-        );
-        if (!isDone) return;
-        toast.success("Konaklayan eklendi.");
-        onSaved();
-      }}
-      size="standard"
-      testId="add-sleeper-dialog"
-    >
-      <PersonFields
-        person={person}
-        title="Kimlik"
-        canBeWithParent
-        errors={Object.fromEntries(
-          names.flatMap((name) => {
-            const said = save.fieldError(`guest.${name}`);
-            return said === undefined ? [] : [[name, said]];
-          })
-        )}
-        onChange={(patch) => setPerson((kept) => ({ ...kept, ...patch }))}
-      />
-    </WriteFormDialog>
-  );
 };
 
 /** Elle bildirildi: the user has entered these on the police's own screen. */
@@ -172,7 +117,7 @@ const NoticeDialog = ({
 };
 
 type Dialog =
-  | { readonly kind: "add" | "out"; readonly room: BookingRoomRow }
+  | { readonly kind: "out" | "post"; readonly room: BookingRoomRow }
   | { readonly kind: "assign" }
   | { readonly kind: "notice"; readonly rows: readonly NoticeRow[] };
 
@@ -340,8 +285,8 @@ const OccupantsPage = ({
             },
             (row) => (
               <span className="accommodation-row-actions">
-                {button("Konaklayan ekle", row.contact_name, () =>
-                  setDialog({ kind: "add", room: row })
+                {button("Hesaba ekle", row.contact_name, () =>
+                  setDialog({ kind: "post", room: row })
                 )}
                 {button("Çıkış yap", row.contact_name, () =>
                   setDialog({ kind: "out", room: row })
@@ -487,9 +432,10 @@ const OccupantsPage = ({
         <AutoAssignDialog day={today} onClose={close} onSaved={changed} />
       ) : dialog.kind === "notice" ? (
         <NoticeDialog rows={dialog.rows} onClose={close} onSaved={changed} />
-      ) : dialog.kind === "add" ? (
-        <AddSleeperDialog
-          room={dialog.room}
+      ) : dialog.kind === "post" ? (
+        <PostDialog
+          to={{ booking: dialog.room.booking }}
+          name={`Oda ${dialog.room.room_title ?? ""}, ${dialog.room.contact_name}`}
           onClose={close}
           onSaved={changed}
         />

@@ -8,6 +8,7 @@ import type { House, Row, Values } from "../support/house";
 const count = (house: House, record: string, filters = {}): number =>
   house.list(record, { filters }).total;
 const WRITTEN = [
+  "pricing.extra",
   "rooms.room",
   "rooms.block",
   "bookings.booking",
@@ -47,6 +48,8 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     expect(count(house, "rooms.room")).toBe(24);
     expect(count(house, "rooms.room-type")).toBe(4);
     expect(count(house, "bookings.booking")).toBe(60);
+    // "Hesaba ekle" has something to pick.
+    expect(count(house, "pricing.extra", { active: true })).toBe(3);
     const states = ["checked_out", "in_house", "cancelled", "no_show"];
     expect(
       states.map((state) =>
@@ -283,5 +286,14 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         copied += 1;
       }
     expect(copied).toBeGreaterThan(40);
+  });
+
+  it("writes an extra the house has a card of without a second card", () => {
+    const house = open();
+    house.add("pricing.extra", { name: "Minibar", sale_price: tl(90) });
+    house.call("sample.load");
+    expect(count(house, "pricing.extra")).toBe(3);
+    house.call("sample.clear");
+    expect(count(house, "pricing.extra")).toBe(1);
   });
 });

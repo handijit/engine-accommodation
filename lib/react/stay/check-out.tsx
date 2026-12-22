@@ -1,5 +1,5 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useNavigation, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -14,6 +14,7 @@ import {
   Field,
   FormGrid,
   FormGridItem,
+  toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
@@ -24,6 +25,7 @@ import type { BookingRoom } from "../booking/types";
 import { METHOD_OF, moneyText, useLanding } from "../kit";
 import { usePaper } from "../money/collect";
 import type { Paper } from "../money/collect";
+import type { Route } from "../routes";
 
 /** `stays.checkOut.preview`: the accounts as they stand once the last nights are written. */
 type Preview = {
@@ -61,6 +63,7 @@ const CheckOutDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const landing = useLanding();
+  const navigation = useNavigation<Route>();
   const say = usePaper();
   const save = useFormSave();
   const [picked, setPicked] = useState<readonly string[]>(
@@ -119,20 +122,30 @@ const CheckOutDialog = ({
       error={save.error ?? preview.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
-          const { papers } = await call<{ papers: readonly Paper[] }>(
-            "stays.checkOut",
-            {
-              stays,
-              withInvoice: seen?.isOver === true && withInvoice,
-              payments: owing.flatMap(({ id, left }) => {
-                const way = wayOf(id);
-                return way === "later"
-                  ? []
-                  : [{ folio: id, amount: left, method: METHOD_OF[way] }];
-              }),
-            }
-          );
-          say("Çıkış yapıldı.", papers[0] ?? null);
+          const { invoices, papers } = await call<{
+            invoices: readonly { readonly id: string }[];
+            papers: readonly Paper[];
+          }>("stays.checkOut", {
+            stays,
+            withInvoice: seen?.isOver === true && withInvoice,
+            payments: owing.flatMap(({ id, left }) => {
+              const way = wayOf(id);
+              return way === "later"
+                ? []
+                : [{ folio: id, amount: left, method: METHOD_OF[way] }];
+            }),
+          });
+          const [invoice] = invoices;
+          if (invoice === undefined) say("Çıkış yapıldı.", papers[0] ?? null);
+          // The guest waits for the invoice; the receipt is printed from the till's list too.
+          else
+            toast.success("Çıkış yapıldı.", {
+              action: {
+                label: "Faturayı aç",
+                onClick: () =>
+                  navigation.navigate({ view: "invoice", id: invoice.id }),
+              },
+            });
         });
         if (isDone) onSaved();
       }}

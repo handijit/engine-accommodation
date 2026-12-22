@@ -55,7 +55,11 @@ type AccountDetail = {
     readonly status: string;
   }[];
   readonly routes: readonly AccountRoute[];
-  readonly invoices: readonly { readonly id: string }[];
+  /** The ones that stand, drafts included; a draft has no number. */
+  readonly invoices: readonly {
+    readonly id: string;
+    readonly number: string | null;
+  }[];
 };
 
 export type {

@@ -55,11 +55,37 @@ const more = (name: string) => ({
     await asPage(page).getByRole("menuitem", { name, exact: true }).click();
   },
 });
+/** A page behind a list page's "Diğer işlemler". */
+const under = (item: string, name: string) => async (page: QaPage) => {
+  await menu(asPage(page), item);
+  await more(name).open(page);
+};
+/** A dialog a row's own button opens. */
+const onRow = (name: string) => ({
+  name,
+  open: (page: QaPage) =>
+    asPage(page)
+      .getByRole("button", { name: new RegExp(`: ${name}$`) })
+      .first()
+      .click(),
+});
+/** A dialog for the lines picked on an account. */
+const onLine = (name: string) => ({
+  name,
+  open: async (page: QaPage) => {
+    await asPage(page).getByRole("checkbox").first().check();
+    await click(asPage(page), name);
+  },
+});
 const REPORTS = [
   "Doluluk",
   "Gelecek rezervasyonlar",
   "İptal ve gelmedi",
   "Ülkeye göre misafir",
+  "Gelir",
+  "Tahsilat ve kasa",
+  "Açık hesaplar",
+  "Sezon özeti",
 ];
 
 /** Every screen of the engine, with its tabs and dialogs. */
@@ -88,7 +114,7 @@ const ROUTES = [
   {
     name: "Rezervasyon",
     open: opening("Rezervasyonlar", /^Kesin/, /Örnek Mühendislik/),
-    tabs: ["Özet", "Odalar", "Konaklayanlar"],
+    tabs: ["Özet", "Odalar", "Hesap", "Konaklayanlar"],
     dialogs: [
       more("Düzenle"),
       more("Mesaj yaz"),
@@ -101,6 +127,54 @@ const ROUTES = [
     open: { menu: "Konaklayanlar" },
     tabs: ["Gelecekler", "İçeride", "Çıkacaklar", "Kimlik bildirimi", "Tümü"],
     dialogs: [dialog("Odaları ata")],
+  },
+  {
+    name: "Konaklayanlar: İçeride",
+    open: on("Konaklayanlar", /^İçeride/),
+    dialogs: [onRow("Hesaba ekle"), onRow("Çıkış yap")],
+  },
+  {
+    name: "Hesaplar ve kasa",
+    open: { menu: "Hesaplar ve kasa" },
+    tabs: [
+      "Açık hesaplar",
+      "Kapalı",
+      "Faturalar",
+      "Kasa",
+      "Gelir-gider defteri",
+    ],
+    dialogs: [
+      dialog("Tahsil et"),
+      more("Ödeme yap"),
+      more("Yeni gider ya da gelir"),
+    ],
+  },
+  {
+    name: "Hesap",
+    open: opening("Hesaplar ve kasa", /^Açık/, /Oda|HS-/),
+    dialogs: [
+      dialog("Tahsil et"),
+      more("Hesaba ekle"),
+      more("İndirim yap"),
+      more("Kim ödeyecek"),
+      more("Kapat ve fatura"),
+      onRow("Düzelt"),
+      onLine("Taşı"),
+      onLine("Böl"),
+    ],
+  },
+  {
+    name: "Kapalı hesap",
+    open: opening("Hesaplar ve kasa", /^Kapalı/, /Örnek Tur/),
+  },
+  {
+    name: "Fatura",
+    open: opening("Hesaplar ve kasa", /^Faturalar/, /SFT/),
+  },
+  { name: "Gün sonu", open: under("Hesaplar ve kasa", "Gün sonu") },
+  {
+    name: "Geçmiş gün sonları",
+    open: under("Hesaplar ve kasa", "Geçmiş gün sonları"),
   },
   {
     name: "Giriş",

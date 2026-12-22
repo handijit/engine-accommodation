@@ -154,13 +154,15 @@ const BookingForm = ({
   const landing = useLanding();
   const say = usePaper();
   const [initial] = useState(() => firstDraft(start, house, card));
-  const [draft, setDraft] = useState(initial);
+  const [written, setDraft] = useState(initial);
+  const [isBoardChosen, setBoardChosen] = useState(start?.board !== undefined);
   // What "Müsaitlik sor" answered is not asked again: the wizard goes on with the guest.
   const [index, setIndex] = useState(
     start?.roomType !== undefined && start.adults !== undefined ? 2 : 0
   );
   const [errors, setErrors] = useState<Errors>({});
   const set = (patch: Partial<Draft>): void => {
+    if (patch.board !== undefined) setBoardChosen(true);
     setDraft((kept) => ({ ...kept, ...patch }));
     setErrors((kept) =>
       Object.fromEntries(
@@ -168,7 +170,17 @@ const BookingForm = ({
       )
     );
   };
-  const choices = useRoomChoices(draft);
+  const choices = useRoomChoices(written);
+  // Until one is chosen, the first board the price list sells.
+  const priced = house.boards.find(({ value }) =>
+    choices.data?.types.some(({ prices }) =>
+      prices.some(({ board }) => board === value)
+    )
+  );
+  const draft: Draft =
+    isBoardChosen || priced === undefined
+      ? written
+      : { ...written, board: priced.value };
   const price = choices.data === null ? null : listPrice(choices.data, draft);
   const type = choices.data?.types.find(({ id }) => id === draft.roomType);
   const each = draft.total ?? price ?? 0;
@@ -544,7 +556,7 @@ const BookingForm = ({
       stepIndex={index}
       onStepChange={setIndex}
       finishLabel="Rezervasyonu kaydet"
-      isDirty={draft !== initial}
+      isDirty={written !== initial}
       onFinish={save}
       onCancel={() => navigation.navigate({ view: "bookings" })}
       testId="booking-new"

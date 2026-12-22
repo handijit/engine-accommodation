@@ -207,7 +207,21 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                     void print({ output: "folio-statement", record: id }),
                 },
                 ...(row.is_closed
-                  ? [write("reopen", "Hesabı yeniden aç")]
+                  ? [
+                      ...(invoice === undefined &&
+                      row.charged > 0 &&
+                      next?.label !== "Fatura hazırla"
+                        ? [
+                            {
+                              id: "draft",
+                              label: "Fatura hazırla",
+                              isWrite: true,
+                              onSelect: draft,
+                            },
+                          ]
+                        : []),
+                      write("reopen", "Hesabı yeniden aç"),
+                    ]
                   : [
                       ...(standing.some(
                         ({ about }) => about === "room" || about === "extra"
@@ -265,6 +279,14 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                           onOpen={open("booking", row.booking)}
                         />
                       </Fact>
+                      {detail.invoices.map((one) => (
+                        <Fact key={one.id} label="Fatura">
+                          <Reference
+                            text={one.number ?? "Taslak"}
+                            onOpen={open("invoice", one.id)}
+                          />
+                        </Fact>
+                      ))}
                       {detail.siblings.map((one) => (
                         <Fact key={one.id} label="Aynı rezervasyonun hesabı">
                           <Reference
