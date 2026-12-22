@@ -19,7 +19,8 @@ is the plan.
   2,000,000 account lines (`VOLUME=1 npx vitest run volume`); `host/tests/money.e2e.ts` drives the
   money of a day, `host/tests/rooms.e2e.ts` the rooms' day, `host/tests/agency.e2e.ts` a contract,
   `host/tests/channels.e2e.ts` a site's list, `host/tests/files.e2e.ts` a booking's papers,
-  `host/tests/reminders.e2e.ts` a reminder and `host/tests/night.e2e.ts` the night
+  `host/tests/reminders.e2e.ts` a reminder, `host/tests/imports.e2e.ts` a file of every kind brought
+  in and taken back on its open screen, and `host/tests/night.e2e.ts` the night
   in the built host within the presses the document gives.
 - Open: the volume run on a quiet machine; the host's QA gates (`npm run test:host`).
 - Later: an ICS file read in (waits for app-kit's text reader).

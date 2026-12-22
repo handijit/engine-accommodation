@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import {
   assertQaPassed,
+  DEFAULT_ALLOW,
+  DEFAULT_TERMS,
   defineQa,
   electronHooks,
   runQa,
@@ -14,15 +16,30 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { menu, openRow, settings } from "./drive";
+import { menu as press, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+
+/** Leaves a half-filled screen; it names no screen itself, as "Aç" does not. */
+const LEAVE = "Kaydetmeden devam et";
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
 
+/** A menu item; a screen left with something entered on it asks first. */
+const menu = async (page: Page, item: string): Promise<void> => {
+  await press(page, item);
+  // The question is drawn with the next frame.
+  await page.waitForTimeout(50);
+  const leave = page.getByRole("button", { name: LEAVE });
+  if (await leave.isVisible()) await leave.click();
+};
+
 const section = (name: string) => ({
   name: `Ayarlar: ${name}`,
-  open: (page: QaPage) => settings(asPage(page), name),
+  open: async (page: QaPage) => {
+    await menu(asPage(page), "Ayarlar");
+    await settings(asPage(page), name);
+  },
 });
 
 const click = (page: Page, name: string) =>
@@ -129,8 +146,9 @@ const ROUTES = [
   {
     name: "Rezervasyon",
     open: opening("Rezervasyonlar", /^Kesin/, /Örnek Mühendislik/),
-    tabs: ["Özet", "Odalar", "Hesap", "Konaklayanlar"],
+    tabs: ["Özet", "Odalar", "Hesap", "Konaklayanlar", "Belgeler"],
     dialogs: [
+      dialog("Hatırlatma ekle"),
       more("Düzenle"),
       more("Mesaj yaz"),
       more("Oda ekle"),
@@ -173,7 +191,7 @@ const ROUTES = [
   },
   {
     name: "Hesap",
-    open: opening("Hesaplar ve kasa", /^Açık/, /Oda|HS-/),
+    open: opening("Hesaplar ve kasa", /^Açık/, /HS-/),
     dialogs: [
       dialog("Tahsil et"),
       more("Hesaba ekle"),
@@ -237,19 +255,32 @@ const ROUTES = [
   {
     name: "Misafirler",
     open: { menu: "Misafirler" },
-    tabs: ["Misafirler", "Firmalar", "Acentalar", "Borçlular"],
+    tabs: [
+      "Misafirler",
+      "Firmalar",
+      "Acentalar",
+      "Borçlular",
+      "Kara liste",
+      "Tümü",
+    ],
     dialogs: [dialog("Yeni misafir")],
   },
   {
     name: "Misafir",
     open: opening("Misafirler", /^Misafirler/, /Ayşe Yılmaz/),
-    tabs: ["Özet", "Hesap"],
-    dialogs: [more("Düzenle"), more("Tercihleri yaz")],
+    tabs: ["Özet", "Rezervasyonlar", "Hesap", "Belgeler"],
+    dialogs: [
+      dialog("Hatırlatma ekle"),
+      more("Tahsil et"),
+      more("Düzenle"),
+      more("Tercihleri yaz"),
+      more("Aynı kişiyi birleştir"),
+    ],
   },
   {
     name: "Odalar",
     open: { menu: "Odalar" },
-    tabs: ["Odalar", "Oda tipleri", "Satış dışı odalar"],
+    tabs: ["Odalar", "Oda tipleri", "Satış dışı"],
     dialogs: [dialog("Yeni oda")],
   },
   {
@@ -265,7 +296,14 @@ const ROUTES = [
   {
     name: "Acenta kontratı",
     open: opening("Fiyatlar", /^Acenta kontratları/, /Örnek kontrat/),
-    tabs: ["Özet", "Fiyatlar", "Kontenjan", "Kurallar", "Rezervasyonlar"],
+    tabs: [
+      "Özet",
+      "Fiyatlar",
+      "Kontenjan",
+      "Kurallar",
+      "Rezervasyonlar",
+      "Belgeler",
+    ],
     dialogs: [more("Düzenle"), more("Sonlandır")],
   },
   {
@@ -279,7 +317,7 @@ const ROUTES = [
   {
     name: "Acenta",
     open: opening("Misafirler", /^Acentalar/, /Örnek/),
-    tabs: ["Özet", "Kontratlar", "Hesap"],
+    tabs: ["Özet", "Rezervasyonlar", "Kontratlar", "Hesap", "Belgeler"],
   },
   { name: "Raporlar", open: { menu: "Raporlar" } },
   ...REPORTS.map((name) => ({
@@ -289,8 +327,66 @@ const ROUTES = [
       await asPage(page).getByText(name, { exact: true }).first().click();
     },
   })),
-  ...["Firma", "Örnek veri", "Yedekleme", "Lisans"].map(section),
+  ...[
+    "Firma",
+    "Mesaj metinleri",
+    "İçe ve dışa aktarma",
+    "Yedekleme",
+    "Örnek veri",
+    "Lisans",
+  ].map(section),
 ];
+
+/** The words of the trade that the standard keeps from other programs. */
+const allow = [
+  ...DEFAULT_ALLOW,
+  // The card a guest signs as they enter, and a foreigner's identity document.
+  /[Kk]ayıt kartı/u,
+  "Kimlik kartı",
+];
+/** "Hesap" is the hotel's folio (ux/accommodation.md section 4), never the name of a customer. */
+const terms = DEFAULT_TERMS.filter(
+  ({ pattern }) => !new RegExp(pattern).test("hesap")
+);
+/** A till's money that went out is signed; it is no account's debt. */
+const rules = {
+  balanceExempt: ["Hesaplar ve kasa", "Rapor: Tahsilat ve kasa"],
+};
+
+/** Where a button lands whose own words are not the screen's name, whatever its number is. */
+const numbered = (
+  labelOf: (count: number) => string,
+  screen: string,
+  most: number
+) =>
+  Object.fromEntries(
+    Array.from({ length: most }, (_, count) => [labelOf(count), screen])
+  );
+const TARGETS: Readonly<Record<string, string>> = {
+  // A tile of Bugün lands on the list its number counts.
+  ...Object.fromEntries(
+    Object.entries({
+      "Gelecek oda": "Konaklayanlar",
+      "Çıkacak oda": "Konaklayanlar",
+      "Bekleyen kimlik bildirimi": "Konaklayanlar",
+      "Bu gece boş oda": "Doluluk takvimi",
+    }).flatMap(([tile, screen]) =>
+      // Below zero where a type is sold twice.
+      Array.from({ length: 120 }, (_, count) => [
+        `${tile} ${String(count - 20)} Listeyi gör →`,
+        screen,
+      ])
+    )
+  ),
+  // A booking's page is headed by who called.
+  ...numbered(
+    (count) => `RZ-${String(count).padStart(6, "0")}`,
+    "Rezervasyonlar",
+    200
+  ),
+  "Örnek Kanal: listeyi al": "Kanal listesi al",
+  "Gün sonu yap": "Gün sonu",
+};
 
 test("QA gates", async () => {
   test.setTimeout(30 * 60_000);
@@ -298,6 +394,9 @@ test("QA gates", async () => {
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
+    terms,
+    rules,
     routes: ROUTES,
   });
   const report = await runQa(page, qa, {
@@ -311,22 +410,38 @@ test("QA gates", async () => {
 // Every button of every screen, a few screens at a time: pressing them changes the data, so each
 // group starts on a sample of its own. What a button does depends on neither theme nor size.
 const GROUP = 5;
-for (let from = 0; from < ROUTES.length; from += GROUP) {
-  const group = ROUTES.slice(from, from + GROUP);
+// Its menu screens are opened past the question, too; the tour keeps them as the menu's own, which
+// is how qa knows where Back must return to.
+const ALL = ROUTES.map((route) => {
+  const { open } = route;
+  return typeof open === "object"
+    ? { ...route, open: (page: QaPage) => menu(asPage(page), open.menu) }
+    : route;
+});
+for (let from = 0; from < ALL.length; from += GROUP) {
+  const group = ALL.slice(from, from + GROUP);
   test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
     test.setTimeout(30 * 60_000);
     const { app, page } = await launchHost();
     await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
     const qa = defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      allow,
+      terms,
+      rules,
       routes: group,
+      targets: TARGETS,
       viewports: [{ width: 1280, height: 800 }],
       themes: ["light"],
     });
-    const report = await runQa(page, qa, {
-      out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
-      checks: ["buttons"],
-    });
+    const report = await runQa(
+      page,
+      { ...qa, genericVerbs: [...qa.genericVerbs, LEAVE] },
+      {
+        out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
+        checks: ["buttons"],
+      }
+    );
     await app.close();
     assertQaPassed(report);
   });
@@ -338,6 +453,9 @@ test("QA guided tours", async () => {
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
+    terms,
+    rules,
     routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
     viewports: [{ width: 1280, height: 800 }],
     themes: ["light"],
@@ -360,6 +478,9 @@ test("QA gates of the read-only program", async () => {
   const { app, page } = await launchReadOnlyHost("Demir Ticaret");
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
+    terms,
+    rules,
     routes: [
       { name: "Bugün", open: { menu: "Bugün" } },
       ...["Firma", "Yedekleme", "Lisans"].map(section),

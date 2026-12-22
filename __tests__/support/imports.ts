@@ -54,7 +54,7 @@ const IMPORT_FILES: readonly ImportFile[] = [
     kept: { sale_price: 12_505_000, per: "person", vat_rate: 2_000 },
   },
   {
-    label: "Fiyatlar",
+    label: "Fiyat listesi",
     channel: "pricing.price",
     menu: "Fiyatlar",
     headers: ["Oda tipi", "Pansiyon", "Gece fiyatı", "Hafta sonu", "Ek kişi"],

@@ -43,7 +43,7 @@ const CONTRACT = defineRecord({
       display: "name",
       table: "party_account",
       required: true,
-      help: "Acenta kartı yoksa önce Misafirler › Acentalar'dan ekleyin.",
+      help: "Acenta kaydı yoksa önce Misafirler › Acentalar'dan ekleyin.",
     },
     name: {
       kind: "text",

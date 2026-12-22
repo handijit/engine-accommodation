@@ -80,8 +80,14 @@ test("the night of a hotel", async () => {
     );
   });
 
+  let closedDay = "";
   await test.step("G7: the day is closed", async () => {
-    const { arrivals, departures } = await ask<Day>(page, "nightaudit.read");
+    const {
+      day: open,
+      arrivals,
+      departures,
+    } = await ask<Day>(page, "nightaudit.read");
+    closedDay = open;
     for (const { id } of arrivals)
       await ask(page, "bookings.cancelRoom", {
         bookingRoom: id,
@@ -156,7 +162,8 @@ test("the night of a hotel", async () => {
     await expect(page.getByTestId("closed-days").getByRole("cell")).toHaveCount(
       0
     );
-    await search.fill("12.2026");
+    // The month of the day that was closed, whichever it is.
+    await search.fill(closedDay.split("-").reverse().slice(1).join("."));
     await page.getByTestId("closed-days").getByRole("cell").first().click();
     await expect(button(dialog(page), "Yazdır")).toBeEnabled();
   });

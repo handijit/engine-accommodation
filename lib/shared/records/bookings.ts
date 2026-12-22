@@ -100,7 +100,7 @@ const BOOKING = defineRecord({
       record: "guest",
       display: "name",
       table: "party_account",
-      help: "Boş bırakılırsa kartı girişte açılır.",
+      help: "Boş bırakılırsa kaydı girişte açılır.",
     },
     contract: {
       kind: "ref",

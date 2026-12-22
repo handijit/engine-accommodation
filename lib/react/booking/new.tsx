@@ -424,7 +424,7 @@ const BookingForm = ({
           <FormGridItem span={6}>
             <GuestField
               label="Kayıtlı misafir ya da firma"
-              hint="Yoksa boş bırakın; kartı girişte açılır."
+              hint="Yoksa boş bırakın; kaydı girişte açılır."
               value={draft.guest}
               error={errors["guest"]}
               onChange={pickGuest}

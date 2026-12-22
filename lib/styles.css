@@ -57,3 +57,8 @@ td .accommodation-row-actions {
 .accommodation-board-filter {
   padding: var(--hd-space-4) var(--hd-space-4) 0;
 }
+
+/* Which price grid is shown, between the card's title and the grid. */
+.accommodation-grid-filter {
+  padding: var(--hd-space-4);
+}

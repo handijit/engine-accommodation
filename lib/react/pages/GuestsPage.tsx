@@ -129,7 +129,7 @@ const GuestsPage = ({
             term("guest.plural"),
             { kind: ["guest"] },
             "Henüz misafir yok.",
-            `Kart ilk girişte kendiliğinden açılır. ${IMPORT}`
+            `Kayıt ilk girişte kendiliğinden açılır. ${IMPORT}`
           ),
           cards(
             "company",

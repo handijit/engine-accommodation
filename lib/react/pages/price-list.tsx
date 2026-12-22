@@ -341,14 +341,16 @@ const PriceForm = ({
         testId="price-list"
       >
         {boards.length > 1 && (
-          <ChipGroup<BoardCode>
-            label="Pansiyon tipi"
-            options={[...boards]}
-            value={board}
-            onChange={(picked) => {
-              if (picked !== null) setBoard(picked);
-            }}
-          />
+          <div className="accommodation-grid-filter">
+            <ChipGroup<BoardCode>
+              label="Pansiyon tipi"
+              options={[...boards]}
+              value={board}
+              onChange={(picked) => {
+                if (picked !== null) setBoard(picked);
+              }}
+            />
+          </div>
         )}
         <EditableGrid<Row>
           label="Fiyat listesi"
