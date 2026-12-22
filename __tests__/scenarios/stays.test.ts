@@ -128,6 +128,17 @@ describe("a stay", () => {
     } = smallHotel();
     const booking = book([want(standard, 0, 3)]);
     const stay = checkIn(booking, rooms[0]);
+    // Whoever joins later shows their identity too.
+    expect(
+      issue("stays.addGuest", {
+        stay,
+        guest: person("İkinci Kişi", { idNo: "123" }),
+      })
+    ).toMatchObject({
+      code: "BLOCKED",
+      details: { reason: "guestIdentityMissing" },
+      fields: [{ field: "guest.idNo" }],
+    });
     call("stays.addGuest", { stay, guest: person("İkinci Kişi") });
     expect(
       issue("stays.addGuest", { stay, guest: person("Üçüncü Kişi") }).message
