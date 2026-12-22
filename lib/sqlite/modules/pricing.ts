@@ -163,7 +163,7 @@ const saveDraft = (
     ].map((key) => ({ key })),
     rows: tariffRows(lines, ({ roomTypeId, board: own, season }) =>
       [
-        types.get(roomTypeId) ?? "",
+        types.get(roomTypeId) as string,
         boardLabel(own),
         ...(season === null ? [] : [seasons.get(season) ?? season]),
       ].join(", ")
