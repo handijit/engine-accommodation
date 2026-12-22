@@ -23,7 +23,7 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
     module: "bookings",
     label: "Rezervasyon teyidi",
     setting: "messaging.text.reservation",
-    marks: ["giriş", "çıkış", "oda", "tutar"],
+    marks: ["giriş", "çıkış", "oda", "tutar", "kapora"],
   },
   {
     kind: "directions",

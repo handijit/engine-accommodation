@@ -6,6 +6,7 @@ const MODULE_LIST = [
   "core",
   "party",
   "attachments",
+  "messaging",
   "rooms",
   "pricing",
   "agency",
@@ -29,6 +30,7 @@ type AccommodationModule = (typeof MODULE_LIST)[number];
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   party: "core",
   attachments: "core",
+  messaging: "bookings",
   rooms: "core",
   pricing: "rooms",
   agency: "pricing",

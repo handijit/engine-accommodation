@@ -55,6 +55,7 @@ import {
 } from "../kit";
 import { useContracts } from "../pages/contracts";
 import { filesTab } from "../parts/files";
+import { RemindersCard } from "../parts/reminders";
 import type { Route } from "../routes";
 import {
   AddRoomDialog,
@@ -74,8 +75,8 @@ import type { Booking, BookingDetail, BookingRoom } from "./types";
 const bookingMessage = (
   row: Booking,
   rooms: readonly BookingRoom[],
-  /** With the lodging tax: what the guest will pay. */
-  total: number,
+  /** With the lodging tax what the guest will pay, and what is paid of it. */
+  { total, paid }: { readonly total: number; readonly paid: number },
   address: string | null,
   /** The agency pays the rooms: their price is not the guest's to read. */
   isAgencyPaid: boolean
@@ -87,6 +88,7 @@ const bookingMessage = (
       çıkış: formatDay(row.departure_on),
       oda: rooms.map(({ type_name: type }) => type).join(", "),
       tutar: moneyText(total),
+      kapora: moneyText(paid),
     },
   };
   const directions = {
@@ -355,6 +357,7 @@ const BookingPage = ({
                       <Fact label="E-posta">{row.email}</Fact>
                     </FormGrid>
                   </ContentCard>
+                  {has("messaging") && <RemindersCard of={{ booking: id }} />}
                   <NightsCard rooms={rooms} />
                 </>
               ),
@@ -413,7 +416,7 @@ const BookingPage = ({
           to={bookingMessage(
             row,
             rooms,
-            row.total + tax,
+            { total: row.total + tax, paid: load.data?.paid ?? 0 },
             company.data?.address ?? null,
             load.data?.isAgencyPaid === true
           )}

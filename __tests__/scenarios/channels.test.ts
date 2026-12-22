@@ -628,3 +628,31 @@ it("reads the lists as sites write them", () => {
   ]);
   expect(one?.isCancelled).toBe(false);
 });
+
+it("takes any room name for the one type of a house that has no other", () => {
+  const house = openHouse();
+  const only = house.type("Oda");
+  house.room(only, "1");
+  const channel = house.add("channels.channel", { name: "Örnek Site" });
+  const cells: Partial<Record<(typeof KEYS)[number], Cell>> = {
+    reference: "A1",
+    name: "Veli Can",
+    arrival: on(1),
+    departure: on(2),
+    roomType: "Double Room, Sea View",
+    price: "2.500,00 TL",
+    status: "ok",
+  };
+  const { roomNames } = house.call<{ roomNames: Values[] }>(
+    "channels.import.preview",
+    {
+      channel: channel.id,
+      fileName: "liste.xlsx",
+      rows: [KEYS.map((key) => cells[key] ?? null)],
+      mapping: MAPPING,
+    }
+  );
+  expect(roomNames).toEqual([
+    { name: "Double Room, Sea View", roomType: only.id },
+  ]);
+});

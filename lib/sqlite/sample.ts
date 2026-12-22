@@ -11,6 +11,8 @@ type SampleExtra = {
   readonly isKept: () => boolean;
   /** The house takes the lists of sales channels. */
   readonly isChannelsOn: boolean;
+  /** The desk writes down what is to be done, for a day. */
+  readonly isReminding: boolean;
   /** The house sells through agencies too. */
   readonly isAgencyOn: () => boolean;
 };
@@ -85,7 +87,7 @@ type Stay = {
  */
 const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
   call,
-  { isAgencyOn, isChannelsOn, isKept, isTillNew, on, today }
+  { isAgencyOn, isChannelsOn, isKept, isReminding, isTillNew, on, today }
 ) => {
   const day = (offset: number): string => addDays(today, offset);
   const add = (channel: string, values: Values): SampleRow =>
@@ -412,6 +414,13 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
           isRoomLeft: index % 3 === 0,
         },
       ]);
+      // Two of those that did not are to be asked about it: one today, one in three days.
+      if (isReminding && (index === 1 || index === 3))
+        call("messaging.task.add", {
+          of: { booking: id },
+          title: index === 1 ? "Kapora dekontunu iste" : "Geliş saatini sor",
+          dueDate: day(index === 1 ? 0 : 3),
+        });
       // Half of them sent a kapora; the last one brings it today.
       if (index % 2 === 0)
         plan(index === 6 ? 0 : -2, "08:30", () =>

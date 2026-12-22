@@ -44,6 +44,7 @@ import { Message } from "../dialogs/message";
 import { act, dayText, Fact, labelIn, useLanding } from "../kit";
 import { CollectFor, PayDialog } from "../money/collect";
 import { filesTab } from "../parts/files";
+import { RemindersCard } from "../parts/reminders";
 import { Related } from "../parts/related";
 import type { Route } from "../routes";
 import { contractColumns } from "./contracts";
@@ -284,6 +285,7 @@ const GuestPage = ({
                       </Fact>
                     </FormGrid>
                   </ContentCard>
+                  {has("messaging") && <RemindersCard of={{ guest: id }} />}
                   <ContentCard
                     title="Tercihler"
                     actions={

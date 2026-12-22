@@ -21,6 +21,21 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "bookings" },
   },
   {
+    id: "reminders",
+    title: "Hatırlatma yazmak",
+    summary: "Rezervasyonun ya da misafirin sayfası > Özet > Hatırlatma ekle.",
+    body: (
+      <p>
+        Yapılacak işi ve gününü yazın; kaporayı sormak, geri aramak gibi. Günü
+        gelince Bugün ekranında görünür, Yapıldı&apos;ya basınca kalkar. Program
+        kendiliğinden mesaj göndermez.
+      </p>
+    ),
+    keywords: ["hatırlatma", "görev", "geri ara", "kapora", "not"],
+    screens: ["bookings", "guests"],
+    route: { view: "bookings" },
+  },
+  {
     id: "change",
     title: "Tarihi, kişiyi ya da odayı değiştirmek",
     summary: "Rezervasyon > Odalar > Değiştir; takvimde çubuğu sürüklemek.",

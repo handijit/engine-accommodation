@@ -417,7 +417,7 @@ const createChannelImport = (
     (["cancelled", "changed", "new"] as const).flatMap((kind) =>
       plans.filter((plan) => plan.kind === kind)
     );
-  const isFull = (error: unknown): error is EngineError =>
+  const isFull = (error: unknown): boolean =>
     error instanceof EngineError && error.details["reason"] === "soldOut";
 
   const stayOf = (
@@ -426,12 +426,11 @@ const createChannelImport = (
     const counts = new Map<string, number>();
     for (const { type } of rooms) counts.set(type, (counts.get(type) ?? 0) + 1);
     return {
-      arrivalOn: rooms.map(({ arrivalOn }) => arrivalOn).sort()[0] ?? "",
-      departureOn:
-        rooms
-          .map(({ departureOn }) => departureOn)
-          .sort()
-          .at(-1) ?? "",
+      arrivalOn: rooms.map(({ arrivalOn }) => arrivalOn).sort()[0] as string,
+      departureOn: rooms
+        .map(({ departureOn }) => departureOn)
+        .sort()
+        .at(-1) as string,
       rooms: [...counts]
         .map(([type, count]) =>
           count === 1 ? type : `${String(count)} ${type}`
@@ -459,19 +458,20 @@ const createChannelImport = (
           const { apply, kind, why } = plan as Plan & {
             apply: (reason: string) => void;
           };
-          try {
-            operations.transaction(() => apply(""));
+          const refusal = refusalOf(() =>
+            operations.transaction(() => apply(""))
+          );
+          if (refusal === null) {
             outcome.set(plan, { kind, why, canPick: true });
-          } catch (error) {
-            if (!(error instanceof EngineError)) throw error;
-            const isTaken = isFull(error) || error.code === "CONFLICT";
-            outcome.set(plan, {
-              kind: isTaken ? "conflict" : "issue",
-              why: error.message.replace(ASK, ""),
-              canPick: false,
-            });
-            if (isFull(error)) waiting.push(plan);
+            continue;
           }
+          const isTaken = isFull(refusal) || refusal.code === "CONFLICT";
+          outcome.set(plan, {
+            kind: isTaken ? "conflict" : "issue",
+            why: refusal.message.replace(ASK, ""),
+            canPick: false,
+          });
+          if (isFull(refusal)) waiting.push(plan);
         }
         for (const plan of waiting)
           if (tried(() => plan.apply?.(TRIAL_REASON)) === null)
@@ -528,21 +528,21 @@ const createChannelImport = (
           "Bu listede alınacak yeni ya da değişen rezervasyon yok."
         );
       const write = ({ apply, listed }: Plan, reason: string): void => {
-        try {
-          operations.transaction(() => apply?.(reason));
-        } catch (error) {
-          if (!(error instanceof EngineError)) throw error;
-          throw new EngineError(
-            `${listed.name} (${listed.reference}): ${error.message}`,
-            error.code,
-            {
-              fields: isFull(error)
-                ? [{ field: "overbookReason", message: error.message }]
-                : [],
-              details: error.details,
-            }
-          );
-        }
+        const refusal = refusalOf(() =>
+          operations.transaction(() => apply?.(reason))
+        );
+        if (refusal === null) return;
+        const { code, details, message } = refusal;
+        throw new EngineError(
+          `${listed.name} (${listed.reference}): ${message}`,
+          code,
+          {
+            fields: isFull(refusal)
+              ? [{ field: "overbookReason", message }]
+              : [],
+            details,
+          }
+        );
       };
       // Those that find no free room go last: they may not take another's.
       const full: Plan[] = [];

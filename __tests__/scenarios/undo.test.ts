@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { smallHotel, tl } from "../support/house";
+import { DAY, smallHotel, tl } from "../support/house";
 import type { Row, Values } from "../support/house";
 
 type Folio = Row & { charged: number; left: number; state: string };
@@ -204,6 +204,35 @@ const CASES: Readonly<Record<string, Undo>> = {
         back: () => {
           expect(house.canReturn()).toBe(true);
           house.call("stays.checkOut.reverse", house.reverseOut);
+        },
+      };
+    },
+  },
+  "a reminder ticked off": {
+    channel: "messaging.task.reopen",
+    open: () => {
+      const house = smallHotel();
+      const booking = house.book([house.want(house.standard, 0, 1)]);
+      const of = { booking: booking.id };
+      const { id, version } = house.call<Row>("messaging.task.add", {
+        of,
+        title: "Geliş saatini sor",
+        dueDate: DAY,
+      });
+      let done = 0;
+      return {
+        read: () => [
+          house.call<Row[]>("messaging.task.list", { of }).map((row) => row.id),
+          house.today().items.map(({ group }) => group),
+        ],
+        run: () => {
+          done = house.call<Row>("messaging.task.complete", {
+            id,
+            version,
+          }).version;
+        },
+        back: () => {
+          house.call("messaging.task.reopen", { id, version: done });
         },
       };
     },

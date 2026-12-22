@@ -399,6 +399,11 @@ const bookingsModule = (
               .slice(0, 10),
             /** The rooms are on the agency's account, not on the guest's. */
             isAgencyPaid: folios.isAgencyPaid(booking),
+            /** What the guest has paid on the booking's accounts. */
+            paid: folios
+              .ofBooking(booking)
+              .filter(({ kind }) => kind === "guest")
+              .reduce((sum, account) => sum + account.paid, 0),
             /** The lodging tax of the rooms that stand, which is added to their price. */
             lodgingTax: bookings
               .rowsOf(booking)

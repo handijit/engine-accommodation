@@ -75,6 +75,8 @@ type BookingDetail = {
   readonly bookedOn: string;
   /** The rooms are on the agency's account, not on the guest's. */
   readonly isAgencyPaid: boolean;
+  /** What the guest has paid on it so far. */
+  readonly paid: number;
   /** Added to the rooms' price on the account. */
   readonly lodgingTax: number;
   readonly rooms: readonly BookingRoom[];

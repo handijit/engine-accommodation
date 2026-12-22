@@ -1,5 +1,9 @@
 import { addDays } from "@handijitcom/date";
-import { freeByNight, ROOM_STATES } from "@handijitcom/engine-accommodation";
+import {
+  ACCOMMODATION_RECORD_TYPES,
+  freeByNight,
+  ROOM_STATES,
+} from "@handijitcom/engine-accommodation";
 
 import type { Closing } from "./closing";
 import type { Housekeeping } from "./housekeeping";
@@ -12,6 +16,8 @@ import type { AccommodationWorld } from "./world";
 type TodayItem = {
   readonly group:
     | "close-day"
+    | "reminder"
+    | "guest-reminder"
     | "expired"
     | "late-arrival"
     | "overstay"
@@ -26,6 +32,8 @@ type TodayItem = {
   readonly title: string;
   readonly text: string;
   readonly tone: "danger" | "warning";
+  /** A reminder's own version: it is ticked off where it stands. */
+  readonly version?: number;
 };
 /** Bugün's figures, each the count of the list it opens. */
 type TodayFigures = {
@@ -140,6 +148,40 @@ const readToday = (
     )
     .all(wallNow()) as Line[];
   const toClose = closing.waiting();
+  /** What was put off to today or before, with the booking or the guest it is about. */
+  const reminders = (
+    db
+      .prepare(
+        `SELECT k.id AS id, k.version AS version, k.title AS what, k.due_date AS due,
+           b.id AS booking, a.id AS guest, COALESCE(b.contact_name || ' · ' || b.code, c.name) AS title
+         FROM reminder_task k
+         LEFT JOIN accommodation_booking b ON k.target_type = '${ACCOMMODATION_RECORD_TYPES.booking}'
+           AND b.id = k.target_id AND b.deleted_at IS NULL
+         LEFT JOIN party_account a ON k.target_type = 'party.account'
+           AND a.id = k.target_id AND a.deleted_at IS NULL
+         LEFT JOIN party_contact c ON c.id = a.contact_id
+         WHERE k.deleted_at IS NULL AND k.status = 'open' AND k.due_date <= ?
+           AND COALESCE(b.id, a.id) IS NOT NULL
+         ORDER BY k.due_date, k.created_at, k.id LIMIT ${String(MOST)}`
+      )
+      .all(today) as {
+      id: string;
+      version: number;
+      what: string;
+      due: string;
+      booking: string | null;
+      guest: string | null;
+      title: string;
+    }[]
+  ).map(({ id, version, what, due, booking, guest, title }): TodayItem => ({
+    group: booking === null ? "guest-reminder" : "reminder",
+    id,
+    version,
+    record: booking ?? (guest as string),
+    title,
+    text: due < today ? `${what} (${shownDay(due)})` : what,
+    tone: due < today ? "danger" : "warning",
+  }));
   return {
     day: today,
     figures: {
@@ -172,6 +214,7 @@ const readToday = (
                 toClose.days === 1 ? ("warning" as const) : ("danger" as const),
             },
           ]),
+      ...reminders,
       ...items(
         "overstay",
         "danger",

@@ -23,6 +23,7 @@ import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { folioModule } from "./modules/folio";
 import { createClosing } from "./closing";
+import { messagingModule } from "./modules/messaging";
 import { nightauditModule } from "./modules/nightaudit";
 import { housekeepingModule } from "./modules/housekeeping";
 import { partyModule } from "./modules/party";
@@ -119,6 +120,7 @@ const createAccommodationDataHost = ({
         ...housekeepingModule(world, keeping),
         ...nightauditModule(world, closing),
         ...shellModule(world),
+        ...messagingModule(world),
         ...dashboardModule(world, keeping, closing),
         ...transferModule(world),
         ...sampleModule(

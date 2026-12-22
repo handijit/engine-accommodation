@@ -19,6 +19,12 @@ import { createPricingService } from "@handijitcom/domain-pricing/sqlite";
 import type { PricingService } from "@handijitcom/domain-pricing/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
+import { createTaskService } from "@handijitcom/domain-reminder";
+import type { TaskService } from "@handijitcom/domain-reminder";
+import {
+  createFollowupService,
+  createSqliteReminderStore,
+} from "@handijitcom/domain-reminder/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import {
@@ -54,6 +60,8 @@ type AccommodationServices = {
   readonly invoices: SalesInvoices;
   /** The records of the files kept beside a guest, a booking or a contract. */
   readonly attachments: ReturnType<typeof createAttachmentStore>;
+  /** What the desk is to do about a booking or a guest. */
+  readonly tasks: TaskService;
   /** Who works in the house. */
   readonly employee: EmployeeService;
 };
@@ -69,7 +77,7 @@ const createServices = (
   const facts: DataContext = { ...data, now: clock.now };
   /** Every package in the chain that names a card: a new one is added here with its tables. */
   const moveCard = createCardMove(() => ({
-    subjects: [attachments, employee, pricing, products],
+    subjects: [attachments, employee, pricing, products, reminders],
     accounts: [treasury, documents],
   }));
   const treasury = createTreasuryService(facts, {
@@ -95,6 +103,12 @@ const createServices = (
     onEvent,
   });
   const attachments = createAttachmentStore(data);
+  const tasks = createTaskService({
+    store: createSqliteReminderStore({ context: facts }),
+    now: clock.now,
+  });
+  // Moves the reminders of a merged card; the engine follows nobody up by itself.
+  const reminders = createFollowupService({ context: data, triggers: [] });
   const pricing = createPricingService(facts, {
     dimensions: PRICE_DIMENSIONS,
     onEvent,
@@ -130,6 +144,7 @@ const createServices = (
     documents,
     invoices,
     attachments,
+    tasks,
     employee,
   };
 };

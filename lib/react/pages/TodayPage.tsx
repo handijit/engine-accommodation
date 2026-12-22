@@ -15,6 +15,7 @@ import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { ReactElement } from "react";
 
 import type { Page } from "../kit";
+import { finishReminder } from "../parts/reminders";
 import type { Route } from "../routes";
 
 /** `dashboard.today`. */
@@ -33,6 +34,7 @@ type Today = {
     readonly title: string;
     readonly text: string;
     readonly tone: "danger" | "warning";
+    readonly version?: number;
   }[];
 };
 
@@ -141,15 +143,31 @@ const TodayPage = (): ReactElement => {
                 ? { view: "housekeeping" }
                 : ["owing", "overdue", "refund"].includes(item.group)
                   ? { view: "account", id: item.record }
-                  : {
-                      view: "booking",
-                      id: item.record,
-                      ...(item.group === "unassigned" ||
-                      item.group === "overbooked"
-                        ? { tab: "rooms" }
-                        : {}),
-                    }
+                  : item.group === "guest-reminder"
+                    ? { view: "guest", id: item.record }
+                    : {
+                        view: "booking",
+                        id: item.record,
+                        ...(item.group === "unassigned" ||
+                        item.group === "overbooked"
+                          ? { tab: "rooms" }
+                          : {}),
+                      }
           ),
+        ...(item.version === undefined
+          ? {}
+          : {
+              action: {
+                label: "Yapıldı",
+                isWrite: true,
+                onClick: () =>
+                  void finishReminder(
+                    call,
+                    { id: item.id, version: item.version as number },
+                    load.reload
+                  ),
+              },
+            }),
       }))}
       nextUpTitle={
         items.length > WAITING
@@ -158,7 +176,7 @@ const TodayPage = (): ReactElement => {
       }
       emptyNextUp={{
         text: "Bekleyen iş yok.",
-        tip: "Opsiyonu dolan, gelmeyen, çıkış günü geçen, odası atanmamış ya da hazır olmayan, ödemesi kalan misafir burada görünür.",
+        tip: "Opsiyonu dolan, gelmeyen, çıkış günü geçen, odası atanmamış ya da hazır olmayan, ödemesi kalan misafir ve günü gelen hatırlatmalar burada görünür.",
       }}
       {...(isStarting
         ? {

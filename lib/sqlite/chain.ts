@@ -6,6 +6,7 @@ import { EMPLOYEE_MODULE } from "@handijitcom/domain-employee/sqlite";
 import { PARTY_MODULE } from "@handijitcom/domain-party/sqlite";
 import { PRICING_MODULE } from "@handijitcom/domain-pricing/sqlite";
 import { PRODUCT_MODULE } from "@handijitcom/domain-product/sqlite";
+import { REMINDER_MODULE } from "@handijitcom/domain-reminder/sqlite";
 import { TAX_MODULE } from "@handijitcom/domain-tax/sqlite";
 import { TREASURY_MODULE } from "@handijitcom/domain-treasury/sqlite";
 import { defineEngineModule } from "@handijitcom/engine-kit/sqlite";
@@ -28,6 +29,7 @@ const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
   PARTY_MODULE,
   TAX_MODULE,
   ATTACHMENT_MODULE,
+  REMINDER_MODULE,
   PRODUCT_MODULE,
   PRICING_MODULE,
   COMMERCIAL_DOCUMENT_MODULE,

@@ -11,7 +11,7 @@ import { moduleTables } from "@handijitcom/engine-kit/sqlite";
 import { auditSampleRemoval } from "@handijitcom/engine-kit/testing";
 import { describe, expect, it } from "vitest";
 
-import { on, openHouse, tl } from "../support/house";
+import { DAY, on, openHouse, tl } from "../support/house";
 import type { House, Row, Values } from "../support/house";
 
 const count = (house: House, record: string, filters = {}): number =>
@@ -84,6 +84,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         "overdue",
         "overstay",
         "owing",
+        "reminder",
         "unassigned",
       ])
     );
@@ -371,13 +372,36 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     expect(copied).toBeGreaterThan(40);
   });
 
-  it("sells on no site in a program without the channels", () => {
+  it("takes a reminder the house wrote on its booking with it", () => {
+    const house = open();
+    house.call("sample.load");
+    const waiting = () =>
+      house
+        .today()
+        .items.filter(({ group }) => group === "reminder") as unknown as {
+        record: string;
+      }[];
+    const [{ record: booking }] = waiting() as [{ record: string }];
+    house.call("messaging.task.add", {
+      of: { booking },
+      title: "Geri ara",
+      dueDate: DAY,
+    });
+    house.call("sample.clear");
+    expect(count(house, "bookings.booking")).toBe(0);
+    expect(waiting()).toEqual([]);
+    expect(house.read("SELECT id FROM reminder_task")).toEqual([]);
+  });
+
+  it("leaves out the channels, the files and the reminders of a program without them", () => {
     const house = openHouse({
       program: defineAccommodationProgram({
         id: "deneme",
         name: "Deneme",
         glyph: "program-frame",
-        modules: MODULE_LIST.filter((module) => module !== "channels"),
+        modules: MODULE_LIST.filter(
+          (module) => !["attachments", "channels", "messaging"].includes(module)
+        ),
       }),
       sector: { sample: ACCOMMODATION_SAMPLE },
     });

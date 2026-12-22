@@ -71,6 +71,7 @@ const sampleModule = (
         undefined,
       isKept: keeping.isOn,
       isChannelsOn: program.isModuleOn("channels"),
+      isReminding: program.isModuleOn("messaging"),
       isAgencyOn: () =>
         program.isModuleOn("agency") &&
         hasAgencies(setting("core.businessType")),
