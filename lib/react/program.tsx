@@ -20,7 +20,7 @@ import {
   omit,
 } from "@handijitcom/engine-accommodation";
 import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommodation";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { CalendarPage } from "./booking/calendar";
@@ -106,25 +106,12 @@ const SETUP = {
 /** The pages only a house with staff of its own has (ux/accommodation.md section 1). */
 const STAFFED: readonly string[] = ["housekeeping", "staff"];
 
-/** The screens that hold what was not saved yet: an import taken back does not empty them. */
-const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
-  "import",
-  "settings",
-  "booking-new",
-  "check-in",
-  "day-end",
-  "close-day",
-]);
-
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const AccommodationProgram: FC<AccommodationProgramProps> = ({
   program,
   bridge,
 }) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
-  // An import may be taken back from its message while another screen is open: that screen is
-  // then drawn again and reads what is left.
-  const [imports, setImports] = useState(0);
   // The kind of house is chosen at the first start: its menu has no page the kind does not use.
   const [businessType, setBusinessType] = useState("hotel");
   useEffect(() => {
@@ -264,23 +251,12 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
       case "import":
-        return (
-          <ImportPage
-            onDone={(outcome) => {
-              if (outcome !== "cancelled") setImports((count) => count + 1);
-            }}
-          />
-        );
+        return <ImportPage />;
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
         return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
-  const drawn = (route: Route): ReactNode => (
-    <Fragment key={HALF_FILLED.has(route.view) ? "kept" : imports}>
-      {screenOf(route)}
-    </Fragment>
-  );
   return (
     <ProgramFrame<Route>
       name={program.name}
@@ -327,9 +303,9 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
           <DayStart channel="folio.postNights">
             {/* And the morning's rooms are listed before the board draws them. */}
             {program.isModuleOn("housekeeping") ? (
-              <DayStart channel="housekeeping.plan">{drawn(route)}</DayStart>
+              <DayStart channel="housekeeping.plan">{screenOf(route)}</DayStart>
             ) : (
-              drawn(route)
+              screenOf(route)
             )}
           </DayStart>
         </EngineProvider>
