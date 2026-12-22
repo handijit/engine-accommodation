@@ -33,7 +33,7 @@ const breakfastOf = (
          JOIN accommodation_booking b ON b.id = r.booking_id
          JOIN accommodation_room m ON m.id = s.room_id
          WHERE s.deleted_at IS NULL AND r.board_code <> 'RO' AND (
-           (?1 <= ?2 AND s.entered_on < ?1 AND (s.left_on IS NULL OR s.left_on >= ?1))
+           (?1 <= ?2 AND s.night_from < ?1 AND (s.left_on IS NULL OR s.left_on >= ?1))
            OR (?1 > ?2 AND s.left_on IS NULL AND r.departure_on >= ?1))
          UNION ALL
          SELECT r.id, COALESCE(${roomTitle("m")}, ''), COALESCE(m.code_key, 'zzz'), b.contact_name,

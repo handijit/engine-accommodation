@@ -135,18 +135,20 @@ const TodayPage = (): ReactElement => {
         status: BADGES[item.tone],
         onOpen: () =>
           navigation.navigate(
-            item.group === "not-ready"
-              ? { view: "housekeeping" }
-              : ["owing", "overdue", "refund"].includes(item.group)
-                ? { view: "account", id: item.record }
-                : {
-                    view: "booking",
-                    id: item.record,
-                    ...(item.group === "unassigned" ||
-                    item.group === "overbooked"
-                      ? { tab: "rooms" }
-                      : {}),
-                  }
+            item.group === "close-day"
+              ? { view: "close-day" }
+              : item.group === "not-ready"
+                ? { view: "housekeeping" }
+                : ["owing", "overdue", "refund"].includes(item.group)
+                  ? { view: "account", id: item.record }
+                  : {
+                      view: "booking",
+                      id: item.record,
+                      ...(item.group === "unassigned" ||
+                      item.group === "overbooked"
+                        ? { tab: "rooms" }
+                        : {}),
+                    }
           ),
       }))}
       nextUpTitle={

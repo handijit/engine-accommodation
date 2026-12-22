@@ -43,16 +43,18 @@ import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { formatPhoneInput } from "@handijitcom/tr";
 
 import { breakfastOf } from "./breakfast";
+import type { Closing } from "./closing";
 import type { Bookings } from "./bookings";
 import type { Folios } from "./folios";
 import { LODGING_TAX_CODE, SALES_INVOICE } from "./invoicing";
-import { shownDay } from "./money";
+import { money, shownDay } from "./money";
 import { boardLabel } from "./quote";
 import { boardOf } from "./modules/housekeeping";
 import { roomTitle } from "./modules/rooms";
 import { debtLine, STATEMENT_SOURCES } from "./statement";
 import {
   BREAKFAST_LIST,
+  AUDIT_REPORT,
   CLEANING_LIST,
   CONFIRMATION,
   downPayment,
@@ -77,7 +79,8 @@ const heading = (code: string) => ({
 const registerOutputs = (
   world: AccommodationWorld,
   bookings: Bookings,
-  folios: Folios
+  folios: Folios,
+  closing: Pick<Closing, "figuresOf" | "need">
 ): void => {
   const { clock, data, outputs, services, setting } = world;
   const { documents, party, treasury } = services;
@@ -478,6 +481,44 @@ const registerOutputs = (
         })),
       };
     },
+  });
+  outputs.register({
+    code: "audit-report",
+    layouts: { A4: AUDIT_REPORT },
+    title: (id) =>
+      `${nameOf("audit-report")} ${shownDay(closing.need(id).day)}`,
+    data: (id, company) => {
+      const { closedAt, closedBy, day, pendingNotices } = closing.need(id);
+      const figures = closing.figuresOf(day);
+      const [on = "", time = ""] = world.wallTime(closedAt).split("T");
+      const priced = <T extends { readonly amount: number }>(
+        rows: readonly T[]
+      ) => rows.map((row) => ({ ...row, amount: money(row.amount) }));
+      return {
+        company,
+        ...heading("audit-report"),
+        day,
+        closedAt: `${shownDay(on)} ${time}`,
+        closedBy,
+        pendingNotices,
+        sold: figures.sold,
+        rooms: figures.rooms,
+        occupancy: `%${(figures.occupancy / 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`,
+        average: money(figures.average),
+        income: priced(figures.income),
+        incomeTotal: money(figures.incomeTotal),
+        money: priced(figures.money),
+        moneyTotal: money(figures.moneyTotal),
+        tills: figures.tills.map((till) => ({
+          ...till,
+          expected: money(till.expected as number),
+          counted: money(till.counted as number),
+          difference: money(till.difference as number),
+        })),
+      };
+    },
+    // A closed day is printed as it was closed.
+    frozen: () => true,
   });
   outputs.register({
     code: "lost-item",

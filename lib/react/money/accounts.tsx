@@ -207,7 +207,10 @@ type Dialog = "book" | "collect" | "pay";
 /** Hesaplar ve kasa: who owes what, the invoices, the money that moved and the day end. */
 const AccountsPage = ({
   tab = "open",
+  hasClosing,
 }: {
+  /** The house closes its days. */
+  readonly hasClosing: boolean;
   readonly tab?: AccountsTab;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
@@ -280,6 +283,20 @@ const AccountsPage = ({
             label: "Geçmiş gün sonları",
             onSelect: () => navigation.navigate({ view: "day-ends" }),
           },
+          ...(hasClosing
+            ? [
+                {
+                  id: "close-day",
+                  label: "Günü kapat",
+                  onSelect: () => navigation.navigate({ view: "close-day" }),
+                },
+                {
+                  id: "closed-days",
+                  label: "Kapanan günler",
+                  onSelect: () => navigation.navigate({ view: "closed-days" }),
+                },
+              ]
+            : []),
         ]}
         tabs={[
           accounts("open", "Açık hesaplar", ["open"], {

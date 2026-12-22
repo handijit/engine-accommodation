@@ -1,3 +1,4 @@
+import { ACCESS_MODULE } from "@handijitcom/access/sqlite";
 import { DOC_TEMPLATE_MODULE } from "@handijitcom/doc-template/sqlite";
 import { COMMERCIAL_DOCUMENT_MODULE } from "@handijitcom/domain-commercial-document/sqlite";
 import { EMPLOYEE_MODULE } from "@handijitcom/domain-employee/sqlite";
@@ -30,6 +31,7 @@ const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
   COMMERCIAL_DOCUMENT_MODULE,
   TREASURY_MODULE,
   EMPLOYEE_MODULE,
+  ACCESS_MODULE,
 ];
 
 /** The engine's own module. */

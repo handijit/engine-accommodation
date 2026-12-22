@@ -237,7 +237,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     );
     const stay = insert(
       "stay",
-      "booking_room_id, room_id, entered_on, left_on, checked_in_at, checked_out_at"
+      "booking_room_id, room_id, entered_on, night_from, left_on, checked_in_at, checked_out_at"
     );
     const guest = insert(
       "stay_guest",
@@ -319,6 +319,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         stayId,
         roomId,
         room,
+        arrival,
         arrival,
         isOver ? departure : null,
         now,
@@ -430,6 +431,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         read("stays.checkOut.preview", { stays: [inHouse.id] }),
       ],
       ["the nights, none new", 1_000, read("folio.postNights")],
+      ["the day to close", 1_000, read("nightaudit.read")],
       ["payments", 300, listed("billing.payment", "")],
       ["payments of a name", 300, listed("billing.payment", "demir")],
       ["payments of nobody", 300, listed("billing.payment", "qqqq")],

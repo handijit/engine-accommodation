@@ -216,7 +216,7 @@ const createHousekeeping = (world: AccommodationWorld): Housekeeping => {
            FROM accommodation_room m
            LEFT JOIN accommodation_hk_status h ON h.room_id = m.id AND h.deleted_at IS NULL
            LEFT JOIN accommodation_stay s ON s.room_id = m.id AND s.left_on IS NULL
-             AND s.deleted_at IS NULL AND s.entered_on < ?1
+             AND s.deleted_at IS NULL AND s.night_from < ?1
            LEFT JOIN accommodation_booking_room r ON r.id = s.booking_room_id
            LEFT JOIN accommodation_hk_task t ON t.room_id = m.id AND t.business_date = ?1
              AND t.kind <> 'fault' AND t.deleted_at IS NULL

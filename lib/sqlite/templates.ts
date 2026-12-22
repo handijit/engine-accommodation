@@ -171,6 +171,46 @@ const CLEANING_LIST: TemplateDefinition = {
 {{> footer}}`,
 };
 
+/** Yönetici raporu: a closed day. What was served and the money that moved stand apart. */
+const AUDIT_REPORT: TemplateDefinition = {
+  key: "accommodation.audit-report",
+  name: "Yönetici raporu",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<p>Gün: <strong>{{day | day}}</strong>{{#if closedBy}} · Kapatan: {{closedBy}}{{/if}} · Kapanış: {{closedAt}}</p>
+<h3>Doluluk</h3>
+<table class="hd-table">
+<thead><tr><th class="hd-num">Satılan oda</th><th class="hd-num">Satılabilir oda</th><th class="hd-num">Doluluk</th><th class="hd-num">Ortalama oda fiyatı</th></tr></thead>
+<tbody><tr><td class="hd-num">{{sold}}</td><td class="hd-num">{{rooms}}</td><td class="hd-num">{{occupancy}}</td><td class="hd-num">{{average}}</td></tr></tbody>
+</table>
+<h3>Günün geliri</h3>
+<p>Hizmeti o gün verilenler; KDV dahildir, ödenip ödenmediğine bakılmaz.</p>
+<table class="hd-table">
+<tbody>
+{{#each income as row}}
+<tr><td>{{row.name}}</td><td class="hd-num">{{row.amount}}</td></tr>
+{{/each}}
+<tr><td><strong>Toplam</strong></td><td class="hd-num"><strong>{{incomeTotal}}</strong></td></tr>
+</tbody>
+</table>
+<h3>Tahsilat ve kasa</h3>
+<p>O takvim günü giren ve çıkan para; gelirle eşit olması beklenmez.</p>
+<table class="hd-table">
+<tbody>
+{{#each money as row}}
+<tr><td>{{row.name}}</td><td>{{row.method}}</td><td class="hd-num">{{row.amount}}</td></tr>
+{{/each}}
+<tr><td colspan="2"><strong>Net</strong></td><td class="hd-num"><strong>{{moneyTotal}}</strong></td></tr>
+</tbody>
+</table>
+{{#each tills as till}}
+<p>Gün sonu {{till.closingDate | day}}: olması gereken {{till.expected}}, sayılan {{till.counted}}, fark <strong>{{till.difference}}</strong></p>
+{{/each}}
+<p>Bekleyen kimlik bildirimi: <strong>{{pendingNotices}}</strong></p>
+{{> footer}}`,
+};
+
 /** Kayıp eşya teslim tutanağı (`metinler/accommodation.md` section 3). */
 const LOST_ITEM_RECORD: TemplateDefinition = {
   key: "accommodation.lost-item",
@@ -214,6 +254,7 @@ const PRIVACY_NOTICE: TemplateDefinition = {
 };
 
 export {
+  AUDIT_REPORT,
   BREAKFAST_LIST,
   CLEANING_LIST,
   CONFIRMATION,

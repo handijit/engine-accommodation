@@ -232,7 +232,7 @@ const nationalities = (today: () => string): ReportDefinition => ({
     return {
       sql: `SELECT g.nationality AS id, ${words("g.nationality", NATIONALITIES)} AS country,
           SUM(s.moved_from_id IS NULL) AS guests,
-          SUM(CAST(julianday(COALESCE(s.left_on, '${addDays(now, 1)}')) - julianday(s.entered_on) AS INTEGER)) AS nights
+          SUM(CAST(julianday(COALESCE(s.left_on, '${addDays(now, 1)}')) - julianday(s.night_from) AS INTEGER)) AS nights
         FROM accommodation_stay_guest g JOIN accommodation_stay s ON s.id = g.stay_id
         WHERE g.deleted_at IS NULL AND s.deleted_at IS NULL AND s.entered_on >= COALESCE(?1, '')
           AND s.entered_on <= COALESCE(?2, '9999') GROUP BY g.nationality`,

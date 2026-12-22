@@ -13,9 +13,15 @@ import {
   NOTICE,
   OCCUPANT,
   omit,
+  nightChoices,
   roomConflicts,
+  soldOutNights,
+  usualNight,
 } from "@handijitcom/engine-accommodation";
-import type { GuestIdentity } from "@handijitcom/engine-accommodation";
+import type {
+  GuestIdentity,
+  NightChoice,
+} from "@handijitcom/engine-accommodation";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
@@ -157,7 +163,8 @@ const staysModule = (
   },
   keeping: Housekeeping
 ): OperationTable => {
-  const { bridge, clock, data, house, operations, services } = world;
+  const { bridge, clock, data, days, house, operations, services, wallNow } =
+    world;
   const stays = createStore(data, ACCOMMODATION_TABLE.stay);
   const guests = createStore(data, ACCOMMODATION_TABLE.stay_guest);
   const notices = createStore(data, ACCOMMODATION_TABLE.guest_notice);
@@ -300,6 +307,48 @@ const staysModule = (
         ).contactId
       : null;
   };
+  /** The nights the guests of a booking's room may enter for now. */
+  const choicesOf = (row: BookingRoomRow): readonly NightChoice[] => {
+    const { isOpen, on } = days.previous();
+    return row.status === "active"
+      ? nightChoices(
+          {
+            arrivalOn: row.arrival_on,
+            departureOn: row.departure_on,
+            isWalkIn: bookings.need(row.booking_id)["channel"] === "walk_in",
+          },
+          { today: clock.today(), previous: isOpen ? on : null }
+        )
+      : [];
+  };
+  /** The rooms free for the nights a guest enters for, and what those nights come to. */
+  const offerOf = (row: BookingRoomRow, choice: NightChoice) => {
+    const { arrivalOn, departureOn } = choice;
+    const today = clock.today();
+    const ahead = {
+      // Nobody is put in a room for a night that is over, the one just past aside.
+      arrivalOn: choice.night === "tonight" ? today : days.previous().on,
+      departureOn,
+      except: row.id,
+    };
+    const rooms = freeRooms(row.room_type_id, ahead, house.planOf(ahead));
+    const room =
+      row.room_id !== null && rooms.includes(row.room_id)
+        ? row.room_id
+        : (rooms[0] ?? null);
+    try {
+      const { total } = bookings.planChange(row, {
+        ...bookings.requestOf(row),
+        arrivalOn,
+        departureOn,
+        room,
+      });
+      return { ...choice, rooms, total: total as number, why: null };
+    } catch (error) {
+      if (!(error instanceof EngineError)) throw error;
+      return { ...choice, rooms, total: null, why: error.message };
+    }
+  };
   /** The nights ahead of a room: from today, or from an arrival still to come. */
   const aheadOf = (row: BookingRoomRow) => ({
     arrivalOn: row.arrival_on > clock.today() ? row.arrival_on : clock.today(),
@@ -331,15 +380,30 @@ const staysModule = (
               : (world
                   .record(GUEST.id)
                   .get(head.account_id) as RecordServiceRow);
+          const offers = choicesOf(row).map((choice) => offerOf(row, choice));
+          const shown = (rooms: readonly string[]) =>
+            rooms.map((room) => titleOf.get(room));
           return {
             bookingRoom: world.record(BOOKING_ROOM.id).get(bookingRoom),
-            rooms: free.map((room) => titleOf.get(room)),
+            rooms: shown(free),
+            /** The nights they may enter for, the rooms free for each and its price. */
+            nights: offers.map((offer) => ({
+              ...offer,
+              rooms: shown(offer.rooms),
+            })),
+            usual: usualNight(offers, wallNow().slice(11))?.night ?? null,
+            /** Why the night before is not among them, while it might be looked for. */
+            whyNotPrevious: days.previous().why,
             /** How each of them stands, where the house has its rooms kept here. */
             states: keeping.isOn()
               ? Object.fromEntries(
-                  [...free, ...(row.room_id === null ? [] : [row.room_id])].map(
-                    (room) => [room, keeping.stateOf(room)]
-                  )
+                  [
+                    ...new Set([
+                      ...free,
+                      ...offers.flatMap(({ rooms }) => rooms),
+                    ]),
+                    ...(row.room_id === null ? [] : [row.room_id]),
+                  ].map((room) => [room, keeping.stateOf(room)])
                 )
               : {},
             people:
@@ -380,9 +444,11 @@ const staysModule = (
             .array(guestInput)
             .min(1, "En az bir konaklayan yazın.")
             .max(30),
+          /** The night they enter for; null: the usual one at this hour. */
+          night: z.enum(["previous", "tonight"]).nullable().default(null),
         }),
         undo: "Giriş yapıldı",
-        run: ({ bookingRoom, room, guests: given }) => {
+        run: ({ bookingRoom, room, guests: given, night }) => {
           const row = bookings.needRoom(bookingRoom);
           const today = clock.today();
           if (row.status !== "active")
@@ -390,7 +456,20 @@ const staysModule = (
               "WRONG_STATUS",
               "Bu oda için giriş yapılmış ya da rezervasyon kapanmış."
             );
-          if (row.arrival_on > today || row.departure_on <= today)
+          const choices = choicesOf(row);
+          const chosen =
+            night === null
+              ? usualNight(choices, wallNow().slice(11))
+              : choices.find((choice) => choice.night === night);
+          if (chosen === undefined && choices.length > 0)
+            throw accommodationError(
+              "INVALID",
+              night === "previous"
+                ? (days.previous().why ?? "Önceki gece geçti; bu geceyi seçin.")
+                : "Rezervasyon bu gece için değil; önce çıkış tarihini uzatın.",
+              "night"
+            );
+          if (chosen === undefined)
             throw accommodationError(
               "INVALID",
               row.arrival_on > today
@@ -402,6 +481,8 @@ const staysModule = (
           refuseUnknown(given, (index) => `guests.${String(index)}.`);
           const patch = bookings.planChange(row, {
             ...bookings.requestOf(row),
+            arrivalOn: chosen.arrivalOn,
+            departureOn: chosen.departureOn,
             room,
           });
           const card = cardOf(row.booking_id, given[0] as GuestInput);
@@ -409,6 +490,9 @@ const staysModule = (
             booking_room_id: row.id,
             room_id: room,
             entered_on: today,
+            // The hour is the real one; the room is theirs from the night they enter for.
+            night_from:
+              chosen.night === "previous" ? days.previous().on : today,
             checked_in_at: new Date(clock.now()).toISOString(),
           })["id"] as string;
           given.forEach((guest, index) => {
@@ -481,6 +565,7 @@ const staysModule = (
             booking_room_id: row.id,
             room_id: room,
             entered_on: today,
+            night_from: today,
             checked_in_at: at,
             moved_from_id: open.id,
             move_reason: why,
@@ -649,15 +734,20 @@ const staysModule = (
               "WRONG_STATUS",
               "Yalnız bugün yapılan çıkış geri alınır."
             );
-          const tonight = {
+          // The room is theirs again for tonight and for every night they had left.
+          const tomorrow = addDays(today, 1);
+          const left = {
             arrivalOn: today,
-            departureOn: addDays(today, 1),
+            departureOn:
+              row.departure_on > tomorrow ? row.departure_on : tomorrow,
             except: bookingRoom,
           };
-          refuseTaken(
-            roomConflicts(last.room_id, tonight, house.planOf(tonight)),
-            "bookingRoom"
-          );
+          const plan = house.planOf(left);
+          refuseTaken(roomConflicts(last.room_id, left, plan), "bookingRoom");
+          const type = plan.rooms.find(({ id: room }) => room === last.room_id)
+            ?.typeId as string;
+          // They never left, whatever was sold meanwhile: the type is then sold twice, and says so.
+          const isOversold = soldOutNights(type, left, plan).length > 0;
           for (const folio of folios.ofBooking(row.booking_id))
             if (folio.status === "closed" && folio.kind === "guest") {
               invoicing.dropDraft(folio.id);
@@ -673,7 +763,12 @@ const staysModule = (
               params: [guest["id"] as string],
             }))
               notices.remove(told["id"] as string, told["version"] as number);
-          bookings.updateRoom(row, { status: "in_house" });
+          bookings.updateRoom(row, {
+            status: "in_house",
+            ...(isOversold && row.overbook_reason === ""
+              ? { overbook_reason: "Çıkış geri alındı" }
+              : {}),
+          });
           bookings.settle(row.booking_id);
         },
       }),

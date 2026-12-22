@@ -25,6 +25,8 @@ type AccountOfBooking = Account & {
 type AccountLine = {
   readonly id: string;
   readonly business_date: string;
+  /** The instant it was written. */
+  readonly created_at: string;
   readonly kind: string;
   readonly about: string;
   readonly description: string;

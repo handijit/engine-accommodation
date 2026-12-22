@@ -198,7 +198,7 @@ const TASKS: readonly (GuidedTour<Route> & {
   {
     id: "day-end",
     needs: ["accounts"],
-    title: "Günü kapatın",
+    title: "Kasayı kapatın",
     summary: "Kasayı sayın, farkı yazın.",
     steps: [
       {
@@ -206,7 +206,7 @@ const TASKS: readonly (GuidedTour<Route> & {
         target: tab("Kasa"),
         title: "Kasa",
         content:
-          "Gün içinde alınan ve verilen para burada durur. Akşam sağ üstteki “Gün sonu” ile kasayı bir kez sayarsınız.",
+          "Gün içinde alınan ve verilen para burada durur. Akşam sağ üstteki “Gün sonu” ile kasayı bir kez sayarsınız. Otelde biten gün, gece yarısından sonra Bugün sayfasındaki “Günü kapat” ile kapatılır.",
         route: { view: "accounts", tab: "till" },
       },
     ],

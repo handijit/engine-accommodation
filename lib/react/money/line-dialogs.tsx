@@ -1,3 +1,4 @@
+import { formatDay } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -6,6 +7,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   Checkbox,
+  ChipGroup,
   FormGrid,
   FormGridItem,
   formatMoney,
@@ -36,6 +38,15 @@ import type { Account, AccountLine, AccountRoute } from "./types";
 type DialogProps = {
   readonly onClose: () => void;
   readonly onSaved: () => void;
+};
+/** `folio.serviceDays`. */
+type ServiceDays = {
+  readonly today: string;
+  readonly previous: {
+    readonly on: string;
+    readonly isOpen: boolean;
+    readonly why: string | null;
+  };
 };
 type Extra = {
   readonly id: string;
@@ -77,12 +88,17 @@ const PostDialog = ({
   const [quantity, setQuantity] = useState(1);
   const [price, setPrice] = useState<number | null>(null);
   const [vat, setVat] = useState<(typeof VAT_RATES)[number]["value"]>("2000");
+  // After midnight what was served before it goes on its own day, while that is open.
+  const days = useLoad(() => call<ServiceDays>("folio.serviceDays"), []);
+  const [servedOn, setServedOn] = useState<string | null>(null);
+  const previous = days.data?.previous;
   const save = useFormSave([
     "product",
     "description",
     "quantity",
     "unitPrice",
     "vatRate",
+    "on",
   ]);
   const rows = extras.data?.rows ?? [];
   const isOther = picked === OTHER;
@@ -104,6 +120,7 @@ const PostDialog = ({
             quantity: quantity * 10_000,
             unitPrice: price === null ? null : price * 100,
             vatRate: Number(vat),
+            on: servedOn,
           })
         );
         if (!isDone) return;
@@ -182,6 +199,37 @@ const PostDialog = ({
               : { hint: `Toplam ${formatMoney((price * quantity) as never)}` })}
           />
         </FormGridItem>
+        {days.data !== null && previous?.isOpen === true && (
+          <FormGridItem span={12}>
+            <Field label="Hizmet günü" error={save.fieldError("on")}>
+              {({ id }) => (
+                <ChipGroup<string>
+                  id={id}
+                  label="Hizmet günü"
+                  options={[
+                    {
+                      value: previous.on,
+                      label: `Dün (${formatDay(previous.on)})`,
+                    },
+                    {
+                      value: days.data?.today ?? "",
+                      label: `Bugün (${formatDay(days.data?.today ?? "")})`,
+                    },
+                  ]}
+                  value={servedOn ?? days.data?.today ?? ""}
+                  onChange={(next) => {
+                    if (next !== null) setServedOn(next);
+                  }}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {typeof previous?.why === "string" && (
+          <FormGridItem span={12}>
+            <p>{previous.why}</p>
+          </FormGridItem>
+        )}
       </FormGrid>
     </WriteFormDialog>
   );

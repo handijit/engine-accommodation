@@ -15,6 +15,7 @@ import type { SearchHit } from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
   BUSINESS_TYPES,
+  isDayClosed,
   isHousekept,
   omit,
 } from "@handijitcom/engine-accommodation";
@@ -31,6 +32,7 @@ import { HousekeepingPage } from "./housekeeping/page";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { AccountPage } from "./money/account";
 import { AccountsPage } from "./money/accounts";
+import { ClosedDaysPage, CloseDayPage } from "./money/close-day";
 import { DayEndPage, DayEndsPage } from "./money/day-end";
 import { InvoicePage } from "./money/invoice";
 import { GuestPage } from "./pages/GuestPage";
@@ -210,15 +212,27 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
       case "check-in":
         return <CheckInPage key={route.id} id={route.id} />;
       case "accounts":
-        return <AccountsPage key={imports} {...omit(route, "view")} />;
+        return (
+          <AccountsPage
+            key={imports}
+            hasClosing={
+              program.isModuleOn("nightaudit") && isDayClosed(businessType)
+            }
+            {...omit(route, "view")}
+          />
+        );
       case "account":
         return <AccountPage key={route.id} id={route.id} />;
       case "invoice":
         return <InvoicePage key={route.id} id={route.id} />;
       case "day-end":
-        return <DayEndPage />;
+        return <DayEndPage {...omit(route, "view")} />;
       case "day-ends":
         return <DayEndsPage />;
+      case "close-day":
+        return <CloseDayPage />;
+      case "closed-days":
+        return <ClosedDaysPage />;
       case "guests":
         return (
           <GuestsPage

@@ -15,10 +15,10 @@ type House = {
 
 /**
  * The rooms of the bookings still to come or in the house. A guest who came late, or who changed
- * rooms, has the room from that day on.
+ * rooms, has the room from that night on.
  */
 const BOOKED = `SELECT r.id AS id, 'booking' AS kind, r.room_id AS roomId, r.room_type_id AS typeId,
-    MAX(r.arrival_on, COALESCE(s.entered_on, r.arrival_on)) AS arrivalOn,
+    MAX(r.arrival_on, COALESCE(s.night_from, r.arrival_on)) AS arrivalOn,
     r.departure_on AS departureOn, r.status = 'in_house' AS isIn
   FROM accommodation_booking_room r INDEXED BY accommodation_booking_room_live_idx
   LEFT JOIN accommodation_stay s

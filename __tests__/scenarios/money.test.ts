@@ -293,7 +293,7 @@ describe("a booking that is given up", () => {
     });
     const folio = folioOf(house, booking);
     expect(folio.left).toBe(tl(3_000));
-    expect(house.today().items).toMatchObject([{ group: "owing" }]);
+    expect(house.today().items.slice(1)).toMatchObject([{ group: "owing" }]);
     expect(house.issue("folio.close", { folio: folio.id }).message).toContain(
       "önce tahsil edin"
     );
@@ -317,6 +317,41 @@ describe("a check-out", () => {
     expect(folioOf(house, booking).charged).toBe(tl(6_000) + 5_454);
     house.days(1);
     expect(house.refusal("stays.checkOut.reverse", back)).toBe("WRONG_STATUS");
+  });
+
+  it("is not taken back into a room sold on for the nights that were left", () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 0, 5)]);
+    house.checkOut([house.checkIn(booking, house.rooms[0])]);
+    const next = house.book([house.want(house.standard, 2, 4)]);
+    const other = house.firstRoom(next).id;
+    const move = (room: { readonly id: string }) =>
+      house.call("bookings.assignRoom", { bookingRoom: other, room: room.id });
+    move(house.rooms[0]);
+    const back = { bookingRoom: house.firstRoom(booking).id };
+    expect(house.refusal("stays.checkOut.reverse", back)).toBe("CONFLICT");
+    // The one still to come gets another room; the one who never left keeps theirs.
+    move(house.rooms[1]);
+    house.call("stays.checkOut.reverse", back);
+    expect(house.firstRoom(booking).state).toBe("in_house");
+  });
+
+  it("is taken back though the type was sold out meanwhile, and says why", () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 0, 5)]);
+    house.checkOut([house.checkIn(booking, house.rooms[0])]);
+    house.book([1, 2, 3].map(() => house.want(house.standard, 2, 4)));
+    house.call("stays.checkOut.reverse", {
+      bookingRoom: house.firstRoom(booking).id,
+    });
+    expect(
+      house
+        .engine()
+        .data.db.prepare(
+          `SELECT overbook_reason AS reason FROM accommodation_booking_room WHERE status = 'in_house'`
+        )
+        .all()
+    ).toEqual([{ reason: "Çıkış geri alındı" }]);
   });
 
   it("leaves the accounts of the others alone until the last one goes", () => {

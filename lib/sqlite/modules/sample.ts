@@ -6,6 +6,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { ACCOMMODATION_MIGRATION_CHAIN } from "../chain";
+import type { Closing } from "../closing";
 import { FOLIO } from "../folios";
 import type { Folios } from "../folios";
 import type { Housekeeping } from "../housekeeping";
@@ -36,10 +37,11 @@ const WRITTEN_BY_THE_NIGHT: Readonly<Record<string, string>> = {
 
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
-  { clock, data, operations, ops, services, undo }: AccommodationWorld,
+  { clock, data, days, operations, ops, services, undo }: AccommodationWorld,
   script: SampleScript<SampleExtra>,
   folios: Folios,
-  keeping: Housekeeping
+  keeping: Housekeeping,
+  closing: Pick<Closing, "forget">
 ): OperationTable => {
   const table = sampleOps(operations, {
     data,
@@ -85,14 +87,36 @@ const sampleModule = (
     },
   });
   const load = table[SAMPLE_CHANNELS.load] as OperationTable[string];
+  const clear = table[SAMPLE_CHANNELS.clear] as OperationTable[string];
+  /** Whether anything is left on an account: then the days closed over it stay closed. */
+  /** Whether anything of the house's own is left that its closed days speak of. */
+  const isUsed = (): boolean =>
+    data.db
+      .prepare(
+        `SELECT 1 FROM accommodation_booking UNION ALL
+         SELECT 1 FROM accommodation_folio_line LIMIT 1`
+      )
+      .get() !== undefined;
   return {
     ...table,
+    // The sample goes out of days the house closed meanwhile.
+    [SAMPLE_CHANNELS.clear]: (input) =>
+      data.transaction(() =>
+        days.reopened(() => {
+          const answer = clear(input);
+          if (!isUsed()) closing.forget();
+          return answer;
+        }, isUsed)
+      ),
     [SAMPLE_CHANNELS.load]: (input) =>
       data.transaction(() => {
         // The house's own nights that are over are its own, not the sample's.
         folios.postHouse();
         if (keeping.isOn()) keeping.plan();
-        const answer = load(input);
+        const answer = days.reopened(
+          () => load(input),
+          () => true
+        );
         // The till, the bank and the POS it opened stay the house's: a day counted or money
         // taken on them after the sample is not the sample's to take away.
         data.db.exec(

@@ -204,6 +204,11 @@ const ROUTES = [
     name: "Geçmiş gün sonları",
     open: under("Hesaplar ve kasa", "Geçmiş gün sonları"),
   },
+  { name: "Günü kapat", open: under("Hesaplar ve kasa", "Günü kapat") },
+  {
+    name: "Kapanan günler",
+    open: under("Hesaplar ve kasa", "Kapanan günler"),
+  },
   {
     name: "Giriş",
     open: async (page: QaPage) => {

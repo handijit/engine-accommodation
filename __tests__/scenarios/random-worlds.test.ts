@@ -26,6 +26,7 @@ type World = {
 type Id = { readonly id: string };
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
 const setup = (): World => {
   const clock = { now: Date.parse(`${DAY}T09:00:00Z`) };
@@ -119,7 +120,9 @@ const pickRow = <R>(
   return rows.length === 0 ? undefined : random.pick(rows);
 };
 const dayAt = ({ clock }: World, offset: number): string =>
-  new Date(clock.now + offset * DAY_MS).toISOString().slice(0, 10);
+  new Date(clock.now + 3 * HOUR_MS + offset * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 const room = (world: World, random: Random) => {
   const from = random.int(-1, 5);
   return {
@@ -246,6 +249,7 @@ const STEPS: Readonly<Record<string, Step>> = {
         bookingRoom: row.id,
         room: row.room_id ?? random.pick(world.rooms),
         guests: [person()],
+        night: random.pick(["previous", "tonight", null]),
       });
   },
   "stays.moveRoom": (world, random) => {
@@ -303,6 +307,7 @@ const STEPS: Readonly<Record<string, Step>> = {
         quantity: random.int(1, 40_000),
         unitPrice: random.int(1, 9_999_999),
         vatRate: random.pick([100, 1_000, 2_000]),
+        on: random.pick([dayAt(world, -1), null]),
       });
   },
   "folio.line": (world, random) => {
@@ -447,6 +452,36 @@ const STEPS: Readonly<Record<string, Step>> = {
   day: ({ clock }) => {
     clock.now += DAY_MS;
   },
+  /** The clock on to 00:30: what is asked then may be for the night before. */
+  midnight: ({ clock }) => {
+    const day = new Date(clock.now + 3 * HOUR_MS + DAY_MS);
+    clock.now = Date.parse(`${day.toISOString().slice(0, 10)}T00:30:00+03:00`);
+  },
+  "nightaudit.close": (world, random) => {
+    attempt(world, "folio.postNights", {});
+    const read = world.host.call<{
+      day: string;
+      arrivals: readonly Id[];
+    } | null>("nightaudit.read", {});
+    if (read === null) return;
+    for (const { id } of read.arrivals)
+      attempt(world, "bookings.cancelRoom", {
+        bookingRoom: id,
+        reason: "Gelmedi",
+      });
+    if (random.chance(0.7))
+      attempt(world, "treasury.session.close", {
+        counts: world.host
+          .call<{
+            tills: { summary: { session: Id; expected: number } }[];
+          }>("treasury.session.read", {})
+          .tills.map(({ summary }) => ({
+            sessionId: summary.session.id,
+            counted: Math.max(0, summary.expected),
+          })),
+      });
+    attempt(world, "nightaudit.close", { day: read.day });
+  },
   undo: ({ engine }) => {
     try {
       engine.undo.undo();
@@ -468,6 +503,29 @@ const INVARIANTS: readonly {
   readonly name: Invariant<World>["name"];
   readonly check: (world: World) => void;
 }[] = [
+  {
+    // Section 3.4/6.
+    name: "a closed day is whole, and nothing is written on it after",
+    check: (world) => {
+      const through = world.engine.days.closedThrough();
+      if (through === null) return;
+      expect(
+        readAll(
+          world,
+          `SELECT l.id FROM accommodation_folio_line l
+           JOIN accommodation_business_day d ON d.business_date = l.business_date
+           WHERE l.created_at > d.closed_at`
+        )
+      ).toEqual([]);
+      expect(
+        readAll(
+          world,
+          `SELECT id FROM ${ROOMS} AND status = 'in_house'
+             AND COALESCE(posted_until, arrival_on) <= '${through}'`
+        )
+      ).toEqual([]);
+    },
+  },
   {
     // Section 3.4/1.
     name: "no room has two on one night",
@@ -752,6 +810,7 @@ it("keeps every random house whole", () => {
     "housekeeping.fault",
     "housekeeping.plan",
     "housekeeping.setStatus",
+    "nightaudit.close",
     "rooms.block:save",
     "stays.checkIn",
     "stays.checkOut",

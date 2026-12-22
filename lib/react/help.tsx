@@ -117,6 +117,24 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "accounts", tab: "till" },
   },
   {
+    id: "close-day",
+    title: "Günü kapatmak",
+    summary: "Bugün > Günü kapat; gece yarısından sonra.",
+    body: (
+      <p>
+        Biten gün sırayla kapanır: gelmeyen ve çıkmayan misafirler, oda
+        ücretleri, kasa, özet. Kapanan güne kayıt yazılmaz; yanlış satırın
+        düzeltmesi bugüne yazılır. Gece yarısından sonra gelen misafirde Hangi
+        gece? sorulur; hesaba eklerken de Hizmet günü olarak dünü
+        seçebilirsiniz. Eski raporlar Hesaplar ve kasa &gt; Diğer işlemler &gt;
+        Kapanan günler&apos;dedir.
+      </p>
+    ),
+    keywords: ["günü kapat", "gece denetimi", "gece", "yönetici raporu"],
+    screens: ["today", "accounts"],
+    route: { view: "today" },
+  },
+  {
     id: "notices",
     title: "Kimlik bildirimi",
     summary: "Konaklayanlar > Kimlik bildirimi > Elle bildirildi.",

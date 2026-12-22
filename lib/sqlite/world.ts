@@ -1,3 +1,5 @@
+import { definePermissions } from "@handijitcom/access";
+import { createAccessStore } from "@handijitcom/access/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
@@ -29,6 +31,8 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createDays } from "./days";
+import type { Days } from "./days";
 import { createHouse } from "./house";
 import type { House } from "./house";
 import { SETTING_TABLE } from "./schema";
@@ -50,6 +54,9 @@ type AccommodationWorld = EngineWorld & {
   readonly clock: CompanyClock;
   /** Now on the company's wall clock (`YYYY-MM-DDTHH:MM`). */
   readonly wallNow: () => string;
+  /** An instant on the company's wall clock. */
+  readonly wallTime: (at: number | string) => string;
+  readonly days: Days;
   readonly settings: SettingStore;
   /** A setting's value, its default until the user changes it. */
   readonly setting: <T>(key: SettingKey) => T;
@@ -93,20 +100,33 @@ const createWorld = (
     table: SETTING_TABLE,
     defaults: SETTING_DEFAULTS,
   });
+  const setting = <T>(key: SettingKey): T => settings.read(key) as T;
+  const wallTime = (at: number | string): string => {
+    const { date, time } = instantToZonedTime(new Date(at), {
+      timeZone: TIME_ZONE,
+    });
+    return `${date}T${time.slice(0, 5)}`;
+  };
+  const wallNow = (): string => wallTime(clock.now());
   return {
     ...engine,
     program,
     data,
     operations,
     clock,
-    wallNow: () => {
-      const { date, time } = instantToZonedTime(new Date(clock.now()), {
-        timeZone: TIME_ZONE,
-      });
-      return `${date}T${time.slice(0, 5)}`;
-    },
+    wallNow,
+    wallTime,
+    days: createDays({
+      businessType: () => setting("core.businessType"),
+      checkOutTime: () => setting("core.checkOutTime"),
+      isModuleOn: () => program.isModuleOn("nightaudit"),
+      periods: createAccessStore(data, { permissions: definePermissions([]) })
+        .periods,
+      time: () => wallNow().slice(11),
+      today: clock.today,
+    }),
     settings,
-    setting: <T>(key: SettingKey) => settings.read(key) as T,
+    setting,
     outputs: createOutputs({
       data,
       store: createDocTemplateStore(data),

@@ -25,6 +25,7 @@ import type {
 import { foldTurkish } from "@handijitcom/tr";
 
 import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
+import { refuseClosed } from "./days";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
 
@@ -107,6 +108,8 @@ type Folios = {
       readonly quantity: number;
       readonly unitPrice: number;
       readonly vatRate: number;
+      /** The day it was served. */
+      readonly on: string;
     }
   ) => { readonly folio: string; readonly line: string };
   readonly discount: (
@@ -161,7 +164,7 @@ const createFolios = (
   world: AccommodationWorld,
   bookings: Bookings
 ): Folios => {
-  const { clock, data, services, setting } = world;
+  const { clock, data, days, services, setting } = world;
   const { ledger, accounts, contacts } = services.party;
   const folios = createStore(data, ACCOMMODATION_TABLE.folio);
   const lines = createStore(data, ACCOMMODATION_TABLE.folio_line);
@@ -444,6 +447,8 @@ const createFolios = (
     about: line.about,
     description,
     amount: -line.amount,
+    // It leaves the day it was on, unless that day is closed: then it is today's.
+    business_date: days.openOr(line.business_date),
     product_id: line.product_id,
     qty: line.qty,
     unit_price: line.unit_price,
@@ -485,7 +490,7 @@ const createFolios = (
           about: one.about,
           description: one.description,
           amount: one.amount,
-          business_date: one.business_date,
+          business_date: days.openOr(one.business_date),
           product_id: one.product_id,
           qty: one.qty,
           unit_price: one.unit_price,
@@ -524,6 +529,7 @@ const createFolios = (
     standing,
     write,
     postExtra: (folio, extra) => {
+      refuseClosed(days, extra.on, "on");
       const from = needOpen(folio);
       // Written on the booking's own account, it goes where the extras go.
       const target =
@@ -537,6 +543,7 @@ const createFolios = (
           about: "extra",
           description: extra.description,
           amount,
+          business_date: extra.on,
           product_id: extra.product,
           qty: extra.quantity,
           unit_price: extra.unitPrice,
@@ -619,7 +626,7 @@ const createFolios = (
           about: line.about,
           description: line.description,
           amount,
-          business_date: line.business_date,
+          business_date: days.openOr(line.business_date),
           product_id: line.product_id,
           vat_rate: line.vat_rate,
           source_type: line.source_type,

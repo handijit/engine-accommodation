@@ -28,7 +28,7 @@ type CalendarItem = {
  */
 const SLEEPS = `SELECT COALESCE(s.id, r.id) AS id, r.id AS row_id, r.booking_id AS booking_id,
     COALESCE(s.room_id, r.room_id) AS room_id, r.room_type_id AS room_type_id,
-    COALESCE(s.entered_on, r.arrival_on) AS from_on,
+    COALESCE(s.night_from, r.arrival_on) AS from_on,
     CASE WHEN s.id IS NULL THEN r.departure_on
       WHEN s.left_on IS NOT NULL THEN s.left_on
       WHEN r.departure_on < ?1 THEN date(?1, '+1 day')

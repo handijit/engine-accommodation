@@ -16,6 +16,7 @@ import type {
 
 import { EngineError } from "@handijitcom/engine-kit";
 
+import { refuseClosed } from "./days";
 import { refuseTaken } from "./modules/rooms";
 import { quoteStay, typeOf } from "./quote";
 import { ACCOMMODATION_TABLE } from "./schema";
@@ -111,7 +112,7 @@ const LIVE = ["active", "in_house", "checked_out"];
 
 /** The bookings and their rooms: the one place that writes the two tables (section 5.2). */
 const createBookings = (world: AccommodationWorld): Bookings => {
-  const { clock, data, house, setting } = world;
+  const { clock, data, days: houseDays, house, setting } = world;
   const heads = createStore(data, ACCOMMODATION_TABLE.booking);
   const rooms = createStore(data, ACCOMMODATION_TABLE.booking_room);
   const sequences = createSequences(data);
@@ -232,6 +233,11 @@ const createBookings = (world: AccommodationWorld): Bookings => {
               on >= arrivalOn && on < departureOn && (isSameSale || on < today)
           );
     const nights = nightsOf(days);
+    // A night no account has yet goes on none once its day is closed.
+    const added = nights.find(
+      (on) => !(previous !== null && on >= previous.arrival_on)
+    );
+    if (added !== undefined) refuseClosed(houseDays, added, "arrivalOn");
     // A night on the account is changed there: an agreed total is that of the others.
     const written = kept.filter(
       ({ on }) => on < (previous?.posted_until ?? "")

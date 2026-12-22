@@ -121,7 +121,7 @@ const folioModule = (
     readonly payments: Payments;
   }
 ): OperationTable => {
-  const { bridge, operations, services } = world;
+  const { bridge, clock, days, operations, services } = world;
   const shown = (folio: FolioRow) => {
     const row = world.record(FOLIO_RECORD.id).get(folio.id) as RecordServiceRow;
     return { ...row, isMain: folio.is_main === 1 };
@@ -160,14 +160,7 @@ const folioModule = (
                 .balance - Math.max(0, payments.leftOf(row))
             ),
             lines: folios.linesOf(folio).map((line) => ({
-              ...omit(
-                line,
-                "folio_id",
-                "version",
-                "created_at",
-                "updated_at",
-                "deleted_at"
-              ),
+              ...omit(line, "folio_id", "version", "updated_at", "deleted_at"),
               isStanding: standing.has(line.id),
             })),
             siblings: siblings
@@ -215,6 +208,8 @@ const folioModule = (
             quantity: z.number().int().min(1).max(100_000_000).default(10_000),
             /** With VAT, in ten-thousandths; null: the extra's own price. */
             unitPrice: z.number().int().min(0).nullable().default(null),
+            /** The day it was served: today, or the day before while that is open. */
+            on: day.nullable().default(null),
             vatRate: z
               .union([
                 z.literal(0),
@@ -230,6 +225,15 @@ const folioModule = (
           }),
         write: true,
         run: ({ folio, booking, product, ...line }) => {
+          const { on: before, isOpen, why } = days.previous();
+          const on = line.on ?? clock.today();
+          if (on !== clock.today() && (on !== before || !isOpen))
+            throw accommodationError(
+              days.isClosed(on) ? "PERIOD_LOCKED" : "INVALID",
+              (on === before ? why : null) ??
+                "Hizmet günü bugün ya da henüz kapanmamış dün olabilir.",
+              "on"
+            );
           const target = folio ?? folios.ensure(booking as string).id;
           const card =
             product === null ? null : world.record(EXTRA.id).get(product);
@@ -255,10 +259,16 @@ const folioModule = (
             description: line.description || (card?.["name"] as string),
             quantity: line.quantity,
             unitPrice,
+            on,
             vatRate:
               card === null ? line.vatRate : (card["vat_rate"] as number),
           });
         },
+      }),
+      /** The days something may be written on: today, and the day before while it is open. */
+      "folio.serviceDays": operation({
+        input: nothing,
+        run: () => ({ today: clock.today(), previous: days.previous() }),
       }),
       "folio.discount": operation({
         input: z.object({

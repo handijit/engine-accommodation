@@ -73,6 +73,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     expect(figures).toMatchObject({ arrivals: 5, departures: 3 });
     expect(new Set(items.map(({ group }) => group))).toEqual(
       new Set([
+        "close-day",
         "expired",
         "late-arrival",
         "not-ready",

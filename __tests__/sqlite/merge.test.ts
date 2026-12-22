@@ -18,6 +18,8 @@ type Card = Contact & { readonly account: string };
 /** Columns that by their name could be a card and never are (ORTAK section 17). */
 const DOCUMENT = "the record the money or the paper came from, never a card";
 const EXEMPT = {
+  // The program has no users: `access` is here for its day lock alone.
+  "access_scope_assignment.value_id": "a user's scope; none is written",
   "accommodation_room_block.source_id": "the fault it was closed for",
   "accommodation_folio_line.source_id": "the room, the line or the movement",
   "commercialdocument_document.origin_id": DOCUMENT,

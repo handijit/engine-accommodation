@@ -6,6 +6,7 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
+import type { Closing } from "../closing";
 import type { Housekeeping } from "../housekeeping";
 import { nothing } from "../input";
 import { accommodationReports, REPORT_GROUPS } from "../reports";
@@ -15,7 +16,8 @@ import type { AccommodationWorld } from "../world";
 /** `dashboard`: Bugün, and Raporlar, each report as a page, a printout and an Excel file. */
 const dashboardModule = (
   world: AccommodationWorld,
-  keeping: Pick<Housekeeping, "isOn">
+  keeping: Pick<Housekeeping, "isOn">,
+  closing: Pick<Closing, "waiting">
 ): OperationTable => {
   const { clock, db, operations, outputs, program } = world;
   const definitions = accommodationReports(world);
@@ -33,7 +35,7 @@ const dashboardModule = (
     ...reports.operations,
     "dashboard.today": operation({
       input: nothing,
-      run: () => readToday(world, keeping),
+      run: () => readToday(world, keeping, closing),
     }),
   });
 };

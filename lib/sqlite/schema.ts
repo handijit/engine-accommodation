@@ -202,6 +202,8 @@ const TABLES = {
       booking_room_id: ref("accommodation_booking_room"),
       room_id: ref("accommodation_room"),
       entered_on: day,
+      // The first night it was given for: the one before, when a guest came after midnight for it.
+      night_from: day,
       left_on: optionalDay,
       checked_in_at: instant,
       checked_out_at: optionalInstant,
@@ -217,7 +219,10 @@ const TABLES = {
     raw: [
       "CREATE UNIQUE INDEX $_open_idx ON $ (booking_room_id) WHERE left_on IS NULL AND deleted_at IS NULL",
     ],
-    checks: ["left_on IS NULL OR left_on >= entered_on"],
+    checks: [
+      "left_on IS NULL OR left_on >= entered_on",
+      "night_from <= entered_on",
+    ],
   },
   stay_guest: {
     columns: {
@@ -250,6 +255,17 @@ const TABLES = {
     },
     unique: [["stay_guest_id", "kind"]],
     index: [["status", "due_on"]],
+  },
+  // nightaudit
+  business_day: {
+    columns: {
+      business_date: day,
+      closed_at: instant,
+      closed_by_id: optionalRef("employee_staff"),
+      /** The notices still to be entered on the police's screen when it was closed. */
+      pending_notices: whole(),
+    },
+    unique: [["business_date"]],
   },
   // housekeeping
   hk_status: {

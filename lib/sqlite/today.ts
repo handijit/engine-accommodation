@@ -1,6 +1,7 @@
 import { addDays } from "@handijitcom/date";
 import { freeByNight, ROOM_STATES } from "@handijitcom/engine-accommodation";
 
+import type { Closing } from "./closing";
 import type { Housekeeping } from "./housekeeping";
 import { roomTitle } from "./modules/rooms";
 import { LEFT } from "./modules/folio";
@@ -10,6 +11,7 @@ import type { AccommodationWorld } from "./world";
 /** Something that waits on Bugün: a line with the booking it opens, or the account. */
 type TodayItem = {
   readonly group:
+    | "close-day"
     | "expired"
     | "late-arrival"
     | "overstay"
@@ -49,7 +51,8 @@ type Line = {
 /** Bugün as its page reads it: who comes, who is in, who leaves, and what waits. */
 const readToday = (
   { clock, data: { db }, house, wallNow }: AccommodationWorld,
-  keeping: Pick<Housekeeping, "isOn">
+  keeping: Pick<Housekeeping, "isOn">,
+  closing: Pick<Closing, "waiting">
 ): {
   readonly day: string;
   readonly figures: TodayFigures;
@@ -136,6 +139,7 @@ const readToday = (
        ORDER BY option_until LIMIT ${String(MOST)}`
     )
     .all(wallNow()) as Line[];
+  const toClose = closing.waiting();
   return {
     day: today,
     figures: {
@@ -152,6 +156,22 @@ const readToday = (
         .reduce((sum, { free }) => sum + free, 0),
     },
     items: [
+      ...(toClose === null
+        ? []
+        : [
+            {
+              group: "close-day" as const,
+              id: "close-day",
+              record: toClose.day,
+              title: "Günü kapat",
+              text:
+                toClose.days === 1
+                  ? `${shownDay(toClose.day)} günü kapatılmadı.`
+                  : `${shownDay(toClose.day)} gününden beri ${String(toClose.days)} gün kapatılmadı.`,
+              tone:
+                toClose.days === 1 ? ("warning" as const) : ("danger" as const),
+            },
+          ]),
       ...items(
         "overstay",
         "danger",

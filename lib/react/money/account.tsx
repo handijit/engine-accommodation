@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDateTime, formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   RecordPage,
@@ -500,6 +500,11 @@ const LinesCard = ({
                 {line.qty === 10_000
                   ? line.description
                   : `${line.description} × ${(line.qty / 10_000).toLocaleString("tr")}`}
+                {line.about === "extra" &&
+                  todayIso(new Date(line.created_at)) !==
+                    line.business_date && (
+                    <small>{` · ${formatDateTime(line.created_at)} yazıldı`}</small>
+                  )}
                 {line.reason === "" ? null : (
                   <small>{` · ${line.reason}`}</small>
                 )}

@@ -52,7 +52,14 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
   accounts: {
     label: "Hesaplar ve kasa",
     route: { view: "accounts" },
-    matches: ["account", "invoice", "day-end", "day-ends"],
+    matches: [
+      "account",
+      "invoice",
+      "day-end",
+      "day-ends",
+      "close-day",
+      "closed-days",
+    ],
     icon: <Wallet2 />,
   },
   housekeeping: {

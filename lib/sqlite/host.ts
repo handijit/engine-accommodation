@@ -1,3 +1,4 @@
+import { createPeriodLockGuard } from "@handijitcom/access/sqlite";
 import type { DataHost } from "@handijitcom/data/node";
 import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommodation";
 import { RECORDS } from "@handijitcom/engine-accommodation";
@@ -18,6 +19,8 @@ import { bookingsModule } from "./modules/bookings";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { folioModule } from "./modules/folio";
+import { createClosing } from "./closing";
+import { nightauditModule } from "./modules/nightaudit";
 import { housekeepingModule } from "./modules/housekeeping";
 import { partyModule } from "./modules/party";
 import { pricingModule } from "./modules/pricing";
@@ -52,6 +55,12 @@ type AccommodationDataHostOptions = {
   readonly now?: () => number;
 };
 
+/** The day a closed day holds, by table: what was served on it, and the money that moved. */
+const DATED_TABLES = {
+  accommodation_folio_line: "business_date",
+  treasury_movement: "date",
+} as const;
+
 const NO_SAMPLE: SampleScript<SampleExtra> = () => undefined;
 
 /** The data process's host of a program on the engine, over `data.sqlite`. */
@@ -68,7 +77,14 @@ const createAccommodationDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
-    beforeWrite: () => createWriteLock({ ...ROW_LOCKS, ...sector.locks }),
+    beforeWrite: (db) => {
+      const refuseRow = createWriteLock({ ...ROW_LOCKS, ...sector.locks });
+      const refuseDay = createPeriodLockGuard(db, { tables: DATED_TABLES });
+      return (event) => {
+        refuseRow(event);
+        refuseDay(event);
+      };
+    },
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}
@@ -81,6 +97,7 @@ const createAccommodationDataHost = ({
       const payments = createPayments(world, folios);
       const keeping = createHousekeeping(world);
       const money = { folios, invoicing, payments };
+      const closing = createClosing(world);
       const operations = {
         ...coreModule(world),
         ...partyModule(world),
@@ -92,13 +109,20 @@ const createAccommodationDataHost = ({
         ...staysModule(world, bookings, money, keeping),
         ...staffModule(world),
         ...housekeepingModule(world, keeping),
+        ...nightauditModule(world, closing),
         ...shellModule(world),
-        ...dashboardModule(world, keeping),
+        ...dashboardModule(world, keeping, closing),
         ...transferModule(world),
-        ...sampleModule(world, sector.sample ?? NO_SAMPLE, folios, keeping),
+        ...sampleModule(
+          world,
+          sector.sample ?? NO_SAMPLE,
+          folios,
+          keeping,
+          closing
+        ),
         ...sector.operations?.(world),
       };
-      registerOutputs(world, bookings, folios);
+      registerOutputs(world, bookings, folios, closing);
       world.services.invoices.ensureSeries();
       world.outputs.install();
       return operations;
