@@ -9,6 +9,7 @@ import {
   accommodationError,
   GUEST,
   invoicedLines,
+  lessShare,
   lodgingTax,
   lodgingTaxRate,
   nightsDue,
@@ -25,6 +26,7 @@ import type {
 import { foldTurkish } from "@handijitcom/tr";
 
 import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
+import { needContract } from "./contracts";
 import { refuseClosed } from "./days";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
@@ -92,8 +94,17 @@ type Folios = {
   }) => string | null;
   readonly need: (folio: string) => FolioRow;
   readonly ofBooking: (booking: string) => readonly FolioRow[];
-  /** The booking's own account, opened when there is none, and its payer's card with it. */
+  /**
+   * The booking's own account, opened when there is none, and its payer's card with it. A booking
+   * by a contract has the agency's beside it, where its rooms go.
+   */
   readonly ensure: (booking: string) => FolioRow;
+  /** The account the booking's rooms are written on. */
+  readonly roomsOf: (booking: string) => FolioRow;
+  /** Whether the agency the booking came from pays its rooms. */
+  readonly isAgencyPaid: (booking: string) => boolean;
+  /** A room's nights as whoever pays them is charged: an agency's share is off its own account. */
+  readonly billed: (row: BookingRoomRow) => readonly AgreedNight[];
   readonly linesOf: (folio: string) => readonly FolioLineRow[];
   /** The lines that stand: neither taken back nor moved, the money among them. */
   readonly standing: (folio: string) => readonly FolioLineRow[];
@@ -272,6 +283,33 @@ const createFolios = (
       )
     );
   };
+  const route: Folios["route"] = (booking, kind, account) => {
+    const main = ensure(booking);
+    const routes = JSON.parse(main.route_json) as Partial<
+      Record<RouteKind, string>
+    >;
+    const rest = omit(routes, kind);
+    const isOwn = account === null || account === main.account_id;
+    const target = isOwn
+      ? null
+      : (ofBooking(booking).find(
+          ({ account_id, is_main, status }) =>
+            account_id === account && is_main === 0 && status === "open"
+        ) ??
+        open(booking, account, {
+          isMain: false,
+          title: (
+            world.record(GUEST.id).get(account) as Readonly<
+              Record<string, unknown>
+            >
+          )["name"] as string,
+        }));
+    folios.update(main.id, main.version, {
+      route_json: JSON.stringify(
+        target === null ? rest : { ...rest, [kind]: target.id }
+      ),
+    });
+  };
   const ensure: Folios["ensure"] = (booking) => {
     const found = mainOf(booking);
     if (found !== undefined) return found;
@@ -282,7 +320,13 @@ const createFolios = (
       account_id: account,
       has_folio: true,
     });
-    return open(booking, account, { isMain: true, title: head.contact_name });
+    const main = open(booking, account, {
+      isMain: true,
+      title: head.contact_name,
+    });
+    if (head.contract_id === null) return main;
+    route(booking, "room", needContract(world, head.contract_id).account);
+    return need(main.id);
   };
 
   /** What an account comes to after its lines: its own sums and its debt on the ledger. */
@@ -343,6 +387,29 @@ const createFolios = (
     >;
     return routed === undefined ? main : need(routed);
   };
+  const roomsOf: Folios["roomsOf"] = (booking) =>
+    targetOf(ensure(booking), "room");
+  const isAgencyPaid: Folios["isAgencyPaid"] = (booking) => {
+    const { contract_id: contract } = bookings.need(booking);
+    if (contract === null) return false;
+    const main = mainOf(booking);
+    // Before there is an account, the rooms are to go to the agency's.
+    return (
+      main === undefined ||
+      targetOf(main, "room").account_id ===
+        needContract(world, contract).account
+    );
+  };
+  /** The agency's share that comes off a room's price where it is written; 0: none does. */
+  const shareOf = (booking: string): number =>
+    isAgencyPaid(booking) ? bookings.need(booking).commission_pct : 0;
+  const billed: Folios["billed"] = (row) => {
+    const share = shareOf(row.booking_id);
+    return nightsOfRow(row).map(({ on, amount }) => ({
+      on,
+      amount: lessShare(amount, share),
+    }));
+  };
   const taxOn = (on: string): number =>
     lodgingTaxRate(setting<readonly LodgingTaxRate[]>("folio.lodgingTax"), on);
   /** A line of a room's price, and the lodging tax that goes with it. */
@@ -381,7 +448,7 @@ const createFolios = (
     row: BookingRoomRow,
     isLeaving: boolean
   ): readonly AgreedNight[] =>
-    nightsDue(nightsOfRow(row), {
+    nightsDue(billed(row), {
       postedUntil: row.posted_until,
       today: clock.today(),
       isLeaving,
@@ -392,13 +459,18 @@ const createFolios = (
     if (last === undefined) return 0;
     const target = needOpen(targetOf(ensure(row.booking_id), "room").id).id;
     const name = roomNameOf(row.id);
+    const share = shareOf(row.booking_id);
+    const off =
+      share === 0
+        ? ""
+        : `, %${(share / 100).toLocaleString("tr-TR")} komisyon düşülmüş`;
     for (const { on, amount } of nights)
       withTax(
         target,
         {
           kind: "room",
           about: "room",
-          description: `${name}, ${shownDay(on)} gecesi`,
+          description: `${name}, ${shownDay(on)} gecesi${off}`,
           business_date: on,
           amount,
           unit_price: amount * PRICE_OF_KURUS,
@@ -525,6 +597,9 @@ const createFolios = (
     need,
     ofBooking,
     ensure,
+    roomsOf,
+    isAgencyPaid,
+    billed,
     linesOf,
     standing,
     write,
@@ -650,33 +725,7 @@ const createFolios = (
       transfer(moved, added);
       return added;
     },
-    route: (booking, kind, account) => {
-      const main = ensure(booking);
-      const routes = JSON.parse(main.route_json) as Partial<
-        Record<RouteKind, string>
-      >;
-      const rest = omit(routes, kind);
-      const isOwn = account === null || account === main.account_id;
-      const target = isOwn
-        ? null
-        : (ofBooking(booking).find(
-            ({ account_id, is_main, status }) =>
-              account_id === account && is_main === 0 && status === "open"
-          ) ??
-          open(booking, account, {
-            isMain: false,
-            title: (
-              world.record(GUEST.id).get(account) as Readonly<
-                Record<string, unknown>
-              >
-            )["name"] as string,
-          }));
-      folios.update(main.id, main.version, {
-        route_json: JSON.stringify(
-          target === null ? rest : { ...rest, [kind]: target.id }
-        ),
-      });
-    },
+    route,
     postNights,
     postHouse: () => {
       const today = clock.today();
@@ -706,7 +755,7 @@ const createFolios = (
           return (
             sum +
             withLodgingTax(
-              nightsOfRow(row).filter(({ on }) => on >= from),
+              billed(row).filter(({ on }) => on >= from),
               rates
             ).total
           );

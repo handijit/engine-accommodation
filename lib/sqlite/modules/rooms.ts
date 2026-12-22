@@ -23,6 +23,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { allotmentLeft } from "../allotment";
 import { calendarItems } from "../calendar";
 import { day, id, isStay, party, stayDays } from "../input";
 import { quoteStay } from "../quote";
@@ -330,11 +331,37 @@ const roomsModule = (world: AccommodationWorld): OperationTable => {
       }),
       // "Müsaitlik sor": what a caller asks on the phone, every type with its place and its prices.
       "rooms.availability": operation({
-        input: z.object({ ...stayDays, ...party }).superRefine(isStay),
-        run: ({ adults, childAges, ...asked }) => {
+        input: z
+          .object({
+            ...stayDays,
+            ...party,
+            /** Asked for an agency: its prices, its allotment. */
+            contract: id.nullable().default(null),
+            /** The day it was booked on, when it is not booked now. */
+            bookedOn: day.optional(),
+          })
+          .superRefine(isStay),
+        run: ({ adults, bookedOn, childAges, contract, ...asked }) => {
           const plan = house.planOf(asked);
           return typesOnSale().map((type) => {
-            const nights = freeByNight(type.id, asked, plan);
+            const nights = freeByNight(type.id, { ...asked, contract }, plan);
+            const allotted =
+              contract === null
+                ? []
+                : allotmentLeft(
+                    data.db,
+                    { contract, roomType: type.id },
+                    asked
+                  );
+            const free = Math.max(
+              0,
+              Math.min(...nights.map((night) => night.free))
+            );
+            /** What the agency has left of its own rooms; null: it is sold freely. */
+            const allotment =
+              allotted.length === 0
+                ? null
+                : Math.max(0, Math.min(...allotted.map(({ left }) => left)));
             const issue = capacityIssue(
               {
                 baseAdults: type["base_adults"] as number,
@@ -347,7 +374,12 @@ const roomsModule = (world: AccommodationWorld): OperationTable => {
               id: type.id,
               name: type["name"] as string,
               roomCount: type["room_count"] as number,
-              free: Math.max(0, Math.min(...nights.map(({ free }) => free))),
+              free: Math.min(free, allotment ?? free),
+              allotment,
+              /** Nothing is left but what the agencies keep. */
+              isHeld:
+                free === 0 &&
+                nights.every((night) => night.free > 0 || night.held > 0),
               nights,
               /** Why the party does not fit, or null. */
               issue: issue?.message ?? null,
@@ -358,6 +390,8 @@ const roomsModule = (world: AccommodationWorld): OperationTable => {
                       roomType: type.id,
                       adults,
                       childAges,
+                      contract,
+                      bookedOn,
                     })
                   : [],
             };

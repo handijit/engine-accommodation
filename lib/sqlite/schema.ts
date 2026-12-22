@@ -99,6 +99,43 @@ const TABLES = {
     index: [["room_id", "starts_on"], ["ends_on"]],
     checks: ["ends_on > starts_on"],
   },
+  // agency
+  agency_contract: {
+    columns: {
+      code: required,
+      code_key: key("code"),
+      account_id: ref("party_account"),
+      name: required,
+      starts_on: day,
+      // The last night it is for.
+      ends_on: day,
+      rate_mode: choice(["net", "commission"]),
+      commission_pct: scaled("pct2"),
+      // Empty: the house's own rule.
+      child_ages_json: list,
+      early_booking_json: list,
+      release_days: whole("$ BETWEEN 0 AND 120", 7),
+      status: choice(["draft", "active", "ended"]),
+    },
+    search: ["code", "name"],
+    unique: [["code_key"]],
+    index: [["account_id"], ["status", "ends_on"]],
+    checks: [
+      "ends_on > starts_on",
+      "(rate_mode = 'commission') = (commission_pct > 0)",
+    ],
+  },
+  // How many rooms an agency has of a type on a night; a night without a row is sold freely.
+  allotment: {
+    columns: {
+      contract_id: ref("accommodation_agency_contract"),
+      room_type_id: ref("accommodation_room_type"),
+      day,
+      rooms: whole("$ >= 0"),
+    },
+    unique: [["contract_id", "room_type_id", "day"]],
+    index: [["day"]],
+  },
   // bookings
   booking: {
     columns: {
@@ -116,6 +153,9 @@ const TABLES = {
       contact_name: required,
       phone_e164: text,
       email: text,
+      contract_id: optionalRef("accommodation_agency_contract"),
+      // The agency's share as it was agreed with the booking: a later contract never changes it.
+      commission_pct: scaled("pct2"),
       voucher_no: text,
       channel: choice([
         "walk_in",
@@ -148,6 +188,8 @@ const TABLES = {
       ["account_id", "arrival_on"],
     ],
     raw: [
+      `CREATE INDEX $_contract_idx ON $ (contract_id, arrival_on)
+        WHERE contract_id IS NOT NULL AND deleted_at IS NULL`,
       // A search reads the index only: the condition's own column is in it for that.
       "CREATE INDEX $_recent_idx ON $ (arrival_on, search, status, deleted_at, id) WHERE deleted_at IS NULL",
     ],

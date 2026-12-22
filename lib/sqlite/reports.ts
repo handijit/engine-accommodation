@@ -15,6 +15,7 @@ import { SLEEPS, sleptAfter } from "./calendar";
 import { nightsSql } from "./modules/bookings";
 import { roomTitle } from "./modules/rooms";
 import { choices, words } from "./report-parts";
+import { agencySales } from "./reports-agency";
 import { collections, income, openAccounts, seasons } from "./reports-money";
 import type { AccommodationWorld } from "./world";
 
@@ -23,6 +24,7 @@ type Range = { readonly from: string | null; readonly to: string | null };
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "bookings", label: "Doluluk ve rezervasyon" },
+  { id: "agency", label: "Acenta" },
   { id: "folio", label: "Hesaplar" },
   { id: "billing", label: "Para" },
   { id: "stays", label: "Misafir" },
@@ -264,6 +266,7 @@ const accommodationReports = (
   occupancy(world.clock.today),
   upcoming(),
   cancellations(),
+  agencySales(),
   income(),
   openAccounts(world.clock.today),
   collections(),

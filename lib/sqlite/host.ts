@@ -14,6 +14,7 @@ import { ACCOMMODATION_MIGRATION_CHAIN } from "./chain";
 import { createFolios } from "./folios";
 import { createHousekeeping } from "./housekeeping";
 import { createInvoicing } from "./invoicing";
+import { agencyModule } from "./modules/agency";
 import { billingModule } from "./modules/billing";
 import { bookingsModule } from "./modules/bookings";
 import { coreModule } from "./modules/core";
@@ -103,6 +104,7 @@ const createAccommodationDataHost = ({
         ...partyModule(world),
         ...roomsModule(world),
         ...pricingModule(world),
+        ...agencyModule(world),
         ...billingModule(world, money),
         ...bookingsModule(world, bookings, folios),
         ...folioModule(world, money),

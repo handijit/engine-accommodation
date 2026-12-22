@@ -35,6 +35,7 @@ import { AccountsPage } from "./money/accounts";
 import { ClosedDaysPage, CloseDayPage } from "./money/close-day";
 import { DayEndPage, DayEndsPage } from "./money/day-end";
 import { InvoicePage } from "./money/invoice";
+import { ContractPage } from "./pages/ContractPage";
 import { GuestPage } from "./pages/GuestPage";
 import { GuestsPage } from "./pages/GuestsPage";
 import { PricesPage } from "./pages/PricesPage";
@@ -246,6 +247,8 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         return <StaffPage {...omit(route, "view")} />;
       case "prices":
         return <PricesPage {...omit(route, "view")} />;
+      case "contract":
+        return <ContractPage key={route.id} {...omit(route, "view")} />;
       case "reports":
         return <ReportsScreen />;
       case "report":

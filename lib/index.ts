@@ -36,6 +36,12 @@ export {
   SERVICE_RECORDS,
 } from "./shared/records";
 export {
+  CONTRACT,
+  CONTRACT_STATE_TONES,
+  CONTRACT_STATES,
+  RATE_MODES,
+} from "./shared/records/agency";
+export {
   BOOKING,
   BOOKING_ROOM,
   BOOKING_ROOM_STATE_TONES,

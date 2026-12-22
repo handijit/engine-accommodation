@@ -79,6 +79,7 @@ const CalendarPage = ({
   const [roomType, setType] = useState<string | null>(null);
   const [isAsking, setAsking] = useState(isAsked);
   const [moved, setMoved] = useState<{
+    readonly of: BookingDetail;
     readonly room: BookingRoom;
     readonly patch: Partial<RoomDraft>;
   } | null>(null);
@@ -124,13 +125,14 @@ const CalendarPage = ({
   ): Promise<void> => {
     const item = items.find((each) => each.id === id);
     if (item === undefined) return;
-    const { rooms: all } = await call<BookingDetail>("bookings.detail", {
+    const of = await call<BookingDetail>("bookings.detail", {
       booking: item.record,
     });
-    const own = all.find((each) => each.id === id);
+    const own = of.rooms.find((each) => each.id === id);
     if (own === undefined) return;
     const room = rooms.find((each) => each.id === row);
     setMoved({
+      of,
       room: own,
       patch: {
         arrivalOn: start.slice(0, 10),

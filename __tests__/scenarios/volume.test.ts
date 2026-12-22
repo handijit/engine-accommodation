@@ -94,6 +94,49 @@ it.runIf(process.env["VOLUME"] === "1")(
     });
     house.call("sample.load");
     house.prices(types.map(({ id }) => ({ roomTypeId: id, price: tl(3_000) })));
+    // Twenty agencies, each with its prices and its rooms of every type, half a year long.
+    const contracts = Array.from({ length: 20 }, (_, index) => {
+      const agency = house.add("party.account", {
+        name: `Acenta ${String(index)}`,
+        kind: "agency",
+        phone: null,
+      });
+      const contract = house.add("agency.contract", {
+        account: agency.id,
+        name: "Yıllık",
+        starts_on: on(0),
+        ends_on: on(180),
+      });
+      const saved = house.call<Row>("pricing.tariff.save", {
+        contract: contract.id,
+        effectiveFrom: on(0),
+        version: null,
+        lines: types.map(({ id }) => ({
+          roomTypeId: id,
+          board: "BB",
+          season: null,
+          price: tl(2_500),
+          weekend: null,
+          single: null,
+          extra: null,
+          minNights: 1,
+        })),
+      });
+      house.call("pricing.tariff.publish", {
+        revision: saved.id,
+        version: saved.version,
+      });
+      house.call("agency.contract.activate", { contract: contract.id });
+      for (const { id } of types)
+        house.call("agency.allotment.setRange", {
+          contract: contract.id,
+          roomType: id,
+          from: on(0),
+          to: on(180),
+          rooms: 1,
+        });
+      return contract.id;
+    });
     const { data } = house.engine();
     const { db } = data;
     const now = data.now();
@@ -395,6 +438,27 @@ it.runIf(process.env["VOLUME"] === "1")(
         300,
         read("rooms.calendar", { from: on(-60), days: 31 }),
       ],
+      [
+        "places for an agency",
+        300,
+        read("rooms.availability", {
+          arrivalOn: on(20),
+          departureOn: on(27),
+          adults: 2,
+          contract: contracts[0],
+        }),
+      ],
+      [
+        "a month's allotment",
+        300,
+        read("agency.allotment.usage", {
+          contract: contracts[0],
+          from: on(0),
+          days: 31,
+        }),
+      ],
+      ["contracts of a name", 300, listed("agency.contract", "acenta 1")],
+      ["agency sales, a year", 2_000, report("agency-sales", year)],
       ["search, a name", 150, read("shell.search", { text: "çınar demir" })],
       ["search, a room", 150, read("shell.search", { text: "101" })],
       ["search, a phone", 150, read("shell.search", { text: "05330001234" })],

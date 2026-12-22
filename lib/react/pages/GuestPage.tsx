@@ -36,6 +36,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { bookingColumns } from "../booking/columns";
+import { useHouse } from "../booking/house";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog } from "../dialogs/guest";
@@ -44,6 +45,8 @@ import { act, dayText, Fact, labelIn, useLanding } from "../kit";
 import { CollectFor, PayDialog } from "../money/collect";
 import { Related } from "../parts/related";
 import type { Route } from "../routes";
+import { contractColumns } from "./contracts";
+import type { Contract } from "./contracts";
 
 type PreferenceField = keyof typeof PREFERENCE_FIELDS;
 type Guest = Readonly<Record<PreferenceField, string | null>> & {
@@ -107,6 +110,7 @@ const GuestPage = ({
   const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const landing = useLanding();
+  const house = useHouse();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
@@ -326,6 +330,28 @@ const GuestPage = ({
               />
             ),
           },
+          ...(guest?.kind === "agency" && house?.hasAgencies === true
+            ? [
+                {
+                  id: "contracts",
+                  label: "Kontratlar",
+                  frame: "cards" as const,
+                  content: (
+                    <Related<Contract>
+                      title="Kontratlar"
+                      channel="agency.contract"
+                      filters={{ account: [id] }}
+                      columns={contractColumns({ isOfAgency: true })}
+                      noun="kontrat"
+                      empty="Henüz kontratı yok; Fiyatlar › Acenta kontratları'ndan ekleyin."
+                      onOpen={(row) =>
+                        navigation.navigate({ view: "contract", id: row.id })
+                      }
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             id: "account",
             label: "Hesap",

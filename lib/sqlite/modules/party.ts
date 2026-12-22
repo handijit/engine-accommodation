@@ -93,6 +93,17 @@ const guestRecord = ({
             "CONFLICT",
             "Rezervasyonu olan misafir silinmez."
           );
+        if (
+          data.db
+            .prepare(
+              "SELECT 1 FROM accommodation_agency_contract WHERE account_id = ? AND deleted_at IS NULL LIMIT 1"
+            )
+            .get(accountId as string) !== undefined
+        )
+          throw accommodationError(
+            "CONFLICT",
+            "Kontratı olan acenta silinmez."
+          );
         const row = rowOf(accountId as string);
         guests.remove(row.id, row.version);
       },

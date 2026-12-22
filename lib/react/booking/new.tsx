@@ -31,6 +31,7 @@ import {
   wallText,
 } from "../kit";
 import type { Named } from "../kit";
+import { useContracts } from "../pages/contracts";
 import { MethodField, usePaper } from "../money/collect";
 import type { Paper } from "../money/collect";
 import type { BookingStart, Route } from "../routes";
@@ -51,6 +52,8 @@ import type { Errors } from "./stay";
 type Draft = RoomDraft & {
   /** How many of the same room. */
   readonly count: number;
+  /** The agency's contract it is sold by. */
+  readonly contract: string | null;
   readonly contactName: string;
   readonly phone: string;
   readonly email: string;
@@ -83,6 +86,7 @@ const STEP_OF: Readonly<Record<string, number>> = {
   departureOn: 0,
   adults: 0,
   childAges: 0,
+  contract: 0,
   roomType: 1,
   room: 1,
   board: 1,
@@ -124,11 +128,12 @@ const firstDraft = (
   manualReason: "",
   overbookReason: "",
   count: 1,
+  contract: start?.contract ?? null,
   contactName: card?.name ?? "",
   phone: card?.phone ?? "",
   email: card?.email ?? "",
   guest: card === null ? null : { id: card.id, name: card.name },
-  channel: "phone",
+  channel: start?.contract === undefined ? "phone" : "agency",
   voucherNo: "",
   segment: "",
   groupName: "",
@@ -170,7 +175,9 @@ const BookingForm = ({
       )
     );
   };
-  const choices = useRoomChoices(written);
+  const contracts = useContracts(house.hasAgencies);
+  const isByContract = written.contract !== null;
+  const choices = useRoomChoices(written, { contract: written.contract });
   // Until one is chosen, the first board the price list sells.
   const priced = house.boards.find(({ value }) =>
     choices.data?.types.some(({ prices }) =>
@@ -197,8 +204,16 @@ const BookingForm = ({
             roomType: draft.roomType,
             board: draft.board,
             total: draft.total,
+            contract: draft.contract,
           }),
-    [index, draft.total, draft.roomType, draft.board, JSON.stringify(asked)]
+    [
+      index,
+      draft.contract,
+      draft.total,
+      draft.roomType,
+      draft.board,
+      JSON.stringify(asked),
+    ]
   );
   const tax = (quote.data?.lodgingTax ?? 0) * draft.count;
   const ages = agesOf(draft.ages) ?? [];
@@ -237,6 +252,7 @@ const BookingForm = ({
           phone: draft.phone,
           email: draft.email,
           guest: draft.guest?.id ?? null,
+          contract: draft.contract,
           channel: draft.channel,
           voucherNo: draft.voucherNo,
           segment: draft.segment,
@@ -248,7 +264,7 @@ const BookingForm = ({
       );
       toast.success(`${code} kaydedildi.`);
       // The booking stands whatever becomes of the money: a refused deposit is taken on its page.
-      if (draft.deposit !== null && draft.deposit > 0)
+      if (!isByContract && draft.deposit !== null && draft.deposit > 0)
         await act(async () =>
           say(
             `${moneyText(draft.deposit) ?? ""} kapora alındı.`,
@@ -284,6 +300,28 @@ const BookingForm = ({
       render: () => (
         <FormGrid>
           <StayFields stay={draft} errors={errors} onChange={set} />
+          {contracts.options.length > 0 && (
+            <FormGridItem span={12}>
+              <ChoiceField<string>
+                label="Acenta kontratı"
+                options={[
+                  { value: "", label: "Kontratsız, genel fiyat" },
+                  ...contracts.options,
+                ]}
+                value={draft.contract ?? ""}
+                error={errors["contract"]}
+                hint="Seçerseniz fiyat ve kontenjan kontrattan gelir; oda ücretini acenta öder."
+                onChange={(picked) =>
+                  set({
+                    contract: picked || null,
+                    channel: picked === "" ? "phone" : "agency",
+                    total: null,
+                    overbookReason: "",
+                  })
+                }
+              />
+            </FormGridItem>
+          )}
         </FormGrid>
       ),
     },
@@ -311,15 +349,22 @@ const BookingForm = ({
                 priceHint={
                   price === null
                     ? type === undefined
-                      ? "Oda tipini seçin; tutar fiyat listesinden gelir."
-                      : "Fiyat listesinde yok; anlaşılan tutarı yazın."
+                      ? isByContract
+                        ? "Oda tipini seçin; tutar kontrattan gelir."
+                        : "Oda tipini seçin; tutar fiyat listesinden gelir."
+                      : isByContract
+                        ? "Kontratta bu geceler için fiyat yok; anlaşılan tutarı yazın."
+                        : "Fiyat listesinde yok; anlaşılan tutarı yazın."
                     : draft.count > 1
                       ? "Bir odanın bütün gecelerinin toplamı."
-                      : "Bütün gecelerin toplamı, fiyat listesinden."
+                      : isByContract
+                        ? "Bütün gecelerin toplamı, kontratın fiyatından."
+                        : "Bütün gecelerin toplamı, fiyat listesinden."
                 }
                 errors={errors}
                 isRoomAsked={draft.count === 1}
                 isFull={type !== undefined && type.free < draft.count}
+                isByContract={isByContract}
                 onChange={set}
               />
               {!house.isByRoom && (
@@ -435,7 +480,11 @@ const BookingForm = ({
             <ChoiceField<string>
               label="Nereden geldi"
               isRequired
-              options={CHANNELS}
+              options={
+                isByContract
+                  ? CHANNELS.filter(({ value }) => value === "agency")
+                  : CHANNELS
+              }
               value={draft.channel}
               error={errors["channel"]}
               onChange={(channel) => set({ channel })}
@@ -487,6 +536,16 @@ const BookingForm = ({
             testId="booking-summary"
             items={[
               { term: term("guest"), description: draft.contactName },
+              ...(isByContract
+                ? [
+                    {
+                      term: "Oda ücretini öder",
+                      description:
+                        contracts.rows.find(({ id }) => id === draft.contract)
+                          ?.agency ?? "Acenta",
+                    },
+                  ]
+                : []),
               {
                 term: "Tarih",
                 description: `${dayText(draft.arrivalOn) as string} – ${dayText(draft.departureOn) as string}`,
@@ -529,22 +588,24 @@ const BookingForm = ({
               },
             ]}
           />
-          <FormGrid>
-            <FormGridItem span={6}>
-              <MoneyField
-                label="Kapora"
-                hint="Şimdi alınmıyorsa boş bırakın; sonra rezervasyonun Hesap sekmesinden alınır."
-                value={draft.deposit}
-                onChange={(deposit) => set({ deposit })}
-              />
-            </FormGridItem>
-            <FormGridItem span={6}>
-              <MethodField
-                value={draft.method}
-                onChange={(method) => set({ method })}
-              />
-            </FormGridItem>
-          </FormGrid>
+          {!isByContract && (
+            <FormGrid>
+              <FormGridItem span={6}>
+                <MoneyField
+                  label="Kapora"
+                  hint="Şimdi alınmıyorsa boş bırakın; sonra rezervasyonun Hesap sekmesinden alınır."
+                  value={draft.deposit}
+                  onChange={(deposit) => set({ deposit })}
+                />
+              </FormGridItem>
+              <FormGridItem span={6}>
+                <MethodField
+                  value={draft.method}
+                  onChange={(method) => set({ method })}
+                />
+              </FormGridItem>
+            </FormGrid>
+          )}
         </>
       ),
     },

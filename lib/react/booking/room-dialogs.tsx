@@ -22,7 +22,7 @@ import {
   refusedFields,
   TextField,
 } from "../kit";
-import type { Named, Page } from "../kit";
+import type { Page } from "../kit";
 import { useHouse } from "./house";
 import type { House } from "./house";
 import {
@@ -33,10 +33,10 @@ import {
   useRoomChoices,
   WhenRead,
 } from "./room-form";
-import type { RoomDraft } from "./room-form";
+import type { RoomDraft, SoldBy } from "./room-form";
 import { askedOf, firstStay, StayFields, stayIssues } from "./stay";
 import type { Errors } from "./stay";
-import type { BookingRoom } from "./types";
+import type { BookingDetail, BookingRoom } from "./types";
 
 /** A refusal's fields as the room's form names them; null when it has none of them. */
 const roomErrors = (cause: unknown): Errors | null => {
@@ -76,6 +76,7 @@ const RoomDialog = ({
   submitLabel,
   initial,
   house,
+  soldBy,
   except,
   isInHouse = false,
   isDirty: isPrefilled = false,
@@ -88,6 +89,7 @@ const RoomDialog = ({
   readonly submitLabel: string;
   readonly initial: RoomDraft;
   readonly house: House;
+  readonly soldBy: SoldBy;
   /** The booking's room being changed. */
   readonly except?: string;
   /** The guest is in: the room is changed by "Oda değiştir" alone. */
@@ -104,7 +106,7 @@ const RoomDialog = ({
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const save = useFormSave(DRAWN);
-  const choices = useRoomChoices(draft, except);
+  const choices = useRoomChoices(draft, soldBy, except);
   const agreed = useLoad(
     () => (priceOf === undefined ? Promise.resolve(null) : priceOf(draft)),
     [
@@ -174,11 +176,14 @@ const RoomDialog = ({
               agreed.data?.hint ??
               (price === null
                 ? "Fiyat listesinde yok; anlaşılan tutarı yazın."
-                : "Bütün gecelerin toplamı, fiyat listesinden.")
+                : soldBy.contract === null
+                  ? "Bütün gecelerin toplamı, fiyat listesinden."
+                  : "Bütün gecelerin toplamı, kontratın fiyatından.")
             }
             errors={errors}
             isRoomAsked={!isInHouse}
             isFull={except === undefined && type?.free === 0}
+            isByContract={soldBy.contract !== null}
             onChange={set}
           />
         )}
@@ -209,13 +214,25 @@ const draftOf = (
   ...patch,
 });
 
+/** What the booking of a room is sold by. */
+const soldByOf = ({
+  booking: { contract },
+  bookedOn,
+}: Pick<BookingDetail, "bookedOn" | "booking">): SoldBy => ({
+  contract,
+  bookedOn,
+});
+
 /** Tarih, kişi ya da oda değiştir: the nights already agreed keep their price. */
 const ChangeRoomDialog = ({
+  of,
   room,
   patch,
   onClose,
   onSaved,
 }: {
+  /** The booking it is a room of. */
+  readonly of: BookingDetail;
   readonly room: BookingRoom;
   readonly patch?: Partial<RoomDraft>;
   readonly onClose: () => void;
@@ -245,6 +262,7 @@ const ChangeRoomDialog = ({
       submitLabel="Değişikliği kaydet"
       initial={draftOf(room, given.data, patch ?? {})}
       house={house}
+      soldBy={soldByOf(of)}
       except={room.id}
       isInHouse={room.state === "in_house"}
       isDirty={patch !== undefined}
@@ -282,12 +300,13 @@ const ChangeRoomDialog = ({
 
 /** Oda ekle: one more room on a booking that is open. */
 const AddRoomDialog = ({
-  booking,
+  of,
   like,
   onClose,
   onSaved,
 }: {
-  readonly booking: Named;
+  /** The booking it is added to. */
+  readonly of: BookingDetail;
   /** The room whose days it starts with. */
   readonly like: BookingRoom;
   readonly onClose: () => void;
@@ -298,15 +317,16 @@ const AddRoomDialog = ({
   if (house === null) return null;
   return (
     <RoomDialog
-      title={`Oda ekle · ${booking.name}`}
+      title={`Oda ekle · ${of.booking.contact_name}`}
       submitLabel="Oda ekle"
       initial={{
         ...draftOf(like, like.room_type, { room: null }),
         ...(house.isByRoom ? { roomType: null, givenType: null } : {}),
       }}
       house={house}
+      soldBy={soldByOf(of)}
       onSave={async (room) => {
-        await call("bookings.roomAdd", { booking: booking.id, room });
+        await call("bookings.roomAdd", { booking: of.booking.id, room });
         toast.success("Oda eklendi.");
         onSaved();
       }}

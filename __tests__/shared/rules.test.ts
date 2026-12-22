@@ -45,6 +45,7 @@ const take = (
   ...more,
 });
 const plan = (takes: readonly Take[]): HousePlan => ({
+  holds: [],
   today: "2026-12-22",
   rooms: [
     { id: "1", typeId: "std", isSellable: true },

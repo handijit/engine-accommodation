@@ -9,6 +9,8 @@ type SampleExtra = {
   readonly isTillNew: () => boolean;
   /** The house has its rooms kept here: staff, tasks and what was left behind. */
   readonly isKept: () => boolean;
+  /** The house sells through agencies too. */
+  readonly isAgencyOn: () => boolean;
 };
 type Method = "card" | "cash" | "wire_transfer";
 
@@ -81,7 +83,7 @@ type Stay = {
  */
 const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
   call,
-  { isKept, isTillNew, on, today }
+  { isAgencyOn, isKept, isTillNew, on, today }
 ) => {
   const day = (offset: number): string => addDays(today, offset);
   const add = (channel: string, values: Values): SampleRow =>
@@ -195,12 +197,13 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
         departureOn: day(from + nights),
         adults: 1 + (index % 2),
         board: "BB",
-        manual: isPriced
-          ? {
-              total: roomAt(room).price * 100 * nights,
-              reason: "Örnek fiyat",
-            }
-          : null,
+        manual:
+          isPriced && more["contract"] === undefined
+            ? {
+                total: roomAt(room).price * 100 * nights,
+                reason: "Örnek fiyat",
+              }
+            : null,
       })),
       ...more,
     });
@@ -267,11 +270,25 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
   };
   let left = 0;
   /** A stay that began; it ended on its last day unless the guest is still in. */
-  const lived = (stay: Stay, isOver: boolean, agency?: string): void => {
+  const lived = (
+    stay: Stay,
+    isOver: boolean,
+    /** Sold by the agency's contract, or its rooms paid by the agency without one. */
+    agency?: { readonly account: string; readonly contract: string | null }
+  ): void => {
     plan(stay.from - 5, "11:00", () => {
-      const { id, name } = book([stay]);
-      if (agency !== undefined)
-        call("folio.route", { booking: id, kind: "room", guest: agency });
+      const { id, name } = book(
+        [stay],
+        agency === undefined || agency.contract === null
+          ? {}
+          : { contract: agency.contract, voucherNo: `ORN-${String(count + 1)}` }
+      );
+      if (agency !== undefined && agency.contract === null)
+        call("folio.route", {
+          booking: id,
+          kind: "room",
+          guest: agency.account,
+        });
       let entered = "";
       plan(stay.from, "15:00", () => {
         entered = enter(id, name, stay.room);
@@ -303,6 +320,47 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
   const agency = card("Örnek Tur", "agency", 0);
   const company = card("Örnek Mühendislik", "company", 1);
 
+  // A hotel has a contract with it: a tenth under its own prices, two rooms of each large type.
+  const contract = isAgencyOn()
+    ? add("agency.contract", {
+        account: agency.id,
+        name: "Örnek kontrat",
+        starts_on: day(-40),
+        ends_on: day(200),
+      }).id
+    : null;
+  if (contract !== null)
+    plan(-39, "09:30", () => {
+      const sold = new Map(rooms.map(({ type, price }) => [type, price]));
+      const saved = call<SampleRow>("pricing.tariff.save", {
+        contract,
+        effectiveFrom: day(-40),
+        version: null,
+        lines: [...sold].map(([roomTypeId, price]) => ({
+          roomTypeId,
+          board: "BB",
+          season: null,
+          price: price * 90,
+          weekend: null,
+          single: null,
+          extra: 80_000,
+          minNights: 1,
+        })),
+      });
+      call("pricing.tariff.publish", {
+        revision: saved.id,
+        version: saved.version,
+      });
+      call("agency.contract.activate", { contract });
+      for (const type of [...sold.keys()].slice(0, 2))
+        call("agency.allotment.setRange", {
+          contract,
+          roomType: type,
+          from: day(-40),
+          to: day(90),
+          rooms: isByRoom ? 1 : 2,
+        });
+    });
   // Gone: thirty, two after one another in most rooms.
   for (let index = 0; index < 30; index += 1)
     lived(
@@ -315,7 +373,7 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
           },
       true,
       // Two came through the agency: one of its accounts is past its day.
-      index === 4 || index === 27 ? agency.id : undefined
+      index === 4 || index === 27 ? { account: agency.id, contract } : undefined
     );
   // In the house: two leave today, one should have left yesterday.
   for (let room = 0; room < 9; room += 1) {

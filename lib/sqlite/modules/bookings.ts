@@ -47,6 +47,7 @@ import { boardLabel } from "../quote";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { between, bookingHas, has, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
+import { AGENCY_NAME, contractTitle } from "./agency";
 import { roomTitle } from "./rooms";
 
 /** Where a booking stands: an option is over when its hour is (`$now` is the wall clock). */
@@ -105,6 +106,8 @@ const bookingRecord = (
     select: () => `t.code AS code, t.contact_name AS contact_name,
       NULLIF(t.phone_e164, '') AS phone, NULLIF(t.email, '') AS email, t.account_id AS guest,
       t.arrival_on AS arrival_on, t.departure_on AS departure_on, t.channel AS channel,
+      t.contract_id AS contract, (SELECT ${contractTitle("c")} FROM accommodation_agency_contract c
+        ${AGENCY_NAME} WHERE c.id = t.contract_id) AS contract_title,
       NULLIF(t.voucher_no, '') AS voucher_no, NULLIF(t.segment, '') AS segment,
       NULLIF(t.group_name, '') AS group_name, t.option_until AS option_until,
       NULLIF(t.note, '') AS note, ${state()} AS state, ${nightsSql("t")} AS nights,
@@ -122,6 +125,7 @@ const bookingRecord = (
       "room-missing": whether(ROOM_MISSING),
       overbooked: whether(OVERBOOKED),
       guest: "t.account_id",
+      contract: "t.contract_id",
     },
   });
   return {
@@ -136,6 +140,7 @@ const bookingRecord = (
         phone: value<string | null>("phone") ?? "",
         email: value<string | null>("email") ?? "",
         guest: value("guest"),
+        contract: value("contract"),
         channel: value("channel"),
         voucherNo: value<string | null>("voucher_no") ?? "",
         segment: value<string | null>("segment") ?? "",
@@ -177,7 +182,8 @@ const bookingRecord = (
         phone_e164: head.phone,
         email: head.email,
         voucher_no: head.voucherNo,
-        channel: head.channel,
+        // An agency's booking came from the agency.
+        channel: head.contract === null ? head.channel : "agency",
         segment: head.segment,
         group_name: head.groupName,
         // Only an option has an end.
@@ -187,6 +193,8 @@ const bookingRecord = (
           : {}),
         note: head.note,
       });
+      if (head.contract !== (previous["contract"] ?? null))
+        bookings.sellBy(booking, head.contract);
       return booking;
     },
     remove: ({ id: booking, version: seen }) => {
@@ -261,6 +269,7 @@ const head = z.object({
   phone: phone.default(""),
   email: z.string().trim().max(200).default(""),
   guest: id.nullable().default(null),
+  contract: id.nullable().default(null),
   channel: z.enum(
     ["phone", "walk_in", "message", "agency", "online", "other"],
     { error: "Nereden geldiğini seçin." }
@@ -375,7 +384,7 @@ const bookingsModule = (
         .filter(({ status }) => status === "active")
         .map((row) => ({
           arrivalOn: row.arrival_on,
-          nights: JSON.parse(row.nights_json) as NightAmount[],
+          nights: folios.billed(row),
         })),
       clock.today()
     ),
@@ -409,6 +418,12 @@ const bookingsModule = (
             throw accommodationError("NOT_FOUND", "Rezervasyon bulunamadı.");
           return {
             booking: row,
+            /** The day its price is of: a contract's early booking discount goes by it. */
+            bookedOn: world
+              .wallTime(bookings.need(booking).booked_at)
+              .slice(0, 10),
+            /** The rooms are on the agency's account, not on the guest's. */
+            isAgencyPaid: folios.isAgencyPaid(booking),
             /** The lodging tax of the rooms that stand, which is added to their price. */
             lodgingTax: bookings
               .rowsOf(booking)
@@ -613,7 +628,8 @@ const bookingsModule = (
             isNoShow ? "no_show" : "cancelled",
             isNoShow ? "Gelmedi" : why
           );
-          folios.write(folios.ensure(booking).id, [
+          // It is of the room's price: who pays the rooms pays it.
+          folios.write(folios.roomsOf(booking).id, [
             {
               kind: "fee",
               about: "fee",

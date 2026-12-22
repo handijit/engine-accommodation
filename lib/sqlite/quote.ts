@@ -4,7 +4,9 @@ import {
   accommodationError,
   BOARDS,
   capacityIssue,
+  earlyPercent,
   extraShares,
+  lessShare,
   NO_SEASON,
   nightsOf,
   ROOM_TYPE,
@@ -24,11 +26,19 @@ import type {
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { ONE } from "@handijitcom/domain-pricing";
 
+import { needContract, refuseOutside } from "./contracts";
 import type { AccommodationWorld } from "./world";
 
 /** What a room's price is asked with. */
 type QuoteRequest = StayDays &
-  Party & { readonly roomType: string; readonly board: BoardCode };
+  Party & {
+    readonly roomType: string;
+    readonly board: BoardCode;
+    /** The agency's contract it is sold by; null or left out: the house's own list. */
+    readonly contract?: string | null | undefined;
+    /** The day it was booked on, for the early booking discount; left out: today. */
+    readonly bookedOn?: string | undefined;
+  };
 
 /** One night of the price, in kuruş. */
 type QuoteNight = {
@@ -40,11 +50,14 @@ type QuoteNight = {
   readonly room: number;
   /** What the extra adults and the children add. */
   readonly persons: number;
+  /** What it costs, the early booking discount taken off. */
   readonly amount: number;
 };
 type Quote = {
   readonly nights: readonly QuoteNight[];
   readonly total: number;
+  /** The early booking discount taken off each night, as a percentage; 0: none. */
+  readonly early: number;
 };
 
 const capacityOf = (type: RecordServiceRow): Capacity => ({
@@ -70,13 +83,25 @@ const boardLabel = (board: string): string =>
 /**
  * What a room costs (engine document section 5.2, `pricing.quote`): each night by its own season
  * and kind of day, one adult at the single price, each adult over the usual number at the extra
- * person's, each child at the share of its age.
+ * person's, each child at the share of its age. A contract has its own list, may have its own
+ * shares of the children, and takes its early booking discount off each night.
  */
 const quoteStay = (
   world: AccommodationWorld,
-  { roomType, board, adults, childAges, ...stay }: QuoteRequest
+  {
+    roomType,
+    board,
+    adults,
+    childAges,
+    contract: contractId = null,
+    bookedOn = world.clock.today(),
+    ...stay
+  }: QuoteRequest
 ): Quote => {
   const { services, setting } = world;
+  const contract = contractId === null ? null : needContract(world, contractId);
+  if (contract !== null) refuseOutside(contract, stay);
+  const code = contract?.id ?? TARIFF_CODE;
   const type = typeOf(world, roomType);
   const capacity = capacityOf(type);
   const issue = capacityIssue(capacity, { adults, childAges });
@@ -96,7 +121,7 @@ const quoteStay = (
   /** The lines of the type and its board in the list of a night. */
   const rowsFor = (on: string): readonly RuleRow[] => {
     const revision = services.pricing.resolve({
-      code: TARIFF_CODE,
+      code,
       on,
     })?.revision;
     if (revision === undefined) return [];
@@ -140,7 +165,7 @@ const quoteStay = (
     try {
       return services.pricing
         .quoteDays({
-          code: TARIFF_CODE,
+          code,
           days: asked.map((night) => ({
             on: night.on,
             values: {
@@ -164,17 +189,22 @@ const quoteStay = (
       });
     }
   };
-  const name = `${type["name"] as string}, ${boardLabel(board)}`;
+  const name = `${contract === null ? "" : `${contract.name}, `}${type["name"] as string}, ${boardLabel(board)}`;
+  const where =
+    contract === null ? "Fiyatlar'dan" : "kontratın Fiyatlar sekmesinden";
   const room = priced(
     ({ hasSingle }) => (adults === 1 && hasSingle ? "single" : "room"),
-    `${name}: bu tarihlerin fiyatı yok; Fiyatlar'dan yazın ya da anlaşılan tutarı girin.`,
+    `${name}: bu tarihlerin fiyatı yok; ${where} yazın ya da anlaşılan tutarı girin.`,
     "roomType"
   );
   const shares = extraShares(
     capacity,
     { adults, childAges },
-    setting<readonly ChildRate[]>("pricing.childRates")
+    contract !== null && contract.childRates.length > 0
+      ? contract.childRates
+      : setting<readonly ChildRate[]>("pricing.childRates")
   );
+  const early = contract === null ? 0 : earlyPercent(contract.early, bookedOn);
   const percent =
     shares.adults * 100 +
     shares.children.reduce((sum, share) => sum + share, 0);
@@ -183,7 +213,7 @@ const quoteStay = (
       ? nights.map(() => 0)
       : priced(
           () => "extra",
-          `${name}: ek kişi fiyatı yazılmamış; Fiyatlar'dan yazın ya da anlaşılan tutarı girin.`,
+          `${name}: ek kişi fiyatı yazılmamış; ${where} yazın ya da anlaşılan tutarı girin.`,
           "adults"
         );
   const breakdown = asked.map((night, index): QuoteNight => {
@@ -205,12 +235,13 @@ const quoteStay = (
       isWeekend: night.isWeekend,
       room: own,
       persons,
-      amount: own + persons,
+      amount: lessShare(own + persons, early * 100),
     };
   });
   return {
     nights: breakdown,
     total: breakdown.reduce((sum, { amount }) => sum + amount, 0),
+    early,
   };
 };
 

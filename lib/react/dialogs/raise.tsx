@@ -43,12 +43,15 @@ const RaiseDialog = ({
   types,
   seasons,
   from,
+  contract,
   onClose,
   onRaised,
 }: {
   readonly types: readonly { readonly id: string; readonly name: string }[];
   readonly seasons: readonly Season[];
   readonly from: string;
+  /** The contract whose list it is; null: the house's own. */
+  readonly contract: string | null;
   readonly onClose: () => void;
   readonly onRaised: () => void;
 }): ReactElement => {
@@ -77,6 +80,7 @@ const RaiseDialog = ({
   const size = form.kind === "percent" ? form.percent : form.amount;
   const signed = (size ?? 0) * (form.isLess ? -1 : 1);
   const input = {
+    contract,
     change:
       form.kind === "percent"
         ? { kind: "percent", percent: signed }

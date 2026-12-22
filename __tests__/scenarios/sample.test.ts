@@ -244,8 +244,12 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
         data: house.engine().data,
         registry: moduleTables(ACCOMMODATION_MIGRATION_CHAIN),
         clear: () => house.call("sample.clear"),
-        // A room and a type stand without the bookings of the sample.
-        holders: ["accommodation_room", "accommodation_room_type"],
+        // A room, a type and a contract stand without the bookings of the sample.
+        holders: [
+          "accommodation_agency_contract",
+          "accommodation_room",
+          "accommodation_room_type",
+        ],
       })
     ).toEqual([]);
     const { db } = house.engine().data;

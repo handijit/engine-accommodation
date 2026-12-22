@@ -6,6 +6,7 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "down-payment": "Kapora makbuzu",
   invoice: "Fatura",
   "cash-close": "Gün sonu",
+  "contract-summary": "Kontrat özeti",
   confirmation: "Rezervasyon teyidi",
   "registration-card": "Kayıt kartı",
   "guest-list": "Konaklayan listesi",

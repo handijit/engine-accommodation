@@ -26,19 +26,30 @@ type Choices = {
   readonly rooms: readonly { readonly id: string; readonly title: string }[];
 };
 
+/** What a booking is sold by: an agency's contract, as of the day it was booked on. */
+type SoldBy = {
+  readonly contract: string | null;
+  /** Left out: today. */
+  readonly bookedOn?: string;
+};
+
 /** The types with their places and prices for a stay, and the rooms free of the type given. */
 const useRoomChoices = (
   draft: RoomDraft,
+  soldBy: SoldBy,
   except?: string
 ): { readonly data: Choices | null; readonly error: string | null } => {
   const { call } = useEngine();
   const asked = askedOf(draft);
-  const key = asked === null ? "" : JSON.stringify(asked);
+  const key = asked === null ? "" : JSON.stringify([asked, soldBy]);
   const types = useLoad(
     () =>
       asked === null
         ? Promise.resolve([])
-        : call<readonly TypePlace[]>("rooms.availability", asked),
+        : call<readonly TypePlace[]>("rooms.availability", {
+            ...asked,
+            ...soldBy,
+          }),
     [key]
   );
   const rooms = useLoad(
@@ -105,6 +116,10 @@ const roomIssues = (
     : {}),
 });
 
+/** Why a type cannot be sold on the days asked. */
+const fullText = ({ allotment, isHeld }: TypePlace): string =>
+  isHeld ? "acenta kontenjanında" : allotment === 0 ? "kontenjan dolu" : "dolu";
+
 /** Oda tipi, pansiyon tipi, oda ve tutar. */
 const RoomFields = ({
   draft,
@@ -115,6 +130,7 @@ const RoomFields = ({
   errors,
   isRoomAsked = true,
   isFull,
+  isByContract = false,
   onChange,
 }: {
   readonly draft: RoomDraft;
@@ -128,6 +144,8 @@ const RoomFields = ({
   readonly isRoomAsked?: boolean;
   /** The type has no place left: it is sold only with a reason. */
   readonly isFull: boolean;
+  /** It is sold by an agency's contract: full may be the agency's own rooms. */
+  readonly isByContract?: boolean;
   readonly onChange: (patch: Partial<RoomDraft>) => void;
 }): ReactElement => {
   const type = choices.types.find(({ id }) => id === draft.roomType);
@@ -138,24 +156,27 @@ const RoomFields = ({
         <ChoiceField<string>
           label={isByRoom ? "Oda" : "Oda tipi"}
           isRequired
-          options={choices.types.map(({ id, name, free, prices, issue }) => ({
-            value: id,
-            label: [
-              name,
-              issue !== null
-                ? "kişi sayısı sığmaz"
-                : free === 0
-                  ? "dolu"
-                  : isByRoom
-                    ? "boş"
-                    : `${String(free)} boş`,
-              moneyText(
-                prices.find(({ board }) => board === draft.board)?.total
-              ),
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          }))}
+          options={choices.types.map((each) => {
+            const { id, name, free, prices, issue } = each;
+            return {
+              value: id,
+              label: [
+                name,
+                issue !== null
+                  ? "kişi sayısı sığmaz"
+                  : free === 0
+                    ? fullText(each)
+                    : isByRoom
+                      ? "boş"
+                      : `${String(free)} boş`,
+                moneyText(
+                  prices.find(({ board }) => board === draft.board)?.total
+                ),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            };
+          })}
           value={draft.roomType}
           error={errors["roomType"] ?? type?.issue ?? undefined}
           onChange={(roomType) =>
@@ -235,8 +256,13 @@ const RoomFields = ({
         <>
           <FormGridItem span={12}>
             <Alert tone="warning">
-              Bu tarihlerde boş oda yok. Yine de satarsanız rezervasyon fazla
-              satış olarak işaretlenir ve Bugün ekranında bekler.
+              {`${
+                type?.isHeld === true
+                  ? "Kalan odalar başka acentaların kontenjanında."
+                  : isByContract && type?.allotment === 0
+                    ? "Acentanın bu tarihlerdeki kontenjanı dolu."
+                    : "Bu tarihlerde boş oda yok."
+              } Yine de satarsanız rezervasyon fazla satış olarak işaretlenir ve Bugün ekranında bekler.`}
             </Alert>
           </FormGridItem>
           <FormGridItem span={12}>
@@ -270,8 +296,9 @@ const WhenRead = ({
   </PatternState>
 );
 
-export type { Choices, RoomDraft };
+export type { Choices, RoomDraft, SoldBy };
 export {
+  fullText,
   listPrice,
   requestOf,
   RoomFields,

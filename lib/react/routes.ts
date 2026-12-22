@@ -10,7 +10,7 @@ type GuestsTab =
   "person" | "company" | "agency" | "debtors" | "blacklisted" | "all";
 type RoomsTab = "rooms" | "types" | "blocks";
 type AccountsTab = "open" | "closed" | "invoices" | "till" | "book";
-type PricesTab = "list" | "extras" | "rules";
+type PricesTab = "list" | "contracts" | "extras" | "rules";
 
 /** What a new booking starts from: a place of the calendar, an answer of "Müsaitlik sor", a guest. */
 type BookingStart = {
@@ -22,6 +22,8 @@ type BookingStart = {
   readonly childAges?: readonly number[];
   readonly board?: string;
   readonly guest?: string;
+  /** The agency's contract it is sold by. */
+  readonly contract?: string;
 };
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
@@ -54,7 +56,7 @@ type Route =
   | {
       readonly view: "guest";
       readonly id: string;
-      /** `summary`, `bookings`, `account`. */
+      /** `summary`, `bookings`, `contracts` (an agency's), `account`. */
       readonly tab?: string;
     }
   | { readonly view: "accounts"; readonly tab?: AccountsTab }
@@ -72,6 +74,12 @@ type Route =
   | { readonly view: "housekeeping"; readonly tab?: HousekeepingTab }
   | { readonly view: "staff"; readonly tab?: StaffTab }
   | { readonly view: "prices"; readonly tab?: PricesTab }
+  | {
+      readonly view: "contract";
+      readonly id: string;
+      /** `summary`, `prices`, `allotment`, `rules`, `bookings`. */
+      readonly tab?: string;
+    }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }

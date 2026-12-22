@@ -32,6 +32,7 @@ import { compareTr, foldTurkish } from "@handijitcom/tr";
 import { z } from "zod";
 
 import { spread } from "../bookings";
+import { needContract } from "../contracts";
 import {
   amount,
   board,
@@ -77,6 +78,15 @@ const extraRecord = ({
     },
   }) as unknown as RecordService;
 
+/** The list of a contract, or the house's own: its code and its name in the package. */
+const listOf = (
+  world: Pick<AccommodationWorld, "data">,
+  contract: string | null
+): { readonly code: string; readonly name: string } =>
+  contract === null
+    ? { code: TARIFF_CODE, name: "Oda fiyatları" }
+    : { code: contract, name: needContract(world, contract).name };
+
 /** The price list as it is now: the draft being written, else the one in force. */
 type PriceList = {
   readonly tariffId: string | null;
@@ -85,10 +95,11 @@ type PriceList = {
   readonly lines: readonly TariffLine[];
 };
 
-const priceList = ({
-  services: { pricing },
-}: Pick<AccommodationWorld, "services">): PriceList => {
-  const [tariff] = pricing.listTariffs({ code: TARIFF_CODE }).rows;
+const priceList = (
+  { services: { pricing } }: Pick<AccommodationWorld, "services">,
+  contract: string | null = null
+): PriceList => {
+  const [tariff] = pricing.listTariffs({ code: contract ?? TARIFF_CODE }).rows;
   if (tariff === undefined)
     return { tariffId: null, current: null, draft: null, lines: [] };
   const read = (one: { readonly id: RevisionId } | null): Revision | null =>
@@ -113,7 +124,8 @@ const nextStart = (today: string, current: Revision | null): string =>
 const saveDraft = (
   world: AccommodationWorld,
   lines: readonly TariffLine[],
-  effectiveFrom?: string
+  effectiveFrom?: string,
+  contract: string | null = null
 ): Revision => {
   const {
     clock,
@@ -126,7 +138,7 @@ const saveDraft = (
     throw new EngineError("Fiyat listesini düzeltin.", "INVALID", {
       fields: issues,
     });
-  const { tariffId, draft, current } = priceList(world);
+  const { tariffId, draft, current } = priceList(world, contract);
   const types = new Map(
     (
       data.db.prepare("SELECT id, name FROM accommodation_room_type").all() as {
@@ -148,8 +160,7 @@ const saveDraft = (
       (tariffId as Revision["tariffId"] | null) ??
       pricing.saveTariff({
         id: null,
-        code: TARIFF_CODE,
-        name: "Oda fiyatları",
+        ...listOf(world, contract),
         scope: { kind: "general" },
         pricesIncludeVat: true,
       }).id,
@@ -289,7 +300,10 @@ const change = (message: string) =>
     .number()
     .int()
     .refine((value) => value !== 0, message);
+/** Whose list it is: a contract's, or the house's own. */
+const ofContract = { contract: id.nullable().default(null) };
 const raise = z.object({
+  ...ofContract,
   change: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("percent"), percent: change("Oranı yazın.") }),
     z.object({ kind: z.literal("amount"), amount: change("Tutarı yazın.") }),
@@ -313,8 +327,9 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
     roomTypes,
     seasons,
     effectiveFrom,
+    contract,
   }: z.infer<typeof raise>): Parameters<typeof pricing.raise>[0] => {
-    const { tariffId, draft } = priceList(world);
+    const { tariffId, draft } = priceList(world, contract);
     if (tariffId === null)
       throw accommodationError("NOT_FOUND", "Önce fiyatları yazın.");
     const when = {
@@ -348,9 +363,9 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
     ...bridge(PRICE, priceRecord(world)),
     ...operationTable(operations, "pricing", {
       "pricing.tariff.read": operation({
-        input: nothing,
-        run: () => {
-          const { tariffId, current, draft } = priceList(world);
+        input: z.object(ofContract).default({ contract: null }),
+        run: ({ contract }) => {
+          const { tariffId, current, draft } = priceList(world, contract);
           return {
             current: shown(current),
             draft: shown(draft),
@@ -373,6 +388,7 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
       }),
       "pricing.tariff.save": operation({
         input: z.object({
+          ...ofContract,
           effectiveFrom: day,
           version: z.number().int().nullable().default(null),
           lines: z
@@ -381,14 +397,14 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
             .max(1_000),
         }),
         undo: "Fiyat taslağı kaydedildi",
-        run: ({ effectiveFrom, version, lines }) => {
-          const { draft } = priceList(world);
+        run: ({ contract, effectiveFrom, version, lines }) => {
+          const { draft } = priceList(world, contract);
           if ((draft?.version ?? null) !== version)
             throw accommodationError(
               "CONFLICT",
               "Fiyat taslağı bu arada değişti; sayfayı yenileyip yeniden deneyin."
             );
-          return shown(saveDraft(world, lines, effectiveFrom));
+          return shown(saveDraft(world, lines, effectiveFrom, contract));
         },
       }),
       "pricing.tariff.publish": operation({
@@ -425,6 +441,7 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
             ...party,
             roomType: id,
             board,
+            ...ofContract,
             /** What was agreed instead of the list's price. */
             total: amount.nullable().default(null),
           })
@@ -433,7 +450,7 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
           const quote =
             total === null
               ? quoteStay(world, input)
-              : { nights: spread(nightsOf(input), total), total };
+              : { nights: spread(nightsOf(input), total), total, early: 0 };
           return {
             ...quote,
             /** Added to the price on the account, as its own line. */

@@ -65,19 +65,20 @@ const CONFIRMATION: TemplateDefinition = {
   paper: "A4",
   source: `{{> letterhead}}
 <p>No: <strong>{{code}}</strong> · Tarih: {{today | day}}</p>
-<p><strong>Tesis:</strong> {{firm}}, {{company.address}}, {{company.phone}}</p>
+<p><strong>Tesis:</strong> {{firm}}{{#if company.address}}, {{company.address}}{{/if}}{{#if company.phone}}, {{company.phone}}{{/if}}</p>
 <p><strong>Misafir:</strong> {{guest.name}}{{#if guest.phone}}, {{guest.phone}}{{/if}}</p>
 <table class="hd-table">
 <thead><tr><th>Oda</th><th>Giriş</th><th>Çıkış</th><th>Kişi</th><th>Pansiyon</th><th class="hd-num">Bedel</th></tr></thead>
 <tbody>
 {{#each rooms as room}}
-<tr><td>{{room.name}}</td><td>{{room.from | day}} {{checkIn}}</td><td>{{room.to | day}} {{checkOut}}</td><td>{{room.people}}</td><td>{{room.board}}</td><td class="hd-num">{{room.nights}} gece = {{room.total | money}}</td></tr>
+<tr><td>{{room.name}}</td><td>{{room.from | day}} {{checkIn}}</td><td>{{room.to | day}} {{checkOut}}</td><td>{{room.people}}</td><td>{{room.board}}</td><td class="hd-num">{{room.nights}} gece{{#if room.isPriced}} = {{room.total | money}}{{/if}}</td></tr>
 {{/each}}
 </tbody>
 </table>
-<p><strong>Bedel (vergiler dahil):</strong> {{total | money}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}</p>
+{{#if isPriced}}<p><strong>Bedel (vergiler dahil):</strong> {{total | money}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}</p>{{else}}<p><strong>Bedel:</strong> Oda ücretini acentanıza ödersiniz.</p>{{/if}}
 {{#if optionText}}<p><strong>Opsiyon:</strong> Bu rezervasyon {{optionText}} tarihine kadar tutulur; o zamana kadar kesinleştirilmezse geçerli değildir.</p>{{/if}}
 <ul>
+{{#if isPriced}}
 {{#if hasRule}}
 <li>Girişten {{rule.freeDays}} gün öncesine kadar yapılan iptalde ödediğiniz tutarın tamamı iade edilir.</li>
 <li>Daha geç iptalde ya da gelmemeniz hâlinde en çok {{rule.nights}} gecelik bedel kesilir; oda yeniden satılırsa kesinti yapılmaz.</li>
@@ -85,8 +86,43 @@ const CONFIRMATION: TemplateDefinition = {
 <li>İptalde ya da gelmemeniz hâlinde kesinti yapılmaz; ödediğiniz tutarın tamamı iade edilir.</li>
 {{/if}}
 <li>Tesis rezervasyonu karşılayamazsa ödediğiniz tutarın tamamını hemen iade eder.</li>
-<li>Bu teyitteki bedel artırılmaz. Girişte bütün misafirlerin kimliği istenir.</li>
+<li>Bu teyitteki bedel artırılmaz.</li>
+{{else}}
+<li>İptal ve değişiklik için acentanıza başvurun.</li>
+{{/if}}
+<li>Girişte bütün misafirlerin kimliği istenir.</li>
 </ul>
+{{> footer}}`,
+};
+
+/** Kontrat özeti: what was agreed with an agency, for its own file. */
+const CONTRACT_SUMMARY: TemplateDefinition = {
+  key: "accommodation.contract-summary",
+  name: "Kontrat özeti",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<div class="hd-boxes">
+${field("Kontrat", "{{contract.code}}", " hd-field--key")}
+${field("Acenta", "{{contract.agency}}", WIDE)}
+${field("Tarih", "{{today | day}}")}
+${field("Adı", "{{contract.name}}", WIDE)}
+${field("Geceler", "{{contract.starts_on | day}} – {{contract.ends_on | day}}", WIDE)}
+${field("Fiyat türü", "{{rate}}", WIDE)}
+${field("Kontenjan", "{{release}}", WIDE)}
+</div>
+{{#if hasPrices}}<p><strong>Gece fiyatları</strong> (KDV dahil, konaklama vergisi hariç; {{pricesFrom | day}} gününden beri geçerli)</p>
+<table class="hd-table">
+<thead><tr><th>Oda tipi</th><th>Pansiyon</th><th>Sezon</th><th class="hd-num">Oda</th><th class="hd-num">Hafta sonu</th><th class="hd-num">Tek kişi</th><th class="hd-num">Ek kişi</th><th class="hd-num">En az gece</th></tr></thead>
+<tbody>
+{{#each prices as line}}
+<tr><td>{{line.type}}</td><td>{{line.board}}</td><td>{{line.season}}</td><td class="hd-num">{{line.price}}</td><td class="hd-num">{{line.weekend}}</td><td class="hd-num">{{line.single}}</td><td class="hd-num">{{line.extra}}</td><td class="hd-num">{{line.minNights}}</td></tr>
+{{/each}}
+</tbody>
+</table>{{/if}}
+{{#if hasSeasons}}<p><strong>Sezonlar:</strong> {{seasons}}</p>{{/if}}
+<p><strong>Çocuk:</strong> {{children}}</p>
+<p><strong>Erken rezervasyon:</strong> {{early}}</p>
 {{> footer}}`,
 };
 
@@ -108,7 +144,7 @@ const REGISTRATION_CARD: TemplateDefinition = {
 </table>
 <p>Araç plakası: ........................</p>
 <p>Değerli eşyanızı saklanması için resepsiyona bırakabilirsiniz. Tesisin yanınızda getirdiğiniz eşyaya ilişkin kanuni sorumluluğu saklıdır.</p>
-<p><strong>Kişisel verileriniz:</strong> Veri sorumlusu {{firm}}, {{company.address}}. Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç). Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz; fatura bilgisi Gelir İdaresi Başkanlığı'na ve mali müşavire gider. 6698 sayılı Kanunun 11. maddesindeki haklarınız için resepsiyondan ayrıntılı metni isteyebilir, yukarıdaki adrese yazabilirsiniz.</p>
+<p><strong>Kişisel verileriniz:</strong> Veri sorumlusu {{firm}}{{#if company.address}}, {{company.address}}{{/if}}. Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç). Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz; fatura bilgisi Gelir İdaresi Başkanlığı'na ve mali müşavire gider. 6698 sayılı Kanunun 11. maddesindeki haklarınız için resepsiyondan ayrıntılı metni isteyebilir, yukarıdaki adrese yazabilirsiniz.</p>
 <p>Okudum, bilgilendirildim.</p>
 <div class="hd-signs"><div><div class="hd-sign__title">Misafir</div><div class="hd-sign__caption">{{signer}}</div></div></div>
 {{> footer}}`,
@@ -231,7 +267,7 @@ const PRIVACY_NOTICE: TemplateDefinition = {
   kind: "report",
   paper: "A4",
   source: `{{> letterhead}}
-<p><strong>Veri sorumlusu:</strong> {{firm}}, {{company.address}}, {{company.phone}}</p>
+<p><strong>Veri sorumlusu:</strong> {{firm}}{{#if company.address}}, {{company.address}}{{/if}}{{#if company.phone}}, {{company.phone}}{{/if}}</p>
 <p><strong>Hangi verileriniz:</strong> Kimlik bilginiz, iletişim bilginiz, konaklama ve ödeme kaydınız.</p>
 <p><strong>Neden ve hangi hukuki sebeple:</strong> Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç).</p>
 <p><strong>Nasıl topluyoruz:</strong> Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz.</p>
@@ -258,6 +294,7 @@ export {
   BREAKFAST_LIST,
   CLEANING_LIST,
   CONFIRMATION,
+  CONTRACT_SUMMARY,
   downPayment,
   FOLIO_STATEMENT,
   GUEST_LIST,

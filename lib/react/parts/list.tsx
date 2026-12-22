@@ -53,6 +53,7 @@ const TabbedList = ({
   tab,
   onTab,
   round = 0,
+  first = [],
   panels = [],
   ...page
 }: {
@@ -63,6 +64,8 @@ const TabbedList = ({
   readonly onTab: (id: string) => void;
   /** Changes when something was saved: the rows are read again. */
   readonly round?: number;
+  /** What stands before the lists (a price list). */
+  readonly first?: readonly Panel[];
   /** The small lists and the rules after the lists. */
   readonly panels?: readonly Panel[];
   readonly testId: string;
@@ -73,6 +76,7 @@ const TabbedList = ({
   const { call } = useEngine();
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const panel = [...first, ...panels].find(({ id }) => id === tab);
   const current = tabs.find(({ id }) => id === tab) ?? (tabs[0] as ListTab);
   const read = async (
     { channel, filters = {}, idOf, sort }: ListTab,
@@ -104,12 +108,38 @@ const TabbedList = ({
     [round]
   );
   const list = useLoad(
-    async () => ({
-      tab: current.id,
-      page: await read(current, LIST_LIMIT, search),
-    }),
-    [current.id, search, round]
+    async () =>
+      panel === undefined
+        ? {
+            tab: current.id,
+            page: await read(current, LIST_LIMIT, search),
+          }
+        : null,
+    [panel?.id ?? current.id, search, round]
   );
+  const items = [
+    ...first.map(({ id, label }) => ({ id, label })),
+    ...tabs.map(({ id, label }) => ({
+      id,
+      label,
+      count: counts.data?.[id] ?? null,
+    })),
+    ...panels.map(({ id, label }) => ({ id, label })),
+  ];
+  const change = (id: string): void => {
+    setSearch("");
+    setPicked(new Set());
+    onTab(id);
+  };
+  if (panel !== undefined)
+    return (
+      <ListPage
+        title={title}
+        tabs={{ items, activeId: panel.id, onChange: change }}
+        panel={panel.content}
+        testId={page.testId}
+      />
+    );
   // The rows of the tab before are another record's: they are not drawn with this one's columns.
   const shown = list.data?.tab === current.id ? list.data.page : null;
   const rows = shown?.rows ?? [];
@@ -145,29 +175,6 @@ const TabbedList = ({
       />
     ),
   };
-  const items = [
-    ...tabs.map(({ id, label }) => ({
-      id,
-      label,
-      count: counts.data?.[id] ?? null,
-    })),
-    ...panels.map(({ id, label }) => ({ id, label })),
-  ];
-  const change = (id: string): void => {
-    setSearch("");
-    setPicked(new Set());
-    onTab(id);
-  };
-  const panel = panels.find(({ id }) => id === tab);
-  if (panel !== undefined)
-    return (
-      <ListPage
-        title={title}
-        tabs={{ items, activeId: panel.id, onChange: change }}
-        panel={panel.content}
-        testId={page.testId}
-      />
-    );
   return (
     <ListPage
       {...page}

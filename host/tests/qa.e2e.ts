@@ -86,6 +86,7 @@ const REPORTS = [
   "Tahsilat ve kasa",
   "Açık hesaplar",
   "Sezon özeti",
+  "Acenta satışları",
 ];
 
 /** Every screen of the engine, with its tabs and dialogs. */
@@ -240,7 +241,31 @@ const ROUTES = [
   {
     name: "Fiyatlar",
     open: { menu: "Fiyatlar" },
-    tabs: ["Fiyatlar", "Ek hizmetler", "Kurallar"],
+    tabs: ["Fiyatlar", "Acenta kontratları", "Ek hizmetler", "Kurallar"],
+  },
+  {
+    name: "Acenta kontratları",
+    open: on("Fiyatlar", /^Acenta kontratları/),
+    dialogs: [dialog("Yeni acenta kontratı")],
+  },
+  {
+    name: "Acenta kontratı",
+    open: opening("Fiyatlar", /^Acenta kontratları/, /Örnek kontrat/),
+    tabs: ["Özet", "Fiyatlar", "Kontenjan", "Kurallar", "Rezervasyonlar"],
+    dialogs: [more("Düzenle"), more("Sonlandır")],
+  },
+  {
+    name: "Acenta kontratı: Kontenjan",
+    open: async (page: QaPage) => {
+      await opening("Fiyatlar", /^Acenta kontratları/, /Örnek kontrat/)(page);
+      await tab(asPage(page), /^Kontenjan/);
+    },
+    dialogs: [dialog("Kontenjan yaz")],
+  },
+  {
+    name: "Acenta",
+    open: opening("Misafirler", /^Acentalar/, /Örnek/),
+    tabs: ["Özet", "Kontratlar", "Hesap"],
   },
   { name: "Raporlar", open: { menu: "Raporlar" } },
   ...REPORTS.map((name) => ({

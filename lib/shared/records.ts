@@ -1,5 +1,6 @@
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
+import { CONTRACT } from "./records/agency";
 import { BOOKING, BOOKING_ROOM } from "./records/bookings";
 import { INVOICE, PAYMENT } from "./records/billing";
 import { FOLIO_RECORD } from "./records/folio";
@@ -21,6 +22,7 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   BLOCK,
   EXTRA,
   PRICE,
+  CONTRACT,
   BOOKING,
   BOOKING_ROOM,
   FOLIO_RECORD,

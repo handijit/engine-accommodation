@@ -7,6 +7,8 @@ type Booking = Readonly<Record<string, unknown>> & {
   readonly phone: string | null;
   readonly email: string | null;
   readonly guest: string | null;
+  readonly contract: string | null;
+  readonly contract_title: string | null;
   readonly arrival_on: string;
   readonly departure_on: string;
   readonly nights: number;
@@ -65,6 +67,10 @@ type BookingRoom = BookingRoomRow & {
 };
 type BookingDetail = {
   readonly booking: Booking;
+  /** The day it was booked on: a contract's early booking discount goes by it. */
+  readonly bookedOn: string;
+  /** The rooms are on the agency's account, not on the guest's. */
+  readonly isAgencyPaid: boolean;
   /** Added to the rooms' price on the account. */
   readonly lodgingTax: number;
   readonly rooms: readonly BookingRoom[];
@@ -75,6 +81,10 @@ type TypePlace = {
   readonly name: string;
   readonly roomCount: number;
   readonly free: number;
+  /** What an agency's contract has left of its own rooms; null: it has no number. */
+  readonly allotment: number | null;
+  /** Nothing is left but what the agencies keep. */
+  readonly isHeld: boolean;
   readonly issue: string | null;
   readonly prices: readonly {
     readonly board: string;

@@ -7,6 +7,8 @@ import type {
 } from "@handijitcom/engine-accommodation";
 import type { CompanyClock } from "@handijitcom/engine-kit/sqlite";
 
+import { holdsOf } from "./allotment";
+
 /** The rooms and what takes them, as the pure rules (`shared/rules/occupancy`) read them. */
 type House = {
   /** Every room, and all that may meet some days. */
@@ -38,6 +40,7 @@ const createHouse = (
 ): House => ({
   planOf: ({ arrivalOn, departureOn }) => ({
     today: clock.today(),
+    holds: holdsOf(db, { arrivalOn, departureOn }, clock.today()),
     rooms: (
       db
         .prepare(

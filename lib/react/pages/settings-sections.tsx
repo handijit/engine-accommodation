@@ -1,5 +1,5 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { WholeNumberInput, WriteButton } from "@handijitcom/app-kit/react";
+import { WriteButton } from "@handijitcom/app-kit/react";
 import {
   RecordListSettings,
   useEngine,
@@ -31,6 +31,8 @@ import { Fragment, useState } from "react";
 
 import { act, labelIn, moneyText } from "../kit";
 import type { Page } from "../kit";
+import { rateIssues, RateRows } from "../parts/rate-rows";
+import type { RateRow } from "../parts/rate-rows";
 
 type ExtraRow = {
   readonly id: string;
@@ -347,13 +349,6 @@ const useWeekendSettings = (): SettingsSectionState => {
   };
 };
 
-/** A child's row as it is typed. */
-type RateRow = {
-  readonly key: string;
-  readonly to: string;
-  readonly percent: string;
-};
-
 /** Çocuk fiyatı: what a child of an age pays of an extra person's price. */
 const useChildSettings = (): SettingsSectionState => {
   const key = "pricing.childRates";
@@ -373,88 +368,31 @@ const useChildSettings = (): SettingsSectionState => {
     }),
     check: (rows) =>
       Object.fromEntries(
-        rows.flatMap((row, index) =>
-          (["to", "percent"] as const).flatMap((field) =>
-            row[field] === ""
-              ? [[`${key}.${String(index)}.${field}`, "Bir sayı yazın."]]
-              : []
-          )
-        )
+        Object.entries(
+          rateIssues(rows, {
+            to: "Bir sayı yazın.",
+            percent: "Bir sayı yazın.",
+          })
+        ).map(([field, message]) => [`${key}.${field}`, message])
       ),
   });
-  const rows = settings.form ?? [];
-  const change = (index: number, patch: Partial<RateRow>): void =>
-    settings.setForm(
-      rows.map((row, at) => (at === index ? { ...row, ...patch } : row))
-    );
   return {
     isDirty: settings.isDirty,
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <FormGrid>
-        <FormGridItem span={12}>
-          <p>
-            Çocuk, ek kişi fiyatının yazdığınız yüzdesini öder; 0 ücretsizdir.
-            Yazdığınız yaşlardan büyük çocuk yetişkin gibi hesaplanır.
-          </p>
-        </FormGridItem>
-        {rows.map((row, index) => (
-          <Fragment key={row.key}>
-            {(
-              [
-                ["to", "Şu yaşa kadar (dahil)", "yaş"],
-                ["percent", "Ek kişi fiyatının", "%"],
-              ] as const
-            ).map(([field, label, unit]) => (
-              <FormGridItem key={field} span={4}>
-                <Field
-                  label={label}
-                  error={settings.errors[`${key}.${String(index)}.${field}`]}
-                >
-                  {(props) => (
-                    <WholeNumberInput
-                      {...props}
-                      unit={unit}
-                      value={row[field]}
-                      onChange={(value) => change(index, { [field]: value })}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-            ))}
-            <FormGridItem span={4}>
-              <div className="accommodation-season-end">
-                <WriteButton
-                  type="button"
-                  variant={UIVariant.SECONDARY}
-                  size={UISize.XSMALL}
-                  aria-label={`${row.to} yaş satırını kaldır`}
-                  onClick={() =>
-                    settings.setForm(rows.filter((_, at) => at !== index))
-                  }
-                >
-                  Kaldır
-                </WriteButton>
-              </div>
-            </FormGridItem>
-          </Fragment>
-        ))}
-        <FormGridItem span={12}>
-          <WriteButton
-            type="button"
-            variant={UIVariant.SECONDARY}
-            onClick={() =>
-              settings.setForm([
-                ...rows,
-                { key: crypto.randomUUID(), to: "", percent: "" },
-              ])
-            }
-          >
-            Yaş aralığı ekle
-          </WriteButton>
-        </FormGridItem>
-      </FormGrid>
+      <RateRows
+        about="Çocuk, ek kişi fiyatının yazdığınız yüzdesini öder; 0 ücretsizdir. Yazdığınız yaşlardan büyük çocuk yetişkin gibi hesaplanır."
+        rows={settings.form ?? []}
+        of="age"
+        toLabel="Şu yaşa kadar (dahil)"
+        percentLabel="Ek kişi fiyatının"
+        addLabel="Yaş aralığı ekle"
+        errorOf={(index, field) =>
+          settings.errors[`${key}.${String(index)}.${field}`]
+        }
+        onChange={settings.setForm}
+      />
     ),
   };
 };

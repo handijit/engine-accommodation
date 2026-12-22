@@ -1,3 +1,4 @@
+import { hasAgencies } from "@handijitcom/engine-accommodation";
 import { SAMPLE_CHANNELS } from "@handijitcom/engine-kit";
 import { moduleTables, sampleOps } from "@handijitcom/engine-kit/sqlite";
 import type {
@@ -37,7 +38,17 @@ const WRITTEN_BY_THE_NIGHT: Readonly<Record<string, string>> = {
 
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
-  { clock, data, days, operations, ops, services, undo }: AccommodationWorld,
+  {
+    clock,
+    data,
+    days,
+    operations,
+    ops,
+    program,
+    services,
+    setting,
+    undo,
+  }: AccommodationWorld,
   script: SampleScript<SampleExtra>,
   folios: Folios,
   keeping: Housekeeping,
@@ -59,6 +70,9 @@ const sampleModule = (
         data.db.prepare("SELECT 1 FROM treasury_session LIMIT 1").get() ===
         undefined,
       isKept: keeping.isOn,
+      isAgencyOn: () =>
+        program.isModuleOn("agency") &&
+        hasAgencies(setting("core.businessType")),
     },
     alsoCleared: () =>
       Object.fromEntries(
@@ -71,6 +85,7 @@ const sampleModule = (
     keep: {
       parts: [
         ["accommodation_guest", "account_id"],
+        ["accommodation_allotment", "contract_id"],
         ["accommodation_booking_room", "booking_id"],
         ["accommodation_stay", "booking_room_id"],
         ["accommodation_stay_guest", "stay_id"],

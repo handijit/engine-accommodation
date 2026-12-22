@@ -1,5 +1,6 @@
 import { addDays } from "@handijitcom/date";
 
+import type { Hold } from "./contract";
 import { nightsOf } from "./nights";
 import type { StayDays } from "./nights";
 
@@ -24,12 +25,16 @@ type Take = StayDays & {
 type HousePlan = {
   readonly rooms: readonly HouseRoom[];
   readonly takes: readonly Take[];
+  /** What the agencies' contracts still keep of the nights. */
+  readonly holds: readonly Hold[];
   readonly today: string;
 };
 
 type Asked = StayDays & {
   /** The booking room being changed: it does not stand in its own way. */
   readonly except?: string;
+  /** The contract it is sold by: what that keeps is its own. */
+  readonly contract?: string | null;
 };
 
 /** The day a room is free again; guests who should have left by today have it tonight too. */
@@ -52,13 +57,18 @@ const roomConflicts = (
 /**
  * How many rooms of a type are left on each night (section 3.4/2): those sold and not taken by
  * their number, less the bookings that wait for a room. A booking given a room of another type
- * takes that room's place and leaves its own type's. Below zero the type is sold twice.
+ * takes that room's place and leaves its own type's. Below zero the type is sold twice. What the
+ * agencies' contracts keep is not left for others (`held`), but never sells a type twice.
  */
 const freeByNight = (
   typeId: string,
   asked: Asked,
-  { rooms, takes, today }: HousePlan
-): readonly { readonly on: string; readonly free: number }[] => {
+  { holds, rooms, takes, today }: HousePlan
+): readonly {
+  readonly on: string;
+  readonly free: number;
+  readonly held: number;
+}[] => {
   const ofType = rooms.filter(
     (room) => room.typeId === typeId && room.isSellable
   );
@@ -67,13 +77,20 @@ const freeByNight = (
     const night = { arrivalOn: on, departureOn: addDays(on, 1) };
     const now = met.filter((take) => meets(take, night, today));
     const taken = new Set(now.map(({ roomId }) => roomId));
-    return {
-      on,
-      free:
-        ofType.filter(({ id }) => !taken.has(id)).length -
-        now.filter((take) => take.roomId === null && take.typeId === typeId)
-          .length,
-    };
+    const left =
+      ofType.filter(({ id }) => !taken.has(id)).length -
+      now.filter((take) => take.roomId === null && take.typeId === typeId)
+        .length;
+    const kept = holds
+      .filter(
+        (hold) =>
+          hold.on === on &&
+          hold.typeId === typeId &&
+          hold.contractId !== asked.contract
+      )
+      .reduce((sum, hold) => sum + hold.rooms, 0);
+    const held = Math.min(kept, Math.max(0, left));
+    return { on, free: left - held, held };
   });
 };
 

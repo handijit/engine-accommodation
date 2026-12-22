@@ -3,10 +3,10 @@ import type { Row } from "@handijitcom/data";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
 import {
   accommodationError,
+  freeByNight,
   nightCount,
   nightsOf,
   roomConflicts,
-  soldOutNights,
 } from "@handijitcom/engine-accommodation";
 import type {
   BoardCode,
@@ -16,6 +16,8 @@ import type {
 
 import { EngineError } from "@handijitcom/engine-kit";
 
+import { allotmentLeft } from "./allotment";
+import { contractForSale } from "./contracts";
 import { refuseClosed } from "./days";
 import { refuseTaken } from "./modules/rooms";
 import { quoteStay, typeOf } from "./quote";
@@ -38,6 +40,8 @@ type BookingHead = {
   readonly phone: string;
   readonly email: string;
   readonly guest: string | null;
+  /** The agency's contract it is sold by; null: the house's own prices. */
+  readonly contract: string | null;
   readonly channel: string;
   readonly voucherNo: string;
   readonly segment: string;
@@ -76,13 +80,23 @@ type BookingRow = Row & {
   readonly contact_name: string;
   readonly phone_e164: string;
   readonly cancel_reason: string;
+  readonly contract_id: string | null;
+  readonly commission_pct: number;
+  readonly booked_at: string;
   readonly has_folio: number;
+};
+/** What a booking's rooms are sold by. */
+type Terms = {
+  readonly contract: string | null;
+  readonly bookedOn: string;
 };
 
 type Bookings = {
   readonly create: (head: BookingHead, rooms: readonly RoomRequest[]) => string;
   readonly update: (id: string, version: number, patch: Row) => void;
   readonly need: (id: string) => BookingRow;
+  /** Sells the booking by another contract, or by none: its rooms are priced again. */
+  readonly sellBy: (id: string, contract: string | null) => void;
   readonly rowsOf: (booking: string) => readonly BookingRoomRow[];
   readonly needRoom: (id: string) => BookingRoomRow;
   /** A room as it stands, as the request that would make it. */
@@ -121,22 +135,47 @@ const createBookings = (world: AccommodationWorld): Bookings => {
   const refuseSoldOut = (
     typeId: string,
     days: StayDays,
-    { overbookReason }: Pick<RoomRequest, "overbookReason">,
+    contract: string | null,
     except?: string,
-    held: readonly string[] = []
+    had: readonly string[] = []
   ): void => {
-    if (overbookReason !== "") return;
-    const full = soldOutNights(
+    const full = freeByNight(
       typeId,
-      { ...days, ...(except === undefined ? {} : { except }) },
+      { ...days, contract, ...(except === undefined ? {} : { except }) },
       house.planOf(days)
-    ).filter((night) => !held.includes(night));
+    ).filter(({ free, on }) => free <= 0 && !had.includes(on));
     if (full.length > 0)
       throw accommodationError(
         "BLOCKED",
-        `${typeOf(world, typeId)["name"] as string}: bu tarihlerde boş oda yok. Yine de satacaksanız nedenini yazın.`,
+        `${typeOf(world, typeId)["name"] as string}: ${
+          full.every(({ held }) => held > 0)
+            ? "bu tarihlerde kalan odalar acentaların kontenjanında"
+            : "bu tarihlerde boş oda yok"
+        }. Yine de satacaksanız nedenini yazın.`,
         "overbookReason",
-        { reason: "soldOut", nights: full }
+        { reason: "soldOut", nights: full.map(({ on }) => on) }
+      );
+  };
+  /** Refuses a contract's booking on the nights its rooms of the type are sold. */
+  const refuseOverAllotment = (
+    contract: string,
+    roomType: string,
+    days: StayDays,
+    except?: string,
+    had: readonly string[] = []
+  ): void => {
+    const full = allotmentLeft(
+      data.db,
+      { contract, roomType },
+      days,
+      except
+    ).filter(({ left, on }) => left <= 0 && !had.includes(on));
+    if (full.length > 0)
+      throw accommodationError(
+        "BLOCKED",
+        `${typeOf(world, roomType)["name"] as string}: acentanın bu tarihlerdeki kontenjanı dolu. Yine de satacaksanız nedenini yazın.`,
+        "overbookReason",
+        { reason: "allotment", nights: full.map(({ on }) => on) }
       );
   };
 
@@ -171,6 +210,7 @@ const createBookings = (world: AccommodationWorld): Bookings => {
   /** A room request as its row; `previous` is the room being changed. */
   const place = (
     { manual, overbookReason, ...asked }: RoomRequest,
+    { contract, bookedOn }: Terms,
     previous: BookingRoomRow | null = null
   ): Row => {
     const { arrivalOn, departureOn, adults, childAges, board, roomType } =
@@ -192,19 +232,31 @@ const createBookings = (world: AccommodationWorld): Bookings => {
         : previous.room_id === null
           ? previous.room_type_id
           : roomTypeOf(previous.room_id, true);
+    const had =
+      previous === null
+        ? []
+        : nightsOf({
+            arrivalOn: previous.arrival_on,
+            departureOn: previous.departure_on,
+          });
     if (nightCount(ahead) > 0) {
-      refuseSoldOut(
-        takenType,
-        ahead,
-        { overbookReason },
-        previous?.id,
-        previous !== null && oldType === takenType
-          ? nightsOf({
-              arrivalOn: previous.arrival_on,
-              departureOn: previous.departure_on,
-            })
-          : []
-      );
+      if (overbookReason === "") {
+        refuseSoldOut(
+          takenType,
+          ahead,
+          contract,
+          previous?.id,
+          oldType === takenType ? had : []
+        );
+        if (contract !== null)
+          refuseOverAllotment(
+            contract,
+            roomType,
+            ahead,
+            previous?.id,
+            previous?.room_type_id === roomType ? had : []
+          );
+      }
       if (room !== null)
         refuseTaken(
           roomConflicts(
@@ -265,6 +317,8 @@ const createBookings = (world: AccommodationWorld): Bookings => {
               board,
               adults,
               childAges,
+              contract,
+              bookedOn,
             }).nights.map(
               ({ on, amount }) =>
                 kept.find((night) => night.on === on) ?? { on, amount }
@@ -291,6 +345,17 @@ const createBookings = (world: AccommodationWorld): Bookings => {
     };
   };
 
+  const requestOf: Bookings["requestOf"] = (row) => ({
+    roomType: row.room_type_id,
+    room: row.room_id,
+    arrivalOn: row.arrival_on,
+    departureOn: row.departure_on,
+    adults: row.adults,
+    childAges: JSON.parse(row.child_ages_json) as number[],
+    board: row.board_code,
+    manual: null,
+    overbookReason: "",
+  });
   const rowsOf: Bookings["rowsOf"] = (booking) =>
     rooms.list({
       where: "booking_id = ?",
@@ -303,10 +368,23 @@ const createBookings = (world: AccommodationWorld): Bookings => {
       throw accommodationError("NOT_FOUND", "Rezervasyon bulunamadı.");
     return row;
   };
+  const termsOf = ({ booked_at: at, contract_id: contract }: BookingRow) => ({
+    contract,
+    bookedOn: world.wallTime(at).slice(0, 10),
+  });
   const addRoom: Bookings["addRoom"] = (booking, request) =>
-    rooms.insert({ booking_id: booking, status: "active", ...place(request) })[
-      "id"
-    ] as string;
+    rooms.insert({
+      booking_id: booking,
+      status: "active",
+      ...place(request, termsOf(need(booking))),
+    })["id"] as string;
+  /** What a booking keeps of the contract it is sold by. */
+  const soldBy = (contract: string | null): Row => ({
+    contract_id: contract,
+    commission_pct:
+      contract === null ? 0 : contractForSale(world, contract).commission,
+    ...(contract === null ? {} : { channel: "agency" }),
+  });
 
   const settle: Bookings["settle"] = (booking, reason) => {
     const head = need(booking);
@@ -358,6 +436,7 @@ const createBookings = (world: AccommodationWorld): Bookings => {
         email: head.email,
         voucher_no: head.voucherNo,
         channel: head.channel,
+        ...soldBy(head.contract),
         segment: head.segment,
         group_name: head.groupName,
         option_until: head.optionUntil,
@@ -380,6 +459,52 @@ const createBookings = (world: AccommodationWorld): Bookings => {
       heads.update(id, version, patch);
     },
     need,
+    sellBy: (id, contract) => {
+      const head = need(id);
+      const all = rowsOf(id);
+      if (
+        head.has_folio === 1 ||
+        !all.some(({ status }) => status === "active")
+      )
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Hesabı açılmış rezervasyonun kontratı değişmez; oda ücretini kimin ödeyeceğini hesabından seçin.",
+          "contract"
+        );
+      heads.update(id, head.version, soldBy(contract));
+      const terms = termsOf(need(id));
+      for (const row of all) {
+        if (row.status !== "active") continue;
+        const days = {
+          arrivalOn: row.arrival_on,
+          departureOn: row.departure_on,
+        };
+        if (
+          contract !== null &&
+          row.overbook_reason === "" &&
+          allotmentLeft(
+            data.db,
+            { contract, roomType: row.room_type_id },
+            days,
+            row.id
+          ).some(({ left }) => left <= 0)
+        )
+          throw accommodationError(
+            "CONFLICT",
+            "Bu kontratın o gecelerdeki kontenjanı dolu; önce kontratın kontenjanını artırın.",
+            "contract",
+            { reason: "allotment" }
+          );
+        // An agreed price stays; the others are read from the list anew.
+        if (row.price_manual === 0)
+          rooms.update(
+            row.id,
+            row.version,
+            place(requestOf(row), terms, { ...row, nights_json: "[]" })
+          );
+      }
+      settle(id);
+    },
     rowsOf,
     needRoom: (id) => {
       const row = rooms.get(id) as BookingRoomRow | null | undefined;
@@ -390,19 +515,10 @@ const createBookings = (world: AccommodationWorld): Bookings => {
         );
       return row;
     },
-    requestOf: (row) => ({
-      roomType: row.room_type_id,
-      room: row.room_id,
-      arrivalOn: row.arrival_on,
-      departureOn: row.departure_on,
-      adults: row.adults,
-      childAges: JSON.parse(row.child_ages_json) as number[],
-      board: row.board_code,
-      manual: null,
-      overbookReason: "",
-    }),
+    requestOf,
     addRoom,
-    planChange: (row, request) => place(request, row),
+    planChange: (row, request) =>
+      place(request, termsOf(need(row.booking_id)), row),
     updateRoom: (row, patch) => {
       rooms.update(row.id, row.version, patch);
     },

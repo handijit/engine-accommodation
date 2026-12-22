@@ -1,3 +1,4 @@
+import { hasAgencies } from "@handijitcom/engine-accommodation";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
@@ -19,12 +20,17 @@ const dashboardModule = (
   keeping: Pick<Housekeeping, "isOn">,
   closing: Pick<Closing, "waiting">
 ): OperationTable => {
-  const { clock, db, operations, outputs, program } = world;
+  const { clock, db, operations, outputs, program, setting } = world;
   const definitions = accommodationReports(world);
   registerReportFunctions(db.raw);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => definitions,
+    // Only a hotel sells through agencies.
+    definitions: () =>
+      definitions.filter(
+        ({ group }) =>
+          group !== "agency" || hasAgencies(setting("core.businessType"))
+      ),
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
     today: clock.today,

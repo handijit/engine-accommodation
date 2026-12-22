@@ -486,6 +486,9 @@ const staysModule = (
             room,
           });
           const card = cardOf(row.booking_id, given[0] as GuestInput);
+          // An agency's rooms go on its own account from the first night.
+          if (bookings.need(row.booking_id).contract_id !== null)
+            folios.ensure(row.booking_id);
           const stay = stays.insert({
             booking_room_id: row.id,
             room_id: room,

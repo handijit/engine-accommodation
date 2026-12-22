@@ -2,6 +2,7 @@
 // hold of a house (engine document section 3.4).
 import {
   freeByNight,
+  lessShare,
   lodgingTax,
   nightsOf,
 } from "@handijitcom/engine-accommodation";
@@ -21,12 +22,19 @@ type World = {
   readonly types: readonly string[];
   readonly rooms: readonly string[];
   readonly company: string;
+  /** Two contracts of one agency: a net one, and one with a share and an early discount. */
+  readonly contracts: readonly string[];
   readonly staff: readonly string[];
 };
 type Id = { readonly id: string };
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+
+const dayFrom = (offset: number): string =>
+  new Date(Date.parse(`${DAY}T00:00:00Z`) + offset * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 
 const setup = (): World => {
   const clock = { now: Date.parse(`${DAY}T09:00:00Z`) };
@@ -70,6 +78,50 @@ const setup = (): World => {
     kind: "company",
     phone: null,
   });
+  const agency = save("party.account", {
+    name: "Örnek Tur",
+    kind: "agency",
+    phone: null,
+  });
+  const contracts = ["net", "commission"].map((mode, index) => {
+    const contract = save("agency.contract", {
+      account: agency,
+      name: mode,
+      starts_on: DAY,
+      ends_on: dayFrom(90),
+      rate_mode: mode,
+      commission_pct: index === 0 ? null : 1_234,
+      release_days: 2,
+    });
+    const list = host.call<Id & { version: number }>("pricing.tariff.save", {
+      contract,
+      effectiveFrom: DAY,
+      lines: types.map((roomTypeId) => ({
+        roomTypeId,
+        board: "BB",
+        season: null,
+        price: 250_001 + index,
+        weekend: null,
+        single: null,
+        extra: 90_001,
+        minNights: 1,
+      })),
+    });
+    host.call("pricing.tariff.publish", {
+      revision: list.id,
+      version: list.version,
+    });
+    host.call("agency.contract.activate", { contract });
+    if (index === 1)
+      host.call("agency.contract.terms", {
+        contract,
+        version: host.call<{ version: number }>("agency.contract:get", contract)
+          .version,
+        childRates: [],
+        earlyBooking: [{ until: dayFrom(3), percent: 7 }],
+      });
+    return contract;
+  });
   const staff = ["Ayla", "Nur"].map((name) =>
     save("staff.employee", { name, title: "Kat görevlisi" })
   );
@@ -81,6 +133,7 @@ const setup = (): World => {
     types,
     rooms,
     company,
+    contracts,
   };
 };
 
@@ -157,11 +210,41 @@ const STEPS: Readonly<Record<string, Step>> = {
     attempt(world, "bookings.create", {
       contactName: "Ali Can",
       channel: "phone",
+      contract: random.chance(0.3) ? random.pick(world.contracts) : null,
       optionUntil: random.chance(0.2) ? `${dayAt(world, 1)}T18:00` : null,
       rooms: Array.from({ length: random.int(1, 2) }, () =>
         room(world, random)
       ),
     });
+  },
+  "bookings.booking:save": (world, random) => {
+    const row = pickRow<Id & { version: number }>(
+      world,
+      random,
+      "SELECT id, version FROM accommodation_booking WHERE deleted_at IS NULL"
+    );
+    if (row !== undefined)
+      attempt(world, "bookings.booking:save", {
+        ...row,
+        contract: random.pick([...world.contracts, null]),
+      });
+  },
+  "agency.allotment.setRange": (world, random) => {
+    const from = random.int(0, 6);
+    attempt(world, "agency.allotment.setRange", {
+      contract: random.pick(world.contracts),
+      roomType: random.pick(world.types),
+      from: dayAt(world, from),
+      to: dayAt(world, from + random.int(0, 3)),
+      rooms: random.pick([null, 0, 1, 2]),
+    });
+  },
+  "agency.contract.turn": (world, random) => {
+    attempt(
+      world,
+      random.pick(["agency.contract.end", "agency.contract.activate"]),
+      { contract: random.pick(world.contracts) }
+    );
   },
   "bookings.assignRoom": (world, random) => {
     const row = pickRow<Id>(
@@ -590,6 +673,40 @@ const INVARIANTS: readonly {
     },
   },
   {
+    name: "a room is written with its agency's share, by who pays it",
+    check: (world) => {
+      // A night on the agency's own account is the net of what the booking says; on any other
+      // account it is the whole.
+      const nights = readAll<{
+        id: string;
+        amount: number;
+        own: number;
+        share: number;
+        gross: number;
+      }>(
+        world,
+        `SELECT l.id AS id, l.amount AS amount, b.commission_pct AS share,
+           COALESCE(f.account_id = c.account_id, 0) AS own,
+           (SELECT json_extract(n.value, '$.amount') FROM json_each(r.nights_json) n
+             WHERE json_extract(n.value, '$.on') = l.night_on) AS gross
+         FROM accommodation_folio_line l
+         JOIN accommodation_folio f ON f.id = l.folio_id
+         JOIN accommodation_booking_room r ON r.id = l.source_id
+         JOIN accommodation_booking b ON b.id = r.booking_id
+         LEFT JOIN accommodation_agency_contract c ON c.id = b.contract_id
+         WHERE l.about = 'room' AND l.kind = 'room' AND l.reverses_id IS NULL
+           AND b.contract_id IS NOT NULL
+           AND l.id NOT IN (SELECT reverses_id FROM accommodation_folio_line WHERE reverses_id IS NOT NULL)`
+      );
+      for (const { amount, gross, id, own, share } of nights)
+        if (gross !== null)
+          expect(
+            [gross, lessShare(gross, share)],
+            `${id} ${String(own)}`
+          ).toContain(amount);
+    },
+  },
+  {
     // Section 3.4/7.
     name: "who is in the house is known, and told of once",
     check: (world) => {
@@ -785,12 +902,16 @@ it("keeps every random house whole", () => {
     })
   ).toEqual([]);
   expect([...done].sort()).toEqual([
+    "agency.allotment.setRange",
+    "agency.contract.activate",
+    "agency.contract.end",
     "billing.collect",
     "billing.collect.reverse",
     "billing.invoice.issue",
     "billing.refund",
     "bookings.assignRoom",
     "bookings.autoAssign",
+    "bookings.booking:save",
     "bookings.cancel",
     "bookings.cancelRoom",
     "bookings.changeRoom",

@@ -24,6 +24,7 @@ import {
 import {
   accommodationError,
   BOOKING,
+  CONTRACT,
   FOLIO_RECORD,
   GUEST,
   ID_KINDS,
@@ -32,12 +33,15 @@ import {
   nightCount,
   OUTPUT_NAMES,
   ROOM_TASKS,
+  tariffLines,
   withLodgingTax,
 } from "@handijitcom/engine-accommodation";
 import type {
   AgreedNight,
   CancelRule,
+  ChildRate,
   LodgingTaxRate,
+  Season,
 } from "@handijitcom/engine-accommodation";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { formatPhoneInput } from "@handijitcom/tr";
@@ -49,6 +53,8 @@ import type { Folios } from "./folios";
 import { LODGING_TAX_CODE, SALES_INVOICE } from "./invoicing";
 import { money, shownDay } from "./money";
 import { boardLabel } from "./quote";
+import { needContract } from "./contracts";
+import { priceList } from "./modules/pricing";
 import { boardOf } from "./modules/housekeeping";
 import { roomTitle } from "./modules/rooms";
 import { debtLine, STATEMENT_SOURCES } from "./statement";
@@ -57,6 +63,7 @@ import {
   AUDIT_REPORT,
   CLEANING_LIST,
   CONFIRMATION,
+  CONTRACT_SUMMARY,
   downPayment,
   FOLIO_STATEMENT,
   GUEST_LIST,
@@ -320,6 +327,8 @@ const registerOutputs = (
         .ofBooking(id)
         .reduce((sum, folio) => sum + folio.paid, 0);
       const until = booking["option_until"] as string | null;
+      // What the house agreed with the agency is not the guest's to read.
+      const isPriced = !folios.isAgencyPaid(id);
       return {
         company,
         ...firmOf(company),
@@ -332,7 +341,8 @@ const registerOutputs = (
         },
         checkIn: setting<string>("core.checkInTime"),
         checkOut: setting<string>("core.checkOutTime"),
-        rooms,
+        rooms: rooms.map((room) => ({ ...room, isPriced })),
+        isPriced,
         total,
         paid,
         left: total - paid,
@@ -342,6 +352,83 @@ const registerOutputs = (
             : `${shownDay(until.slice(0, 10))} ${until.slice(11)}`,
         hasRule: rule !== null,
         rule: rule ?? {},
+      };
+    },
+  });
+  outputs.register({
+    code: "contract-summary",
+    layouts: { A4: CONTRACT_SUMMARY },
+    title: (id) =>
+      `${nameOf("contract-summary")} ${needContract(world, id).code}`,
+    data: (id, company) => {
+      const { childRates, commission, early, releaseDays } = needContract(
+        world,
+        id
+      );
+      const { current } = priceList(world, id);
+      const lines = tariffLines(current?.rows ?? []);
+      const seasons = setting<readonly Season[]>("pricing.seasons");
+      const used = seasons.filter(({ code }) =>
+        lines.some(({ season }) => season === code)
+      );
+      const price = (amount: number | null): string =>
+        amount === null ? "–" : money(amount);
+      const rates =
+        childRates.length > 0
+          ? childRates
+          : setting<readonly ChildRate[]>("pricing.childRates");
+      return {
+        company,
+        ...heading("contract-summary"),
+        today: clock.today(),
+        contract: need(CONTRACT.id, id, "Acenta kontratı bulunamadı."),
+        rate:
+          commission === 0
+            ? "Net: acenta aşağıdaki fiyatı öder"
+            : `Komisyonlu: fiyattan %${(commission / 100).toLocaleString("tr-TR")} düşülür`,
+        release: `Satılmayan oda ${String(releaseDays)} gün önce genel satışa döner`,
+        hasPrices: lines.length > 0,
+        pricesFrom: current?.effectiveFrom ?? null,
+        prices: lines.map((line) => ({
+          type: (typeName.get(line.roomTypeId) as { name: string }).name,
+          board: boardLabel(line.board),
+          season:
+            used.find(({ code }) => code === line.season)?.name ??
+            (used.length === 0 ? "Her gün" : "Sezon dışı"),
+          price: price(line.price),
+          weekend: price(line.weekend),
+          single: price(line.single),
+          extra: price(line.extra),
+          minNights: line.minNights,
+        })),
+        hasSeasons: used.length > 0,
+        seasons: used
+          .map(
+            ({ from, name, to }) =>
+              `${name} ${shownDay(from)} – ${shownDay(to)}`
+          )
+          .join(", "),
+        children:
+          rates.length === 0
+            ? "Ek kişi gibi hesaplanır."
+            : `${[...rates]
+                .sort((one, other) => one.to - other.to)
+                .map(({ percent, to }) =>
+                  percent === 0
+                    ? `${String(to)} yaşa kadar ücretsiz`
+                    : `${String(to)} yaşa kadar ek kişi fiyatından %${String(percent)}`
+                )
+                .join(", ")}.`,
+        early:
+          early.length === 0
+            ? "Yok."
+            : `${[...early]
+                .sort((one, other) => one.until.localeCompare(other.until))
+                .map(
+                  ({ percent, until }) =>
+                    `${shownDay(until)} gününe kadar yapılan rezervasyonda %${String(percent)}`
+                )
+                .join(", ")}.`,
       };
     },
   });

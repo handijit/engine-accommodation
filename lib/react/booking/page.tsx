@@ -30,6 +30,7 @@ import {
   Button,
   DataTable,
   FormGrid,
+  Select,
   StatusBadge,
   toast,
   UISize,
@@ -51,6 +52,7 @@ import {
   useOpen,
   wallText,
 } from "../kit";
+import { useContracts } from "../pages/contracts";
 import type { Route } from "../routes";
 import {
   AddRoomDialog,
@@ -62,6 +64,7 @@ import { AddSleeperDialog } from "../stay/add-sleeper";
 import { CheckOutDialog } from "../stay/check-out";
 import { BookingAccounts } from "./accounts";
 import { EndDialog } from "./end";
+import { useHouse } from "./house";
 import { partyText } from "./stay";
 import type { Booking, BookingDetail, BookingRoom } from "./types";
 
@@ -71,7 +74,9 @@ const bookingMessage = (
   rooms: readonly BookingRoom[],
   /** With the lodging tax: what the guest will pay. */
   total: number,
-  address: string | null
+  address: string | null,
+  /** The agency pays the rooms: their price is not the guest's to read. */
+  isAgencyPaid: boolean
 ): MessageTo => {
   const reservation = {
     kind: "reservation",
@@ -86,6 +91,8 @@ const bookingMessage = (
     kind: "directions",
     values: { giriş: formatDay(row.arrival_on), adres: address },
   };
+  // The ready text says the price; the guest of an agency gets none of the house's.
+  const told = isAgencyPaid ? [] : [reservation];
   const thanks = { kind: "thanks", values: {} };
   return {
     name: row.contact_name,
@@ -94,8 +101,8 @@ const bookingMessage = (
       row.state === "checked_out"
         ? [thanks]
         : row.state === "in_house"
-          ? [thanks, reservation]
-          : [reservation, directions],
+          ? [thanks, ...told]
+          : [...told, directions],
   };
 };
 
@@ -287,6 +294,17 @@ const BookingPage = ({
                           {moneyText(row.total + tax)}
                         </Fact>
                       )}
+                      {row.contract_title !== null && (
+                        <Fact label="Kontrat">
+                          <Reference
+                            text={row.contract_title}
+                            onOpen={open("contract", row.contract)}
+                          />
+                        </Fact>
+                      )}
+                      {load.data?.isAgencyPaid === true && (
+                        <Fact label="Oda ücreti">Acenta öder</Fact>
+                      )}
                       <Fact label="Nereden geldi">
                         {labelIn(CHANNELS, row.channel)}
                       </Fact>
@@ -380,32 +398,21 @@ const BookingPage = ({
         ]}
       />
       {row === null || dialog === null ? null : dialog.kind === "edit" ? (
-        <ProgramRecordDialog
-          record="booking"
-          row={row}
-          fields={
-            row.state === "option" || row.state === "expired"
-              ? FORM_FIELDS.bookingOption
-              : FORM_FIELDS.bookingHead
-          }
-          title={`Rezervasyonu düzenle · ${row.contact_name}`}
-          description="Tarih, kişi ve oda, Odalar sekmesinden değişir."
-          onClose={close}
-          onSaved={changed}
-        />
+        <HeadDialog row={row} onClose={close} onSaved={changed} />
       ) : dialog.kind === "message" ? (
         <Message
           to={bookingMessage(
             row,
             rooms,
             row.total + tax,
-            company.data?.address ?? null
+            company.data?.address ?? null,
+            load.data?.isAgencyPaid === true
           )}
           onClose={close}
         />
       ) : dialog.kind === "add" ? (
         <AddRoomDialog
-          booking={{ id, name: row.contact_name }}
+          of={load.data as BookingDetail}
           like={rooms[0] as BookingRoom}
           onClose={close}
           onSaved={changed}
@@ -492,12 +499,69 @@ const BookingPage = ({
         />
       ) : dialog.kind === "change" ? (
         <ChangeRoomDialog
+          of={load.data as BookingDetail}
           room={dialog.room}
           onClose={close}
           onSaved={changed}
         />
       ) : null}
     </>
+  );
+};
+
+/** Düzenle: who called and how it came; the contract only where agencies sell. */
+const HeadDialog = ({
+  row,
+  onClose,
+  onSaved,
+}: {
+  readonly row: Booking;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement | null => {
+  const house = useHouse();
+  const contracts = useContracts(house?.hasAgencies === true);
+  if (house === null) return null;
+  const fields =
+    row.state === "option" || row.state === "expired"
+      ? FORM_FIELDS.bookingOption
+      : FORM_FIELDS.bookingHead;
+  // The contract it is sold by may be over; it is still its own.
+  const own =
+    row.contract === null ||
+    contracts.rows.some(({ id }) => id === row.contract)
+      ? []
+      : [{ value: row.contract, label: row.contract_title ?? "" }];
+  const options = [
+    { value: "", label: "Kontratsız, genel fiyat" },
+    ...own,
+    ...contracts.options,
+  ];
+  return (
+    <ProgramRecordDialog
+      record="booking"
+      row={row}
+      fields={
+        options.length > 1
+          ? fields
+          : fields.filter((field) => field !== "contract")
+      }
+      renderField={{
+        contract: ({ control, label, onChange, value }) => (
+          <Select<string>
+            {...control}
+            label={label}
+            options={options}
+            value={typeof value === "string" ? value : ""}
+            onChange={(picked) => onChange(picked || null)}
+          />
+        ),
+      }}
+      title={`Rezervasyonu düzenle · ${row.contact_name}`}
+      description="Tarih, kişi ve oda, Odalar sekmesinden değişir."
+      onClose={onClose}
+      onSaved={onSaved}
+    />
   );
 };
 

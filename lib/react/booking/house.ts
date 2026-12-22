@@ -1,5 +1,5 @@
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { BOARDS } from "@handijitcom/engine-accommodation";
+import { BOARDS, hasAgencies } from "@handijitcom/engine-accommodation";
 
 import type { Option } from "../kit";
 
@@ -10,12 +10,19 @@ type House = {
   /** The board types on sale. */
   readonly boards: readonly Option[];
   readonly optionHours: number;
+  /** Agencies sell its rooms by contract. */
+  readonly hasAgencies: boolean;
 };
-const KEYS = ["core.sellBy", "pricing.boards", "bookings.optionHours"] as const;
+const KEYS = [
+  "core.businessType",
+  "core.sellBy",
+  "pricing.boards",
+  "bookings.optionHours",
+] as const;
 
 /** The house's choices; null while they are read. */
 const useHouse = (): House | null => {
-  const { call } = useEngine();
+  const { call, has } = useEngine();
   const load = useLoad(
     () =>
       call<Readonly<Record<string, { readonly value: unknown }>>>(
@@ -32,6 +39,8 @@ const useHouse = (): House | null => {
     isByRoom: value("core.sellBy") === "room",
     boards: BOARDS.filter((board) => boards.includes(board.value)),
     optionHours: value("bookings.optionHours") as number,
+    hasAgencies:
+      has("agency") && hasAgencies(value("core.businessType") as string),
   };
 };
 

@@ -127,6 +127,7 @@ const GuestSelect = ({
   value,
   onChange,
   exclude,
+  kind,
 }: {
   readonly control: FieldChildProps;
   readonly label: string;
@@ -134,6 +135,8 @@ const GuestSelect = ({
   readonly onChange: (guest: Named | null) => void;
   /** A guest that is not offered (the one already kept). */
   readonly exclude?: string | undefined;
+  /** Only cards of this kind (`agency`). */
+  readonly kind?: string;
 }): ReactElement => {
   const { call } = useEngine();
   const [search, setSearch] = useState("");
@@ -141,9 +144,10 @@ const GuestSelect = ({
     () =>
       call<Page<GuestChoice>>("party.account:list", {
         ...(search === "" ? {} : { search }),
+        ...(kind === undefined ? {} : { filters: { kind: [kind] } }),
         limit: 20,
       }),
-    [search]
+    [search, kind]
   );
   const rows = (page.data?.rows ?? []).filter((row) => row.id !== exclude);
   const options = rows.map((row) => ({

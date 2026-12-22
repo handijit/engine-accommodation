@@ -167,6 +167,30 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "prices" },
   },
   {
+    id: "contracts",
+    title: "Acenta kontratı ve kontenjan",
+    summary: "Fiyatlar > Acenta kontratları; otelde.",
+    body: (
+      <p>
+        Yeni acenta kontratı ile günlerini ve fiyat türünü yazın; açılan sayfada
+        fiyatlarını, isterseniz Kontenjan sekmesinde ayırdığınız odaları girin
+        ve Kontratı yürürlüğe koy&apos;a basın. Yeni rezervasyonda kontratı
+        seçince fiyat ve kontenjan oradan gelir, oda ücreti acentanın hesabına,
+        ek hizmetler misafirin hesabına yazılır. Satılmayan kontenjan, kontratta
+        yazan gün kadar önce kendiliğinden genel satışa döner.
+      </p>
+    ),
+    keywords: [
+      "acenta",
+      "kontrat",
+      "kontenjan",
+      "komisyon",
+      "erken rezervasyon",
+    ],
+    screens: ["prices", "bookings"],
+    route: { view: "prices", tab: "contracts" },
+  },
+  {
     id: "rooms",
     title: "Odalar ve satış dışı günler",
     summary: "Odalar: yeni oda, oda tipi, satış dışı.",

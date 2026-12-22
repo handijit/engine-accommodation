@@ -69,5 +69,7 @@ export {
   taskOf,
 } from "./rules/housekeeping";
 export type { MorningRoom, RoomState, RoomTask } from "./rules/housekeeping";
+export { earlyPercent, hasAgencies, lessShare } from "./rules/contract";
+export type { EarlyBooking, Hold } from "./rules/contract";
 export { isDayClosed, nightChoices, usualNight } from "./rules/day";
 export type { Night, NightChoice } from "./rules/day";

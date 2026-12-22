@@ -111,7 +111,9 @@ const AskDialog = ({
                       row.issue !== null
                         ? "Sığmaz"
                         : row.free === 0
-                          ? "Dolu"
+                          ? row.isHeld
+                            ? "Acentada"
+                            : "Dolu"
                           : isByRoom
                             ? "Boş"
                             : `${String(row.free)} / ${String(row.roomCount)}`,
