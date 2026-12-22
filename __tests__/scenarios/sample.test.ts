@@ -1,5 +1,10 @@
 import { ALL_RECORDS } from "@handijitcom/engine-accommodation";
-import { ACCOMMODATION_SAMPLE } from "@handijitcom/engine-accommodation/sqlite";
+import {
+  ACCOMMODATION_MIGRATION_CHAIN,
+  ACCOMMODATION_SAMPLE,
+} from "@handijitcom/engine-accommodation/sqlite";
+import { moduleTables } from "@handijitcom/engine-kit/sqlite";
+import { auditSampleRemoval } from "@handijitcom/engine-kit/testing";
 import { describe, expect, it } from "vitest";
 
 import { on, openHouse, tl } from "../support/house";
@@ -188,7 +193,16 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     house.call("sample.load");
     const loaded = count(house, "bookings.booking");
     const kept = work(house);
-    house.call("sample.clear");
+    // No broken link, no record that lost a part, no balance its movements do not give.
+    expect(
+      auditSampleRemoval({
+        data: house.engine().data,
+        registry: moduleTables(ACCOMMODATION_MIGRATION_CHAIN),
+        clear: () => house.call("sample.clear"),
+        // A room and a type stand without the bookings of the sample.
+        holders: ["accommodation_room", "accommodation_room_type"],
+      })
+    ).toEqual([]);
     const { db } = house.engine().data;
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.prepare("SELECT 1 FROM data_sample").all()).toEqual([]);
