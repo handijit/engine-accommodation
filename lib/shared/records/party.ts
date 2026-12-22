@@ -23,7 +23,9 @@ const PREFERENCE_FIELDS = Object.freeze({
 
 const FIELDS: FieldMap = {
   ...omit(
-    contactFields({ kinds: GUEST_KINDS, person: true, opening: "both" }),
+    contactFields({ kinds: GUEST_KINDS, person: true }),
+    // The house's invoice is on paper: no e-document is made from it.
+    "e_invoice",
     "source",
     "person_no",
     "card_no",

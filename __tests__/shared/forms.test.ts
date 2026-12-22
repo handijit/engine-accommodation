@@ -82,4 +82,39 @@ describe("a form", () => {
     expect(fieldsOf(ROOM_TYPE, { base_adults: 3 })).toEqual([]);
     expect(fieldsOf(ROOM_TYPE, {})).toEqual([]);
   });
+
+  it("asks somewhere everything a record can be given", () => {
+    const asked = new Map<string, string[]>();
+    for (const [form, fields] of Object.entries(FORM_FIELDS)) {
+      const record = FORM_RECORDS[form as keyof typeof FORM_FIELDS];
+      asked.set(record, [...(asked.get(record) ?? []), ...fields]);
+    }
+    // Asked by a page of its own: a new booking's steps, and the price table.
+    const elsewhere: Readonly<Record<string, readonly string[]>> = {
+      booking: [
+        "arrival_on",
+        "departure_on",
+        "room_type",
+        "room",
+        "adults",
+        "board",
+        "price",
+      ],
+    };
+    const left = ALL_RECORDS.filter(({ id }) => id !== "season_price")
+      .map(({ id, fields }) => [
+        id,
+        Object.entries(fields)
+          .filter(
+            ([name, field]) =>
+              field.readOnly !== true &&
+              ![...(asked.get(id) ?? []), ...(elsewhere[id] ?? [])].includes(
+                name
+              )
+          )
+          .map(([name]) => name),
+      ])
+      .filter(([, names]) => (names as string[]).length > 0);
+    expect(Object.fromEntries(left)).toEqual({});
+  });
 });
