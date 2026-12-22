@@ -1,4 +1,5 @@
-// S12: 200 rooms and 100,000 bookings with their stays, guests and notices. Run by hand
+// S12: 200 rooms and 100,000 bookings with their stays, guests, notices, accounts (2,000,000 lines),
+// payments and invoices. Run by hand
 // (`VOLUME=1 npx vitest run volume`).
 import { performance } from "node:perf_hooks";
 
@@ -6,12 +7,14 @@ import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
 import { on, openHouse, tl } from "../support/house";
-import type { Row } from "../support/house";
+import type { House, Row, Values } from "../support/house";
 
 const ROOMS = 200;
 const BOOKINGS = Number(process.env["VOLUME_BOOKINGS"] ?? 100_000);
 const GUESTS = Number(process.env["VOLUME_GUESTS"] ?? 20_000);
 const NIGHTS = 3;
+/** The lines of an account: its nights with their tax, what it had besides, its payment. */
+const EXTRAS = 13;
 /** Each room's bookings still to come. */
 const AHEAD = 15;
 const NAMES = ["Aydın", "Bereket", "Çınar", "Demir", "Güneş", "İpek", "Şahin"];
@@ -25,13 +28,40 @@ const say = (text: string): void => {
 const phoneOf = (index: number): string =>
   `+90533${String(index).padStart(7, "0")}`;
 
+/** Everything about a stay but its days, its people and its ids, as the operations wrote it. */
+const modelStay = (house: House, type: Row) => {
+  const room = house.room(type, "999");
+  const booking = house.book([house.want(type, 0, 1)]);
+  const { invoices } = house.checkOut([house.checkIn(booking, room)], {
+    withInvoice: true,
+  });
+  const { id: invoice, version } = invoices[0] as Row;
+  house.call("billing.invoice.issue", { invoice, version });
+  const { db } = house.engine().data;
+  const rows = (table: string, where = "TRUE"): Values[] =>
+    db.prepare(`SELECT * FROM ${table} WHERE ${where}`).all() as Values[];
+  const one = (table: string, where?: string): Values =>
+    rows(table, where)[0] as Values;
+  return {
+    folio: one("accommodation_folio"),
+    night: one("accommodation_folio_line", "kind = 'room'"),
+    tax: one("accommodation_folio_line", "kind = 'lodging_tax'"),
+    payment: one("accommodation_folio_line", "kind = 'payment'"),
+    debt: one("party_movement", "side = 'debit'"),
+    credit: one("party_movement", "side = 'credit'"),
+    money: one("treasury_movement"),
+    invoice: one("commercialdocument_document"),
+    invoiceLine: one("commercialdocument_line"),
+    invoiceTaxes: rows("commercialdocument_tax"),
+  };
+};
+
 it.runIf(process.env["VOLUME"] === "1")(
   "answers the calendar, the search, the lists and the reports of a large file in time",
   () => {
     const [types, rooms, guests]: [Row[], Row[], Row[]] = [[], [], []];
     let started = performance.now();
     const house = openHouse({
-      now: () => Date.now(),
       sector: {
         sample: (call) => {
           const add = (channel: string, values: object): Row =>
@@ -67,6 +97,127 @@ it.runIf(process.env["VOLUME"] === "1")(
     const { data } = house.engine();
     const { db } = data;
     const now = data.now();
+    const model = modelStay(house, types[0] as Row);
+    const copies = new Map<string, ReturnType<typeof db.prepare>>();
+    /** A row like the model's, with what is its own. */
+    const copy = (table: string, row: Values, own: Values): string => {
+      const id = crypto.randomUUID();
+      const written = { ...row, ...own, id };
+      const columns = Object.keys(written);
+      let statement = copies.get(table);
+      if (statement === undefined) {
+        statement = db.prepare(
+          `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`
+        );
+        copies.set(table, statement);
+      }
+      statement.run(...(Object.values(written) as string[]));
+      return id;
+    };
+    /** The account of a stay: its nights with their tax, extras, and once over its money and invoice. */
+    const account = (of: {
+      readonly index: number;
+      readonly booking: string;
+      readonly bookingRoom: string;
+      readonly guest: string;
+      readonly name: string;
+      readonly nights: readonly string[];
+      readonly leftOn: string | null;
+    }): void => {
+      const { booking: booked, guest: account_id, index, leftOn, name } = of;
+      const [night, tax, extra] = [tl(3_000), tl(27.27), tl(100)];
+      const total = of.nights.length * (night + tax) + EXTRAS * extra;
+      const first = of.nights[0] as string;
+      const no = String(index).padStart(6, "0");
+      const words = name.toLocaleLowerCase("tr").replaceAll("ı", "i");
+      const folio_id = copy("accommodation_folio", model.folio, {
+        code: `HS-9${no}`,
+        code_key: `HS-9${no}`,
+        booking_id: booked,
+        account_id,
+        title: name,
+        opened_on: first,
+        charged_on: first,
+        status: leftOn === null ? "open" : "closed",
+        closed_on: leftOn,
+        charged: total,
+        paid: leftOn === null ? 0 : total,
+        search: `hs 9${no} ${words}`,
+      });
+      const line = (row: Values, own: Values): string =>
+        copy("accommodation_folio_line", row, { folio_id, ...own });
+      for (const day of of.nights) {
+        const source_id = line(model.night, {
+          business_date: day,
+          night_on: day,
+          source_id: of.bookingRoom,
+          amount: night,
+        });
+        line(model.tax, {
+          business_date: day,
+          night_on: day,
+          source_id,
+          amount: tax,
+        });
+      }
+      for (let at = 0; at < EXTRAS; at += 1)
+        line(model.night, {
+          kind: "extra",
+          about: "extra",
+          description: "Minibar",
+          business_date: of.nights[at % of.nights.length],
+          night_on: null,
+          source_type: "",
+          source_id: null,
+          amount: extra,
+        });
+      copy("party_movement", model.debt, {
+        account_id,
+        date: first,
+        due_date: first,
+        amount: total,
+        amount_base: total,
+        source_id: folio_id,
+      });
+      if (leftOn === null) return;
+      const number = `TH-2026-9${no}`;
+      const money = copy("treasury_movement", model.money, {
+        number,
+        date: leftOn,
+        amount: total,
+        amount_base: total,
+        party_account_id: account_id,
+        party_name: name,
+        party_movement_id: null,
+        search: `th 2026 9${no} hs 9${no} ${words}`,
+      });
+      copy("party_movement", model.credit, {
+        account_id,
+        date: leftOn,
+        due_date: leftOn,
+        amount: total,
+        amount_base: total,
+        source_id: money,
+        reference: number,
+      });
+      line(model.payment, {
+        business_date: leftOn,
+        source_id: money,
+        amount: -total,
+      });
+      const document_id = copy("commercialdocument_document", model.invoice, {
+        number: `SFT2026900${no}`,
+        date: leftOn,
+        account_id,
+        party_name: name,
+      });
+      copy("commercialdocument_line", model.invoiceLine, {
+        document_id,
+        origin_id: folio_id,
+      });
+      for (const row of model.invoiceTaxes)
+        copy("commercialdocument_tax", row, { document_id });
+    };
     const head = "id, version, created_at, updated_at";
     const insert = (table: string, columns: string) =>
       db.prepare(
@@ -82,7 +233,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     );
     const bookedRoom = insert(
       "booking_room",
-      "booking_id, room_type_id, room_id, arrival_on, departure_on, adults, board_code, nights_json, total, currency, status"
+      "booking_id, room_type_id, room_id, arrival_on, departure_on, adults, board_code, nights_json, total, currency, status, posted_until"
     );
     const stay = insert(
       "stay",
@@ -148,9 +299,21 @@ it.runIf(process.env["VOLUME"] === "1")(
         ),
         tl(9_000),
         "TRY",
-        status
+        status,
+        from > 0 ? null : on(Math.min(from + NIGHTS, 0))
       );
       if (from > 0) continue;
+      const over = Math.min(NIGHTS, -from);
+      if (over > 0)
+        account({
+          index,
+          booking: id,
+          bookingRoom: roomId,
+          guest: (guests[person] as Row).id,
+          name: `${first} ${last}`,
+          nights: Array.from({ length: over }, (_, night) => on(from + night)),
+          leftOn: isOver ? departure : null,
+        });
       const [stayId, guestId] = [crypto.randomUUID(), crypto.randomUUID()];
       stay.run(
         stayId,
@@ -187,6 +350,11 @@ it.runIf(process.env["VOLUME"] === "1")(
           );
     }
     db.exec("COMMIT");
+    db.exec("ANALYZE");
+    const lines = db
+      .prepare("SELECT COUNT(*) AS count FROM accommodation_folio_line")
+      .get() as { count: number };
+    say(`${String(lines.count)} account lines`);
     say(`written in ${((performance.now() - started) / 1_000).toFixed(0)} s`);
 
     const read =
@@ -202,6 +370,18 @@ it.runIf(process.env["VOLUME"] === "1")(
       });
     const report = (id: string, filters: object = {}) =>
       read("dashboard.report.page", { id, request: { filters } });
+    const someone = (where: string): string =>
+      (
+        db
+          .prepare(`SELECT id FROM accommodation_folio WHERE ${where} LIMIT 1`)
+          .get() as { id: string }
+      ).id;
+    const inHouse = db
+      .prepare(
+        "SELECT id FROM accommodation_stay WHERE left_on IS NULL LIMIT 1"
+      )
+      .get() as { id: string };
+    const closed = { state: ["waiting", "overdue", "paid"] };
     const year = { period: { from: "2026-01-01", to: "2026-12-31" } };
     const limits: readonly [string, number, () => unknown][] = [
       [
@@ -234,6 +414,34 @@ it.runIf(process.env["VOLUME"] === "1")(
       ["notices", 300, listed("stays.notice", "", { open: true })],
       ["guest cards", 300, read("party.account:list", { limit: 100 })],
       ["rooms", 300, read("rooms.room:list", { limit: 100 })],
+      ["open accounts", 300, listed("folio.folio", "", { state: ["open"] })],
+      ["closed accounts", 300, listed("folio.folio", "", closed)],
+      ["accounts of a name", 300, listed("folio.folio", "demir", closed)],
+      ["accounts of nobody", 300, listed("folio.folio", "qqqq", closed)],
+      [
+        "an account",
+        150,
+        read("folio.detail", { folio: someone("status = 'closed'") }),
+      ],
+      ["an account to move to", 300, read("folio.search", { text: "demir" })],
+      [
+        "what a check-out finds",
+        150,
+        read("stays.checkOut.preview", { stays: [inHouse.id] }),
+      ],
+      ["the nights, none new", 1_000, read("folio.postNights")],
+      ["payments", 300, listed("billing.payment", "")],
+      ["payments of a name", 300, listed("billing.payment", "demir")],
+      ["payments of nobody", 300, listed("billing.payment", "qqqq")],
+      ["invoices", 300, listed("billing.invoice", "")],
+      ["invoices of a name", 300, listed("billing.invoice", "demir")],
+      ["invoices of nobody", 300, listed("billing.invoice", "qqqq")],
+      ["the day's till", 300, read("treasury.session.read")],
+      ["the book, a year", 2_000, read("billing.book.read", year.period)],
+      ["income, a year", 2_000, report("income", year)],
+      ["collections, a year", 2_000, report("collections", year)],
+      ["open accounts, all", 2_000, report("open-accounts")],
+      ["seasons, a year", 2_000, report("seasons", year)],
       ["today", 1_000, read("dashboard.today")],
       ["occupancy, a year", 2_000, report("occupancy", year)],
       ["upcoming", 2_000, report("upcoming")],

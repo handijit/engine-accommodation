@@ -248,12 +248,25 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
             .map((row) => ({ ...(row as object), updated_at: null })),
         ])
       );
+    /** How many records each full-text index answers for. */
+    const indexed = (): readonly unknown[] =>
+      (
+        db
+          .prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE '%USING fts5%' ORDER BY name"
+          )
+          .all() as { name: string }[]
+      ).map(({ name }) => [
+        name,
+        db.prepare(`SELECT COUNT(*) AS count FROM "${name}"`).get(),
+      ]);
     // The till, the bank and the POS stay the house's once they are opened.
     house.call("treasury.session.read");
     const { treasury } = house.engine().services;
     for (const method of ["card", "wire_transfer"] as const)
       treasury.accountFor({ method });
     const before = file();
+    const found = indexed();
     house.call("sample.load");
     for (let week = 0; week < 52; week += 1) {
       house.days(7);
@@ -261,6 +274,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
     }
     house.call("sample.clear");
     expect(file()).toEqual(before);
+    expect(indexed()).toEqual(found);
     expect(
       db.prepare("SELECT 1 FROM treasury_balance WHERE balance <> 0").all()
     ).toEqual([]);
