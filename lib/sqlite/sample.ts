@@ -358,7 +358,7 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
           roomType: type,
           from: day(-40),
           to: day(90),
-          rooms: isByRoom ? 1 : 2,
+          rooms: 2,
         });
     });
   // Gone: thirty, two after one another in most rooms.

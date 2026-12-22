@@ -25,23 +25,28 @@ const agencyHouse = (house: Hotel = smallHotel()) => {
     contract: Row,
     price: number,
     line: Values = {},
-    effectiveFrom = on(0)
+    effectiveFrom = on(0),
+    /** Prices beside the first: another season's. */
+    more: readonly Values[] = []
   ): void => {
     const saved = house.call<Row>("pricing.tariff.save", {
       contract: contract.id,
       effectiveFrom,
       version: null,
-      lines: [house.standard, house.suite].map(({ id }) => ({
-        roomTypeId: id,
-        board: "BB",
-        season: null,
-        price: tl(price),
-        weekend: null,
-        single: null,
-        extra: tl(500),
-        minNights: 1,
-        ...line,
-      })),
+      lines: [house.standard, house.suite].flatMap(({ id }) =>
+        [{}, ...more].map((other) => ({
+          roomTypeId: id,
+          board: "BB",
+          season: null,
+          price: tl(price),
+          weekend: null,
+          single: null,
+          extra: tl(500),
+          minNights: 1,
+          ...line,
+          ...other,
+        }))
+      ),
     });
     house.call("pricing.tariff.publish", {
       revision: saved.id,
@@ -507,6 +512,24 @@ it("shows what is allotted, sold and released, night by night", () => {
     [false, null, 1],
     [false, 0, 0],
   ]);
+  // A type no longer sold stays while something of it is allotted or was sold.
+  for (const type of [house.standard, house.suite])
+    house.change("rooms.room-type", type, { active: false });
+  house.allot(contract, 1, [3, 3], house.suite);
+  expect(
+    house
+      .call<{
+        types: { name: string }[];
+      }>("agency.allotment.usage", {
+        contract: contract.id,
+        from: on(1),
+        days: 12,
+      })
+      .types.map(({ name }) => name)
+  ).toEqual(["Standart", "Suit"]);
+  expect(
+    house.report("agency-sales", { period: { from: null, to: null } }).rows
+  ).toHaveLength(1);
   const [row] = house.report("agency-sales", {
     period: { from: on(8), to: on(9) },
   }).rows;
@@ -626,6 +649,45 @@ it("prints what was agreed, and tells the agency's guest no price", () => {
   const summary = print("contract-summary", contract.id);
   for (const text of ["Örnek Tur", "Standart", "2.000 TL", "%15", "%10"])
     expect(summary).toContain(text);
+  // A net contract with a season of its own, one price alone and the house's rule for children.
+  house.setting("pricing.seasons", [
+    { code: "yaz", name: "Yaz", from: "06-15", to: "09-15" },
+  ]);
+  const plain = house.draft({ name: "Yaz" });
+  expect(
+    house.call("agency.contract.detail", { contract: plain.id })
+  ).toMatchObject({ hasPrices: false, pricesFrom: null });
+  expect(print("contract-summary", plain.id)).toContain("Net: acenta");
+  house.priced(plain, 1_000, { season: "yaz", extra: null }, on(0), [
+    { season: null },
+  ]);
+  house.setting("pricing.childRates", [{ to: 12, percent: 50 }]);
+  const seasonal = print("contract-summary", plain.id);
+  for (const text of [
+    "Yaz",
+    "Sezon dışı",
+    "–",
+    "12 yaşa kadar ek kişi fiyatından %50",
+  ])
+    expect(seasonal).toContain(text);
+  house.setting("pricing.childRates", []);
+  expect(print("contract-summary", plain.id)).toContain(
+    "Ek kişi gibi hesaplanır."
+  );
+  house.setting("pricing.seasons", []);
+  house.terms(plain, {
+    earlyBooking: [
+      { until: on(9), percent: 5 },
+      { until: on(5), percent: 10 },
+    ],
+    childRates: [
+      { to: 12, percent: 50 },
+      { to: 6, percent: 0 },
+    ],
+  });
+  expect(print("contract-summary", plain.id)).toContain(
+    "6 yaşa kadar ücretsiz"
+  );
   const stay = house.want(house.standard, 20, 1);
   const booking = house.book([stay], { contract: contract.id });
   const told = print("confirmation", booking.id);
