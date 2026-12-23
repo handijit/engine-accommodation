@@ -6,9 +6,8 @@ import {
   totalText,
 } from "@handijitcom/app-kit";
 import {
-  useNavigation,
-  useOnScreen,
   useOpen as useOpenRoute,
+  useLanding as useLandingRoute,
 } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
@@ -54,27 +53,9 @@ const useAttachments = (): AttachmentApi | null =>
 /** The most rows a list draws; past it the search narrows. */
 const LIST_LIMIT = 200;
 
-/**
- * Where a screen goes once a save is answered. Whoever opened another page meanwhile stays there,
- * and a refusal nobody would see on its field is thrown on, for the wizard to say in a notice.
- */
-const useLanding = (): {
-  readonly isHere: () => boolean;
-  readonly navigate: (route: Route) => void;
-  readonly replace: (route: Route) => void;
-} => {
-  const navigation = useNavigation<Route>();
-  const isHere = useOnScreen();
-  return {
-    isHere,
-    navigate: (route) => {
-      if (isHere()) navigation.navigate(route);
-    },
-    replace: (route) => {
-      if (isHere()) navigation.replace(route);
-    },
-  };
-};
+/** Where a screen goes once a save is answered: whoever opened another page meanwhile stays there. */
+const useLanding = (): ReturnType<typeof useLandingRoute<Route>> =>
+  useLandingRoute<Route>();
 
 /** What opens a record's page, for a `Reference`; nothing without an id. */
 const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>

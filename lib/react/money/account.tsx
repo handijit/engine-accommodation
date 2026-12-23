@@ -84,7 +84,7 @@ const isCorrectable = ({ about, isStanding }: AccountLine): boolean =>
 const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -107,8 +107,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   };
   const standing = (detail?.lines ?? []).filter(({ isStanding }) => isStanding);
   const [invoice] = detail?.invoices ?? [];
-  const toInvoice = (to: string): void =>
-    landing.navigate({ view: "invoice", id: to });
+  const toInvoice = (to: string): void => land({ view: "invoice", id: to });
   const draft = (): void =>
     void act(async () => {
       const { id: made } = await call<{ id: string }>("billing.invoice.draft", {

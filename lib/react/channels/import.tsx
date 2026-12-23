@@ -1,9 +1,11 @@
 import { formatDay } from "@handijitcom/app-kit";
-import { ContentCard, Wizard } from "@handijitcom/app-kit/react";
+import { ContentCard, Wizard, useOnScreen } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
+  calendarSheet,
   CHANNEL_FIELDS,
   CHANNEL_ROW_KINDS,
+  CLOSED_NIGHTS,
   omit,
   suggestColumns,
 } from "@handijitcom/engine-accommodation";
@@ -86,6 +88,7 @@ const KIND_TONES: Readonly<Record<ChannelRowKind, Tone>> = {
   past: "neutral",
 };
 const NONE = "";
+const NO_ROWS = "Dosyada satır yok; başka dosya seçin.";
 const isRequired = (key: ChannelField): boolean =>
   CHANNEL_FIELDS.some((field) => field.key === key && field.required);
 
@@ -123,7 +126,8 @@ const ImportForm = ({
   readonly types: readonly Named[];
 }): ReactElement => {
   const { call, client, term } = useEngine();
-  const navigation = useLanding();
+  const land = useLanding();
+  const isHere = useOnScreen();
   const [index, setIndex] = useState(0);
   const [channel, setChannel] = useState(first);
   const [board, setBoard] = useState(
@@ -159,10 +163,22 @@ const ImportForm = ({
   );
   const preview = isReady ? read.data : null;
   const rows = preview?.rows ?? [];
-  const isPicked = ({ canPick, kind, reference }: ListedRow): boolean =>
-    canPick && (picks[reference] ?? kind !== "conflict");
+  // Nights a calendar only calls full may be the house's own closing: they are taken when asked.
+  const isPicked = ({ canPick, kind, name, reference }: ListedRow): boolean =>
+    canPick &&
+    (picks[reference] ?? (kind !== "conflict" && name !== CLOSED_NIGHTS));
   const picked = rows.filter(isPicked);
   const hasOverbooked = picked.some(({ kind }) => kind === "conflict");
+  const take = (found: Sheet): void => {
+    if (found.rows.length === 0) {
+      setErrors({ file: NO_ROWS });
+      return;
+    }
+    setSheet(found);
+    setMapping(suggestColumns(found.headers));
+    setPicks({});
+    setErrors({});
+  };
   const pickFile = async (): Promise<void> => {
     const {
       error,
@@ -175,15 +191,26 @@ const ImportForm = ({
     }
     if (fileName === null) return;
     const [header = [], ...lines] = found?.rows ?? [];
-    if (lines.length === 0) {
-      setErrors({ file: "Dosyada satır yok; başka dosya seçin." });
+    take({
+      fileName,
+      headers: header.map((cell) => (cell === null ? "" : String(cell))),
+      rows: lines,
+    });
+  };
+  const pickCalendar = async (): Promise<void> => {
+    const { error, fileName, text } = await client.transfer.readText({
+      extensions: ["ics"],
+      title: "Takvim dosyasını seçin",
+    });
+    if (error !== null) {
+      toast.error(error);
       return;
     }
-    const headers = header.map((cell) => (cell === null ? "" : String(cell)));
-    setSheet({ fileName, headers, rows: lines });
-    setMapping(suggestColumns(headers));
-    setPicks({});
-    setErrors({});
+    if (fileName === null || text === null) return;
+    const calendar = calendarSheet(text, fileName);
+    if (calendar === null)
+      setErrors({ file: "Bu dosya bir takvim dosyası (ICS) değil." });
+    else take({ fileName, ...calendar });
   };
   const check = (found: Readonly<Record<string, string>>): string | null => {
     setErrors(found);
@@ -206,11 +233,10 @@ const ImportForm = ({
         overbookReason: hasOverbooked ? reason : "",
       });
       toast.success(`Liste alındı: ${takenText(taken)}.`);
-      navigation.replace({ view: "bookings", tab: "confirmed" });
+      land({ view: "bookings", tab: "confirmed" }, "replace");
     } catch (cause) {
       const refused = refusedFields(cause);
-      if (refused?.["overbookReason"] === undefined || !navigation.isHere())
-        throw cause;
+      if (refused?.["overbookReason"] === undefined || !isHere()) throw cause;
       setErrors(refused);
       read.reload();
     }
@@ -229,7 +255,9 @@ const ImportForm = ({
           <FormGridItem span={12}>
             <Alert tone="info">
               Kanalın kendi sayfasından rezervasyon listesini Excel ya da CSV
-              olarak indirin. Program siteye bağlanmaz; yalnız bu dosyayı okur.
+              olarak indirin. Yalnız takvim dosyası (ICS) veriyorsa onu seçin;
+              içinde misafirin adı ve tutar yazmaz, takvimden silinen
+              rezervasyon da programda iptal edilmez. Program siteye bağlanmaz.
             </Alert>
           </FormGridItem>
           <FormGridItem span={6}>
@@ -275,6 +303,13 @@ const ImportForm = ({
                     onClick={() => void pickFile()}
                   >
                     {sheet === null ? "Dosya seç" : "Başka dosya seç"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={UIVariant.SECONDARY}
+                    onClick={() => void pickCalendar()}
+                  >
+                    Takvim dosyası seç
                   </Button>
                   {sheet !== null && (
                     <span>{`${sheet.fileName}, ${String(sheet.rows.length)} satır`}</span>
@@ -494,9 +529,7 @@ const ImportForm = ({
       }
       isDirty={sheet !== null}
       onFinish={finish}
-      onCancel={() =>
-        navigation.navigate({ view: "bookings", tab: "channels" })
-      }
+      onCancel={() => land({ view: "bookings", tab: "channels" })}
       testId="channel-import"
     />
   );

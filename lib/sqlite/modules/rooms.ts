@@ -16,6 +16,7 @@ import type { BoardCode, Take } from "@handijitcom/engine-accommodation";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  hasWord,
   operation,
   operationTable,
   tableRecord,
@@ -209,7 +210,7 @@ const refuseTaken = (takes: readonly Take[], field: string): void => {
 };
 
 const blockRecord = (world: AccommodationWorld): RecordService => {
-  const text = searchIn([roomHas("t.room_id"), "(' ' || t.search) LIKE ?"]);
+  const text = searchIn([roomHas("t.room_id"), hasWord("t.search")]);
   const service = tableRecord(world.data, {
     table: ACCOMMODATION_TABLE.room_block,
     joins: "JOIN accommodation_room m ON m.id = t.room_id",

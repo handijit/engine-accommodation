@@ -10,6 +10,7 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
+  hasWord,
   operation,
   operationTable,
   tableRecord,
@@ -23,7 +24,7 @@ import { needContract } from "../contracts";
 import type { Contract } from "../contracts";
 import { day, id, version } from "../input";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { has, searchIn } from "../search";
+import { searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
 import { priceList } from "./pricing";
 
@@ -35,9 +36,9 @@ const contractTitle = (alias: string): string =>
   `cc.name || ' · ' || ${alias}.name`;
 /** A contract is found by its own number and name, and by its agency's card. */
 const CONTRACT_SEARCH = [
-  has("t.search"),
+  hasWord("t.search"),
   `t.account_id IN (SELECT sa.id FROM party_account sa JOIN party_contact sc ON sc.id = sa.contact_id
-    WHERE ${has("sc.search")})`,
+    WHERE ${hasWord("sc.search")})`,
 ];
 const stateSql = (today: string): string =>
   `(CASE WHEN t.status = 'active' AND t.ends_on < '${today}' THEN 'expired' ELSE t.status END)`;

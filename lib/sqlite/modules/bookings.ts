@@ -16,6 +16,7 @@ import type {
 } from "@handijitcom/engine-accommodation";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  hasWord,
   operation,
   operationTable,
   tableView,
@@ -46,7 +47,7 @@ import {
 import { boardLabel } from "../quote";
 import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { between, bookingHas, has, roomHas, searchIn } from "../search";
+import { between, bookingHas, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
 import { AGENCY_NAME, contractTitle } from "./agency";
 import { roomTitle } from "./rooms";
@@ -75,7 +76,7 @@ const oneOf =
   });
 /** The bookings with the word in their own text, or a room of theirs in its number. */
 const BOOKING_SEARCH = [
-  has("t.search"),
+  hasWord("t.search"),
   `t.id IN (SELECT r.booking_id FROM accommodation_booking_room r WHERE r.deleted_at IS NULL AND ${roomHas("r.room_id")})`,
 ];
 

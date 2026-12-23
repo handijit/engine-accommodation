@@ -110,6 +110,32 @@ test("a site's list", async () => {
     await expect(page.getByText("Liste alındı: 1 değişen.")).toBeVisible();
   });
 
+  await test.step("a site's calendar file is taken", async () => {
+    const at = (offset: number): string =>
+      dayFrom(offset).split(".").reverse().join("");
+    const event = (uid: string, from: number, to: number, summary: string) =>
+      `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART;VALUE=DATE:${at(from)}\r\nDTEND;VALUE=DATE:${at(to)}\r\nSUMMARY:${summary}\r\nEND:VEVENT\r\n`;
+    writeFileSync(
+      calendar,
+      `BEGIN:VCALENDAR\r\n${event("T-1", 60, 62, "Reserved")}${event("T-2", 65, 68, "CLOSED - Not available")}END:VCALENDAR\r\n`
+    );
+    await menu(page, "Rezervasyonlar");
+    await tab(page, /^Kanallar/);
+    await button(page, "Tatil Sitesi: listeyi al").click();
+    await answerDialogs(app, { open: calendar, save: calendar });
+    await button(page, "Takvim dosyası seç").click();
+    await expect(page.getByTestId("channel-import")).toContainText(
+      "takvim.ics"
+    );
+    await look(page, "kanal-takvim-1");
+    await next();
+    await choose(page, "takvim", /./);
+    await next();
+    await look(page, "kanal-takvim-3");
+    await button(page, "1 rezervasyonu al").click();
+    await expect(page.getByText("Liste alındı: 1 yeni.")).toBeVisible();
+  });
+
   await test.step("the full nights are told and saved", async () => {
     await more(page, "Kanallarda kapatılacak geceler");
     await expect(page.getByTestId("channel-close")).toBeVisible();

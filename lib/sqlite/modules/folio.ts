@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  hasWord,
   operation,
   operationTable,
   tableView,
@@ -20,7 +21,7 @@ import { amount, day, id, nothing, reason } from "../input";
 import type { Invoicing } from "../invoicing";
 import type { Payments } from "../payments";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { between, has, roomHas, searchIn } from "../search";
+import { between, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
 
 /** What a payer's ledger still has open of an account. */
@@ -43,9 +44,9 @@ const ROOMS = `(SELECT group_concat(code, ', ') FROM (SELECT DISTINCT m.code AS 
   WHERE r.booking_id = t.booking_id AND r.deleted_at IS NULL
     AND r.status NOT IN ('cancelled','no_show') ORDER BY m.code_key))`;
 const FOLIO_SEARCH = [
-  has("t.search"),
+  hasWord("t.search"),
   `t.booking_id IN (SELECT r.booking_id FROM accommodation_booking_room r WHERE r.deleted_at IS NULL AND ${roomHas("r.room_id")})`,
-  `t.booking_id IN (SELECT b.id FROM accommodation_booking b WHERE b.deleted_at IS NULL AND ${has("b.search")})`,
+  `t.booking_id IN (SELECT b.id FROM accommodation_booking b WHERE b.deleted_at IS NULL AND ${hasWord("b.search")})`,
 ];
 
 const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {

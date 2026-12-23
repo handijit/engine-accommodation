@@ -111,7 +111,7 @@ const GuestPage = ({
 }): ReactElement => {
   const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const house = useHouse();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -422,7 +422,7 @@ const GuestPage = ({
               "party.account:remove",
               { id, version: guest.version }
             );
-            landing.navigate({ view: "guests" });
+            land({ view: "guests" });
             toast.success(`${guest.name} silindi.`, {
               action: {
                 label: "Geri al",

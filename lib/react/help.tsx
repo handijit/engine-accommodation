@@ -215,11 +215,13 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         Oda sattığınız siteyi Yeni kanal ile ekleyin. Sitenin sayfasından
         rezervasyon listesini Excel ya da CSV olarak indirin, Listeyi al&apos;a
-        basıp dosyayı seçin. Program yeni, değişen ve iptal edilen
-        rezervasyonları gösterir; dolu odayla çakışan kendiliğinden yazılmaz.
-        Aynı listeyi yeniden almak rezervasyonu ikinci kez yazmaz. Sitede satışa
-        kapatmanız gereken geceler, Diğer işlemler &gt; Kanallarda kapatılacak
-        geceler sayfasındadır. Program siteye bağlanmaz.
+        basıp dosyayı seçin. Site yalnız takvim dosyası (ICS) veriyorsa Takvim
+        dosyası seç&apos;i kullanın; her oda tipinin takvimi ayrı alınır.
+        Program yeni, değişen ve iptal edilen rezervasyonları gösterir; dolu
+        odayla çakışan kendiliğinden yazılmaz. Aynı listeyi yeniden almak
+        rezervasyonu ikinci kez yazmaz. Sitede satışa kapatmanız gereken
+        geceler, Diğer işlemler &gt; Kanallarda kapatılacak geceler
+        sayfasındadır. Program siteye bağlanmaz.
       </p>
     ),
     keywords: [

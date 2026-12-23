@@ -132,7 +132,7 @@ const BookingPage = ({
 }): ReactElement => {
   const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -439,7 +439,7 @@ const BookingPage = ({
             changed();
             // What is given back or asked for is on the account.
             if (hasMoney)
-              landing.replace({ view: "booking", id, tab: "account" });
+              land({ view: "booking", id, tab: "account" }, "replace");
           }}
         />
       ) : dialog.kind === "remove" ? (
@@ -454,7 +454,7 @@ const BookingPage = ({
               version: row.version,
             });
             toast.success("Rezervasyon silindi.");
-            landing.navigate({ view: "bookings" });
+            land({ view: "bookings" });
           }}
         />
       ) : dialog.kind === "leave" ? (

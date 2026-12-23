@@ -1,4 +1,4 @@
-import { useNavigation, Wizard } from "@handijitcom/app-kit/react";
+import { useNavigation, Wizard, useOnScreen } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { CHANNELS, SEGMENTS } from "@handijitcom/engine-accommodation";
@@ -156,7 +156,8 @@ const BookingForm = ({
 }): ReactElement => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
+  const isHere = useOnScreen();
   const say = usePaper();
   const [initial] = useState(() => firstDraft(start, house, card));
   const [written, setDraft] = useState(initial);
@@ -275,7 +276,7 @@ const BookingForm = ({
             })
           )
         );
-      landing.replace({ view: "booking", id });
+      land({ view: "booking", id }, "replace");
     } catch (cause) {
       const refused = Object.fromEntries(
         Object.entries(refusedFields(cause) ?? {}).map(([field, message]) => [
@@ -286,7 +287,7 @@ const BookingForm = ({
       const at = Object.keys(refused)
         .map((field) => STEP_OF[field])
         .find((step) => step !== undefined);
-      if (at === undefined || !landing.isHere()) throw cause;
+      if (at === undefined || !isHere()) throw cause;
       setErrors(refused);
       setIndex(at);
     }

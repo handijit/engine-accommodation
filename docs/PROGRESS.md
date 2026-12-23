@@ -12,7 +12,8 @@ is the plan.
   the breakfast, guest and cleaning lists; the night a late guest enters for, the day of a service,
   closing the day with its report, the closed days; the agencies' contracts (their prices, shares of
   children, early booking, allotment and its release, commission), bookings sold by them, the
-  contract's summary and the agencies' report; the sales channels, their lists taken from a file and
+  contract's summary and the agencies' report; the sales channels, their lists taken from a file
+  (Excel, CSV or a calendar) and
   the nights to close on them; the files kept beside a guest, a booking and a contract;
   the reminders written on a booking or a guest's card.
 - Tests: units, scenarios and random worlds; `volume.test.ts` holds 200 rooms, 100,000 bookings and
@@ -23,4 +24,3 @@ is the plan.
   in and taken back on its open screen, and `host/tests/night.e2e.ts` the night
   in the built host within the presses the document gives.
 - Open: the volume run on a quiet machine; the host's QA gates (`npm run test:host`).
-- Later: an ICS file read in (waits for app-kit's text reader).

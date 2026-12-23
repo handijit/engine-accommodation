@@ -53,7 +53,7 @@ const ContractPage = ({
 }): ReactElement => {
   const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<"edit" | "end" | "remove" | null>(null);
   const [round, setRound] = useState(0);
@@ -287,7 +287,7 @@ const ContractPage = ({
           onConfirm={async () => {
             await call("agency.contract:remove", { id, version: row.version });
             toast.success("Kontrat silindi.");
-            landing.navigate({ view: "prices", tab: "contracts" });
+            land({ view: "prices", tab: "contracts" });
           }}
         />
       )}

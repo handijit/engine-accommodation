@@ -22,6 +22,7 @@ import type {
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  hasWord,
   operation,
   operationTable,
   tableView,
@@ -41,7 +42,7 @@ import { money } from "../money";
 import type { Payments } from "../payments";
 import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { between, has, roomHas, searchIn } from "../search";
+import { between, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
 import { roomTitle } from "./rooms";
 
@@ -68,7 +69,7 @@ const final = (): never => {
 };
 
 const occupantRecord = ({ data }: AccommodationWorld): RecordService => {
-  const text = searchIn([has("t.search"), roomHas("s.room_id")]);
+  const text = searchIn([hasWord("t.search"), roomHas("s.room_id")]);
   const view = tableView(data, {
     table: ACCOMMODATION_TABLE.stay_guest,
     joins: `JOIN accommodation_stay s ON s.id = t.stay_id AND s.deleted_at IS NULL
@@ -93,7 +94,7 @@ const occupantRecord = ({ data }: AccommodationWorld): RecordService => {
 };
 
 const noticeRecord = ({ clock, data }: AccommodationWorld): RecordService => {
-  const text = searchIn([has("g.search"), roomHas("s.room_id")]);
+  const text = searchIn([hasWord("g.search"), roomHas("s.room_id")]);
   const state = (): string =>
     `(CASE WHEN t.status = 'pending' AND t.due_on < '${clock.today()}' THEN 'overdue' ELSE t.status END)`;
   const view = tableView(data, {

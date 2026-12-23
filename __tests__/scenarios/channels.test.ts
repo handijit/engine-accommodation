@@ -1,6 +1,10 @@
 // Sales channels: their lists taken, what clashes, what is full, and who pays (engine document
 // sections 5.2 `channels` and 12 S09).
-import { readChannelList } from "@handijitcom/engine-accommodation";
+import {
+  calendarSheet,
+  readChannelList,
+  suggestColumns,
+} from "@handijitcom/engine-accommodation";
 import { expect, it } from "vitest";
 
 import { on, openHouse, smallHotel, tl } from "../support/house";
@@ -655,4 +659,117 @@ it("takes any room name for the one type of a house that has no other", () => {
   expect(roomNames).toEqual([
     { name: "Double Room, Sea View", roomType: only.id },
   ]);
+});
+
+const calendar = (...events: readonly (readonly string[])[]): string =>
+  [
+    "BEGIN:VCALENDAR",
+    "PRODID:-//Site//EN",
+    ...events.flatMap((lines) => ["BEGIN:VEVENT", ...lines, "END:VEVENT"]),
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+
+it("reads a site's calendar file as a list of its one room", () => {
+  const sheet = calendarSheet(
+    calendar(
+      [
+        "UID:1418fb94e984-0123456789abcdef0123456789abcdef@site.example",
+        "DTSTART;VALUE=DATE:20261224",
+        "DTEND;VALUE=DATE:20261227",
+        "SUMMARY:Reserved",
+        "DESCRIPTION:Reservation URL: https://www.site.example/hosting/reservatio",
+        " ns/details/HMAB12\\nPhone (Last 4 Digits): 1020",
+      ],
+      [
+        "UID:77",
+        "DTSTART;VALUE=DATE:20261230",
+        "SUMMARY:CLOSED - Not available",
+      ],
+      [
+        "UID:78",
+        "DTSTART:20261231T220000Z",
+        "DTEND;TZID=Europe/Istanbul:20270103T120000",
+        "SUMMARY:Ada Kaya\\, 2 kişi",
+        "STATUS:CANCELLED",
+      ],
+      ["DTSTART:yarın", "??"]
+    ),
+    "Suit, deniz (2).ics"
+  );
+  expect(sheet?.rows).toEqual([
+    [
+      "HMAB12",
+      "İsimsiz misafir",
+      "2026-12-24",
+      "2026-12-27",
+      "Suit  deniz",
+      null,
+      "Reservation URL: https://www.site.example/hosting/reservations/details/HMAB12\nPhone (Last 4 Digits): 1020",
+    ],
+    [
+      "77",
+      "Kapalı geceler",
+      "2026-12-30",
+      "2026-12-31",
+      "Suit  deniz",
+      null,
+      null,
+    ],
+    [
+      "78",
+      "Ada Kaya, 2 kişi",
+      "2027-01-01",
+      "2027-01-03",
+      "Suit  deniz",
+      "CANCELLED",
+      null,
+    ],
+    ["", "İsimsiz misafir", null, null, "Suit  deniz", null, null],
+  ]);
+  const named = calendarSheet(
+    "BEGIN:VCALENDAR\nX-WR-CALNAME:Suit\nX-WR-CALNAME:\nBEGIN:VEVENT\nUID:0123456789abcdef0123456789abcdef0123456789abcdef\nEND:VEVENT\nEND:VCALENDAR",
+    "a.ics"
+  );
+  expect(named?.rows[0]?.[4]).toBe("Suit");
+  expect(named?.rows[0]?.[0]).toHaveLength(40);
+  expect(calendarSheet("Ad;Soyad", "liste.csv")).toBeNull();
+});
+
+it("takes a calendar's reservations once, each in the room of its file", () => {
+  const house = channelHouse();
+  const stay = (uid: string, from: number, to: number, summary: string) => [
+    `UID:${uid}`,
+    `DTSTART;VALUE=DATE:${on(from).replaceAll("-", "")}`,
+    `DTEND;VALUE=DATE:${on(to).replaceAll("-", "")}`,
+    `SUMMARY:${summary}`,
+  ];
+  const sheet = calendarSheet(
+    calendar(
+      stay("c-1", 1, 3, "Reserved"),
+      stay("c-2", 5, 7, "Dolu"),
+      stay("c-0", -5, -3, "Reserved")
+    ),
+    "Suit.ics"
+  );
+  const rows = (sheet?.rows ?? []) as Cell[][];
+  const more = {
+    fileName: "Suit.ics",
+    mapping: suggestColumns(sheet?.headers ?? []),
+  };
+  const { roomNames, rows: listed } = house.preview(rows, more);
+  expect(roomNames).toEqual([{ name: "Suit", roomType: house.suite.id }]);
+  expect(listed.map(({ kind, reference }) => [reference, kind])).toEqual([
+    ["c-1", "new"],
+    ["c-2", "new"],
+    ["c-0", "past"],
+  ]);
+  expect(house.commit(rows, ["c-1"], more)).toMatchObject({ opened: 1 });
+  expect(house.byReference("c-1")).toMatchObject({
+    contact_name: "İsimsiz misafir",
+  });
+  expect(
+    house.preview(rows, more).rows.find(({ reference }) => reference === "c-1")
+      ?.kind
+  ).toBe("same");
 });

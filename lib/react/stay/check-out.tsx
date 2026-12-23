@@ -62,7 +62,7 @@ const CheckOutDialog = ({
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const landing = useLanding();
+  const land = useLanding();
   const navigation = useNavigation<Route>();
   const say = usePaper();
   const save = useFormSave();
@@ -213,9 +213,7 @@ const CheckOutDialog = ({
                 type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.XSMALL}
-                onClick={() =>
-                  landing.navigate({ view: "account", id: id as string })
-                }
+                onClick={() => land({ view: "account", id: id as string })}
               >
                 Hesabı aç
               </Button>
