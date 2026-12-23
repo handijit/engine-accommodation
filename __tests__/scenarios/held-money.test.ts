@@ -101,7 +101,8 @@ describe("the kapora of another booking", () => {
     kapora(book(20, 22), tl(2_000));
     const { id } = kapora(booking, tl(1_000));
     expect(boxOf(house, "down-payment", id)).toMatchObject({
-      // Its own 1.000 TL less the 500 owed from before.
+      "Önceki borcunuz": "500,00 TL borçlu",
+      Ödenen: "1.000,00 TL",
       "Toplam alacağınız": "500,00 TL",
     });
   });
