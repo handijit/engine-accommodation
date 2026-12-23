@@ -27,7 +27,10 @@ ${ACCOUNT_LINE_PARTIAL}
 {{> footer}}`,
 });
 
-/** Konaklama hesap dökümü: an account line by line, no invoice. */
+/**
+ * Konaklama hesap dökümü: an account line by line, no invoice. It says what this account comes to
+ * and nothing of the guest's others: the kapora of another stay is not this one's.
+ */
 const FOLIO_STATEMENT: TemplateDefinition = {
   key: "accommodation.folio-statement",
   name: "Konaklama hesap dökümü",
@@ -54,7 +57,6 @@ ${field("Giriş ve çıkış", '{{folio.days | default:"–"}}', WIDE)}
 </table>
 {{#if hasComing}}<p class="hd-note">Gelecek geceler için hesaba {{coming | money}} daha eklenecek.</p>{{/if}}
 <p class="hd-note">Bu döküm fatura yerine geçmez.</p>
-${ACCOUNT_LINE_PARTIAL}
 {{> footer}}`,
 };
 

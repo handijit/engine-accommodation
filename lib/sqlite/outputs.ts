@@ -252,7 +252,6 @@ const registerOutputs = (
         left: Math.abs(row.charged - row.paid),
         hasComing: coming > 0,
         coming,
-        account: debtLine(world, row.account_id, row.charged, [id]),
       };
     },
   });

@@ -550,6 +550,25 @@ describe("the till and the book", () => {
   });
 });
 
+it("a stay's statement speaks of its own account alone", () => {
+  const house = smallHotel();
+  const booking = house.book([house.want(house.standard, 0, 1)]);
+  const next = house.book([house.want(house.standard, 20, 22)], {
+    guest: booking.guest,
+  });
+  collect(house, { booking: next.id, amount: tl(2_000) });
+  house.checkIn(booking, house.rooms[0]);
+  house.days(1);
+  house.call("folio.postNights");
+  const { charged, id } = folioOf(house, booking);
+  expect(charged).toBe(tl(3_000) + 2_727);
+  const html = render(house, "folio-statement", id);
+  // Toplam and Kalan are both the account's own; the next stay's kapora is nowhere.
+  expect(html.match(/3\.027,27/gu)?.length).toBeGreaterThan(1);
+  for (const said of ["borcunuz", "alacaklı", "Bu belge", "2.000,00"])
+    expect(html).not.toContain(said);
+});
+
 it("prints the papers of a stay", () => {
   const house = smallHotel();
   const booking = house.book(
