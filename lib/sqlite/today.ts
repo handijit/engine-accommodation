@@ -45,7 +45,7 @@ type TodayFigures = {
   readonly freeTonight: number;
 };
 
-/** The most lines of one kind; the lists hold the rest. */
+/** The most lines of one kind; the lists hold the rest, and `waiting` counts them all. */
 const MOST = 50;
 
 type Line = {
@@ -54,7 +54,10 @@ type Line = {
   readonly name: string;
   readonly code: string;
   readonly what: string;
-};
+} & Counted;
+/** A row with how many there are of its kind, past the ones that are read. */
+type Counted = { readonly many: number };
+const MANY = "COUNT(*) OVER () AS many";
 
 /** Bugün as its page reads it: who comes, who is in, who leaves, and what waits. */
 const readToday = (
@@ -65,8 +68,17 @@ const readToday = (
   readonly day: string;
   readonly figures: TodayFigures;
   readonly items: readonly TodayItem[];
+  /** How many wait in all: `items` may hold fewer. */
+  readonly waiting: number;
 } => {
   const today = clock.today();
+  let waiting = 0;
+  const counted = <Found extends Counted>(
+    found: readonly Found[]
+  ): readonly Found[] => {
+    waiting += found[0]?.many ?? 0;
+    return found;
+  };
   const count = (sql: string, ...params: string[]): number =>
     (db.prepare(sql).get(...params) as { n: number }).n;
   const rows = (condition: string, ...params: string[]): number =>
@@ -81,7 +93,7 @@ const readToday = (
   ): Line[] =>
     db
       .prepare(
-        `SELECT r.id AS id, r.booking_id AS record, b.contact_name AS name, b.code AS code, ${what} AS what
+        `SELECT r.id AS id, r.booking_id AS record, b.contact_name AS name, b.code AS code, ${what} AS what, ${MANY}
          FROM accommodation_booking_room r JOIN accommodation_booking b ON b.id = r.booking_id
          JOIN accommodation_room_type y ON y.id = r.room_type_id
          LEFT JOIN accommodation_room m ON m.id = r.room_id
@@ -94,7 +106,7 @@ const readToday = (
     found: readonly Line[],
     text: (what: string) => string
   ): TodayItem[] =>
-    found.map(({ id, record, name, code, what }) => ({
+    counted(found).map(({ id, record, name, code, what }) => ({
       group,
       id: `${group}:${id}`,
       record,
@@ -110,10 +122,10 @@ const readToday = (
     text: (left: number, due: string) => string,
     ...params: string[]
   ): TodayItem[] =>
-    (
+    counted(
       db
         .prepare(
-          `SELECT t.id AS id, t.code AS code, t.title AS name, t.due_on AS due, ${LEFT} AS "left"
+          `SELECT t.id AS id, t.code AS code, t.title AS name, t.due_on AS due, ${LEFT} AS "left", ${MANY}
            FROM accommodation_folio t WHERE t.deleted_at IS NULL AND ${condition}
            ORDER BY t.opened_on, t.id LIMIT ${String(MOST)}`
         )
@@ -123,6 +135,7 @@ const readToday = (
         name: string;
         due: string | null;
         left: number;
+        many: number;
       }[]
     ).map(({ id, code, name, due, left }) => ({
       group,
@@ -142,18 +155,18 @@ const readToday = (
   const types = new Set(plan.rooms.map(({ typeId }) => typeId));
   const expired = db
     .prepare(
-      `SELECT id, id AS record, contact_name AS name, code, option_until AS what
+      `SELECT id, id AS record, contact_name AS name, code, option_until AS what, ${MANY}
        FROM accommodation_booking WHERE deleted_at IS NULL AND status = 'option' AND option_until < ?
        ORDER BY option_until LIMIT ${String(MOST)}`
     )
     .all(wallNow()) as Line[];
   const toClose = closing.waiting();
   /** What was put off to today or before, with the booking or the guest it is about. */
-  const reminders = (
+  const reminders = counted(
     db
       .prepare(
         `SELECT k.id AS id, k.version AS version, k.title AS what, k.due_date AS due,
-           b.id AS booking, a.id AS guest, COALESCE(b.contact_name || ' · ' || b.code, c.name) AS title
+           b.id AS booking, a.id AS guest, COALESCE(b.contact_name || ' · ' || b.code, c.name) AS title, ${MANY}
          FROM reminder_task k
          LEFT JOIN accommodation_booking b ON k.target_type = '${ACCOMMODATION_RECORD_TYPES.booking}'
            AND b.id = k.target_id AND b.deleted_at IS NULL
@@ -172,6 +185,7 @@ const readToday = (
       booking: string | null;
       guest: string | null;
       title: string;
+      many: number;
     }[]
   ).map(({ id, version, what, due, booking, guest, title }): TodayItem => ({
     group: booking === null ? "guest-reminder" : "reminder",
@@ -182,6 +196,101 @@ const readToday = (
     text: due < today ? `${what} (${shownDay(due)})` : what,
     tone: due < today ? "danger" : "warning",
   }));
+  const all: readonly TodayItem[] = [
+    ...(toClose === null
+      ? []
+      : [
+          {
+            group: "close-day" as const,
+            id: "close-day",
+            record: toClose.day,
+            title: "Günü kapat",
+            text:
+              toClose.days === 1
+                ? `${shownDay(toClose.day)} günü kapatılmadı.`
+                : `${shownDay(toClose.day)} gününden beri ${String(toClose.days)} gün kapatılmadı.`,
+            tone:
+              toClose.days === 1 ? ("warning" as const) : ("danger" as const),
+          },
+        ]),
+    ...reminders,
+    ...items(
+      "overstay",
+      "danger",
+      lines(
+        roomTitle("m"),
+        "r.status = 'in_house' AND r.departure_on < ?",
+        today
+      ),
+      (room) => `Oda ${room}: çıkış günü geçti; çıkışını yapın ya da uzatın.`
+    ),
+    ...items(
+      "late-arrival",
+      "danger",
+      lines("r.arrival_on", "r.status = 'active' AND r.arrival_on < ?", today),
+      (on) => `${shownDay(on)} günü gelecekti; giriş yapılmadı.`
+    ),
+    ...items("expired", "danger", expired, (until) => {
+      const [on = "", time = ""] = until.split("T");
+      return `Opsiyonu ${shownDay(on)} ${time}'de doldu; kesinleştirin ya da iptal edin.`;
+    }),
+    ...accounts(
+      "overdue",
+      `t.status = 'closed' AND t.due_on < ?1 AND ${LEFT} > 0`,
+      (left, due) => `${money(left)} kaldı; ödeme tarihi ${shownDay(due)} idi.`,
+      today
+    ),
+    ...accounts(
+      "owing",
+      `t.status = 'open' AND t.kind = 'guest' AND t.charged > t.paid AND (${hasRoom("r.status = 'in_house' AND r.departure_on <= ?1")}
+          OR NOT ${hasRoom("r.status IN ('active','in_house')")})`,
+      (left) => `Çıkıyor ya da çıktı; ${money(left)} tahsil edilecek.`,
+      today
+    ),
+    ...accounts(
+      "refund",
+      `t.status = 'open' AND t.paid > t.charged AND NOT ${hasRoom("r.status IN ('active','in_house')")}`,
+      (left) => `Fazla ödemesi var; ${money(-left)} iade edilecek.`
+    ),
+    ...items(
+      "overbooked",
+      "danger",
+      lines(
+        "y.name",
+        "r.status = 'active' AND r.overbook_reason <> '' AND r.room_id IS NULL"
+      ),
+      (type) => `${type}: fazla satış, odası yok.`
+    ),
+    ...items(
+      "unassigned",
+      "warning",
+      lines(
+        "y.name",
+        "r.status = 'active' AND r.room_id IS NULL AND r.overbook_reason = '' AND r.arrival_on BETWEEN ?1 AND date(?1, '+1 day')",
+        today
+      ),
+      (type) => `${type}: oda atanmadı.`
+    ),
+    // Who comes today to a room that is not ready for them.
+    ...(keeping.isOn()
+      ? items(
+          "not-ready",
+          "warning",
+          lines(
+            `${roomTitle("m")} || '|' || (SELECT h.status FROM accommodation_hk_status h WHERE h.room_id = r.room_id AND h.deleted_at IS NULL)`,
+            `r.status = 'active' AND r.arrival_on <= ?1 AND r.departure_on > ?1 AND EXISTS (
+                SELECT 1 FROM accommodation_hk_status h WHERE h.room_id = r.room_id
+                  AND h.status <> 'clean' AND h.deleted_at IS NULL)`,
+            today
+          ),
+          (what) => {
+            const [room, state] = what.split("|");
+            const label = ROOM_STATES.find(({ value }) => value === state);
+            return `Oda ${String(room)}: ${String(label?.label).toLocaleLowerCase("tr-TR")}; misafiri bugün geliyor.`;
+          }
+        )
+      : []),
+  ];
   return {
     day: today,
     figures: {
@@ -197,106 +306,8 @@ const readToday = (
         .flatMap((type) => freeByNight(type, tonight, plan))
         .reduce((sum, { free }) => sum + free, 0),
     },
-    items: [
-      ...(toClose === null
-        ? []
-        : [
-            {
-              group: "close-day" as const,
-              id: "close-day",
-              record: toClose.day,
-              title: "Günü kapat",
-              text:
-                toClose.days === 1
-                  ? `${shownDay(toClose.day)} günü kapatılmadı.`
-                  : `${shownDay(toClose.day)} gününden beri ${String(toClose.days)} gün kapatılmadı.`,
-              tone:
-                toClose.days === 1 ? ("warning" as const) : ("danger" as const),
-            },
-          ]),
-      ...reminders,
-      ...items(
-        "overstay",
-        "danger",
-        lines(
-          roomTitle("m"),
-          "r.status = 'in_house' AND r.departure_on < ?",
-          today
-        ),
-        (room) => `Oda ${room}: çıkış günü geçti; çıkışını yapın ya da uzatın.`
-      ),
-      ...items(
-        "late-arrival",
-        "danger",
-        lines(
-          "r.arrival_on",
-          "r.status = 'active' AND r.arrival_on < ?",
-          today
-        ),
-        (on) => `${shownDay(on)} günü gelecekti; giriş yapılmadı.`
-      ),
-      ...items("expired", "danger", expired, (until) => {
-        const [on = "", time = ""] = until.split("T");
-        return `Opsiyonu ${shownDay(on)} ${time}'de doldu; kesinleştirin ya da iptal edin.`;
-      }),
-      ...accounts(
-        "overdue",
-        `t.status = 'closed' AND t.due_on < ?1 AND ${LEFT} > 0`,
-        (left, due) =>
-          `${money(left)} kaldı; ödeme tarihi ${shownDay(due)} idi.`,
-        today
-      ),
-      ...accounts(
-        "owing",
-        `t.status = 'open' AND t.kind = 'guest' AND t.charged > t.paid AND (${hasRoom("r.status = 'in_house' AND r.departure_on <= ?1")}
-          OR NOT ${hasRoom("r.status IN ('active','in_house')")})`,
-        (left) => `Çıkıyor ya da çıktı; ${money(left)} tahsil edilecek.`,
-        today
-      ),
-      ...accounts(
-        "refund",
-        `t.status = 'open' AND t.paid > t.charged AND NOT ${hasRoom("r.status IN ('active','in_house')")}`,
-        (left) => `Fazla ödemesi var; ${money(-left)} iade edilecek.`
-      ),
-      ...items(
-        "overbooked",
-        "danger",
-        lines(
-          "y.name",
-          "r.status = 'active' AND r.overbook_reason <> '' AND r.room_id IS NULL"
-        ),
-        (type) => `${type}: fazla satış, odası yok.`
-      ),
-      ...items(
-        "unassigned",
-        "warning",
-        lines(
-          "y.name",
-          "r.status = 'active' AND r.room_id IS NULL AND r.overbook_reason = '' AND r.arrival_on BETWEEN ?1 AND date(?1, '+1 day')",
-          today
-        ),
-        (type) => `${type}: oda atanmadı.`
-      ),
-      // Who comes today to a room that is not ready for them.
-      ...(keeping.isOn()
-        ? items(
-            "not-ready",
-            "warning",
-            lines(
-              `${roomTitle("m")} || '|' || (SELECT h.status FROM accommodation_hk_status h WHERE h.room_id = r.room_id AND h.deleted_at IS NULL)`,
-              `r.status = 'active' AND r.arrival_on <= ?1 AND r.departure_on > ?1 AND EXISTS (
-                SELECT 1 FROM accommodation_hk_status h WHERE h.room_id = r.room_id
-                  AND h.status <> 'clean' AND h.deleted_at IS NULL)`,
-              today
-            ),
-            (what) => {
-              const [room, state] = what.split("|");
-              const label = ROOM_STATES.find(({ value }) => value === state);
-              return `Oda ${String(room)}: ${String(label?.label).toLocaleLowerCase("tr-TR")}; misafiri bugün geliyor.`;
-            }
-          )
-        : []),
-    ],
+    items: all,
+    waiting: waiting + (toClose === null ? 0 : 1),
   };
 };
 

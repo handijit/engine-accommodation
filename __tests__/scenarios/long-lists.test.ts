@@ -117,3 +117,19 @@ it("counts everyone at breakfast, whatever the screen asks", () => {
   expect(read.rows).toHaveLength(read.total);
   expect(read.total).toBeGreaterThan(500);
 });
+
+it("counts all that waits on Bugün, past the lines it reads", () => {
+  const house = smallHotel();
+  house.book([house.want(house.standard, 0, 2)]);
+  const before = house.today();
+  expect(before.waiting).toBe(before.items.length);
+  const { db } = house.engine().data;
+  const [room] = db
+    .prepare("SELECT id FROM accommodation_booking_room")
+    .all() as [{ id: string }];
+  copies(db, "accommodation_booking_room", room.id, 60, () => ({}));
+  const { figures, items, waiting } = house.today();
+  expect(items.filter(({ group }) => group === "unassigned")).toHaveLength(50);
+  expect(waiting).toBe(before.waiting + 60);
+  expect(figures["arrivals"]).toBe(61);
+});

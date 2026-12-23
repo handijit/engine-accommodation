@@ -203,6 +203,7 @@ const openHouse = (options: TestWorldOptions = {}) => {
       day: string;
       figures: Record<string, number>;
       items: { group: string; title: string; text: string; tone: string }[];
+      waiting: number;
     }>("dashboard.today");
   const report = (id: string, filters: Values = {}) => {
     const { rows, ...page } = call<{

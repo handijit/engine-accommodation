@@ -36,6 +36,8 @@ type Today = {
     readonly tone: "danger" | "warning";
     readonly version?: number;
   }[];
+  /** How many wait in all: `items` may hold fewer. */
+  readonly waiting: number;
 };
 
 /** How many waiting lines Bugün draws; the most pressing stand first. */
@@ -66,6 +68,7 @@ const TodayPage = (): ReactElement => {
   );
   const data = load.data;
   const items = data?.today?.items ?? [];
+  const waiting = data?.today?.waiting ?? 0;
   const tile = (
     id: keyof Today["figures"],
     label: string,
@@ -170,8 +173,8 @@ const TodayPage = (): ReactElement => {
             }),
       }))}
       nextUpTitle={
-        items.length > WAITING
-          ? `Bekleyenler (${String(items.length)}, ilk ${String(WAITING)})`
+        waiting > WAITING
+          ? `Bekleyenler (${String(waiting)}, ilk ${String(WAITING)})`
           : "Bekleyenler"
       }
       emptyNextUp={{
