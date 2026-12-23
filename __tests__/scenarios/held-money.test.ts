@@ -96,15 +96,20 @@ describe("the kapora of another booking", () => {
     }
   );
 
-  it("is not on the receipt of this one's; its own receipt shows it", () => {
+  it("has a receipt that speaks of its own money and booking alone", () => {
     const { book, booking, house, kapora } = oldGuest();
     kapora(book(20, 22), tl(2_000));
     const { id } = kapora(booking, tl(1_000));
-    expect(boxOf(house, "down-payment", id)).toMatchObject({
-      "Önceki borcunuz": "500,00 TL borçlu",
-      Ödenen: "1.000,00 TL",
-      "Toplam alacağınız": "500,00 TL",
+    expect(boxOf(house, "down-payment", id)).toEqual({});
+    const { html } = house.call<{ html: string }>("outputs.render", {
+      output: "down-payment",
+      record: id,
     });
+    expect(html).toContain(
+      `Mehmet Kaya adlı müşteriden, ${String(booking["code"])} numaralı rezervasyon (22.12.2026 – 23.12.2026) için <strong>1.000,00 TL</strong>`
+    );
+    for (const said of ["borcunuz", "alacağınız", "Bu belge", "HS-"])
+      expect(html).not.toContain(said);
   });
 
   it("counts for what its own stay used of it", () => {

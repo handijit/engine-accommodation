@@ -2,6 +2,7 @@ import {
   commercialDocumentLiveData,
   commercialDocumentPrintData,
   commercialDocumentTemplates,
+  mergeCommercialDocumentTexts,
 } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
@@ -74,6 +75,11 @@ import {
 } from "./templates";
 import type { AccommodationWorld } from "./world";
 
+/** A room is sold by the night; the e-document's unit list has the day alone (DAY). */
+const INVOICE_TEXTS = mergeCommercialDocumentTexts({
+  print: { units: { DAY: "gece" } },
+});
+
 type Params = Readonly<Record<string, unknown>>;
 const nameOf = (code: string): string => OUTPUT_NAMES[code] as string;
 const heading = (code: string) => ({
@@ -136,16 +142,13 @@ const registerOutputs = (
     },
     title: title("down-payment"),
     data: (movement, company) => {
-      const { amount, partyAccountId, sourceId } = treasury.getMovement(
-        movement as never
-      );
+      const { amount, sourceId } = treasury.getMovement(movement as never);
+      const booking = bookings.need(folios.need(sourceId as string).booking_id);
       return {
         ...receiptPrintData(treasury.receiptData(movement as never), {
           company,
         }),
-        account: debtLine(world, partyAccountId as string, 0, [
-          sourceId as string,
-        ]),
+        subject: `${booking.code} numaralı rezervasyon (${shownDay(booking["arrival_on"] as string)} – ${shownDay(booking["departure_on"] as string)})`,
         amount,
       };
     },
@@ -183,7 +186,10 @@ const registerOutputs = (
     },
     data: (id, company) => {
       const document = documentOf(id);
-      const printed = commercialDocumentPrintData(document, { company });
+      const printed = commercialDocumentPrintData(document, {
+        company,
+        texts: INVOICE_TEXTS,
+      });
       return {
         ...printed,
         // The law asks for the lodging tax by its own name (Gider Vergileri Kanunu md. 34).

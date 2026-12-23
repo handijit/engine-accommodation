@@ -1,5 +1,4 @@
 import type { TemplateDefinition } from "@handijitcom/doc-template";
-import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
 
 /** A labelled box of the theme (`hd-field`). */
 const field = (label: string, value: string, look = ""): string =>
@@ -8,7 +7,8 @@ const WIDE = " hd-field--2";
 
 /**
  * Kapora makbuzu (TBK md. 177, 178): the money binds the bargain and comes off the price; it is
- * no forfeit, and the paper never says it is not given back.
+ * no forfeit, and the paper never says it is not given back. It speaks of this money alone: a balance
+ * beside it would read as money the house owes.
  */
 const downPayment = (isRoll: boolean): TemplateDefinition => ({
   key: isRoll
@@ -20,9 +20,8 @@ const downPayment = (isRoll: boolean): TemplateDefinition => ({
   source: `{{> letterhead}}
 {{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
 <p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}</p>
-<p>{{party}} adlı müşteriden, {{description}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
+<p>{{party}} adlı müşteriden, {{subject}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
 <p>Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.</p>
-${ACCOUNT_LINE_PARTIAL}
 <div class="hd-signs"><div><span class="hd-sign__title">Teslim alan: {{company.name}}</span></div></div>
 {{> footer}}`,
 });

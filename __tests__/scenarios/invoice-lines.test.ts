@@ -1,0 +1,110 @@
+import { ACCOMMODATION_SAMPLE } from "@handijitcom/engine-accommodation/sqlite";
+import { expect, it } from "vitest";
+
+import { openHouse, smallHotel, tl } from "../support/house";
+import type { House, Row } from "../support/house";
+
+/** An amount as it is printed, in kuruş; a price has up to four decimals. */
+const amountOf = (text: string): number =>
+  Math.round(
+    Number(
+      (/-?[\d.]+(?:,\d+)?(?= TL)/u.exec(text)?.[0] ?? "0")
+        .replaceAll(".", "")
+        .replace(",", ".")
+    ) * 10_000
+  ) / 100;
+
+/** The lines of an invoice as the customer reads them. */
+const linesOf = (html: string) =>
+  [
+    ...(
+      /<thead><tr><th>#<\/th>.*?<tbody>(.*?)<\/tbody>/su.exec(html)?.[1] ?? ""
+    ).matchAll(/<tr>(.*?)<\/tr>/gsu),
+  ].map(([, row = ""]) => {
+    const cells = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gsu)].map(
+      ([, cell = ""]) => cell
+    );
+    const [, , name = "", quantity = "", price = "", off = "", , amount = ""] =
+      cells;
+    return {
+      name,
+      unit: quantity.replace(/^[\d.,]+\s*/u, ""),
+      quantity: Number(
+        (/^[\d.,]+/u.exec(quantity)?.[0] ?? "")
+          .replaceAll(".", "")
+          .replace(",", ".")
+      ),
+      price: amountOf(price),
+      discount: amountOf(off),
+      amount: amountOf(amount),
+    };
+  });
+
+/** Quantity × unit price − discount is the line's amount, but for the rounding of the price. */
+const expectSums = (html: string): ReturnType<typeof linesOf> => {
+  const lines = linesOf(html);
+  expect(lines.length).toBeGreaterThan(0);
+  for (const { name, quantity, price, discount, amount } of lines) {
+    expect(amount, name).toBeGreaterThan(0);
+    expect(
+      Math.abs(quantity * price - discount - amount),
+      `${name}: ${String(quantity)} × ${String(price)} − ${String(discount)} = ${String(amount)}`
+    ).toBeLessThanOrEqual(0.5 + quantity * 0.005 + 1e-6);
+  }
+  return lines;
+};
+
+const print = (house: Pick<House, "call">, record: string): string =>
+  house.call<{ html: string }>("outputs.render", { output: "invoice", record })
+    .html;
+
+it("every line of the sample's invoices adds up", { timeout: 60_000 }, () => {
+  const house = openHouse({ sector: { sample: ACCOMMODATION_SAMPLE } });
+  house.call("sample.load");
+  const { rows } = house.call<{ rows: Row[] }>("billing.invoice:list", {
+    limit: 100,
+  });
+  expect(rows.length).toBeGreaterThan(10);
+  for (const { id } of rows) expectSums(print(house, id));
+});
+
+it("nights are counted as nights, and a discount stands on its line", () => {
+  const house = smallHotel();
+  const booking = house.book([house.want(house.standard, 0, 2)]);
+  const stay = house.checkIn(booking, house.rooms[0]);
+  const { folio, line } = house.call<{ folio: string; line: string }>(
+    "folio.post",
+    {
+      booking: booking.id,
+      description: "Masaj",
+      quantity: 30_000,
+      unitPrice: 3_333_300,
+    }
+  );
+  house.call("folio.discount", {
+    folio,
+    line,
+    amount: tl(100),
+    reason: "Uzun kalan",
+  });
+  house.days(2);
+  house.call("folio.postNights");
+  const { charged } = house.call<{ folio: { charged: number } }>(
+    "folio.detail",
+    { folio }
+  ).folio;
+  const { invoices } = house.call<{ invoices: Row[] }>("stays.checkOut", {
+    stays: [stay],
+    payments: [{ amount: charged, method: "card" }],
+    withInvoice: true,
+  });
+  const [nights, extra] = expectSums(print(house, invoices[0]?.id as string));
+  // 3.000 TL a night with its VAT of 10 %.
+  expect(nights).toMatchObject({ unit: "gece", quantity: 2, price: 272_727.5 });
+  expect(extra?.discount).toBeGreaterThan(0);
+  // The e-document's unit is still one of its list.
+  const { document } = house.call<{
+    document: { lines: { unitCode: string }[] };
+  }>("billing.invoice.detail", { invoice: invoices[0]?.id });
+  expect(document.lines[0]?.unitCode).toBe("DAY");
+});
