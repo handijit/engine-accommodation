@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-import { menu, settings } from "./drive";
+import { button, dialog, menu, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
@@ -62,5 +62,22 @@ test("the program is read-only while its license is not valid", async () => {
   await expect(
     page.getByRole("button", { name: "Şimdi yedek al" })
   ).toBeEnabled();
+  await app.close();
+});
+
+// Not every record has a ready text that fits; the message is then the user's own.
+test("a guest no ready text fits is written to in the user's own words", async () => {
+  const { app, page } = await launchHost();
+  const broken: string[] = [];
+  page.on("pageerror", ({ message }) => broken.push(message));
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  await menu(page, "Misafirler");
+  await openRow(page, /05\d\d/);
+  await page.getByRole("button", { name: "Mesaj yaz" }).first().click();
+  const message = dialog(page).getByRole("textbox", { name: "Mesaj" });
+  await expect(message).toHaveValue("");
+  await message.fill("Anahtarınız resepsiyonda.");
+  await expect(button(dialog(page), "WhatsApp'ı aç")).toBeEnabled();
+  expect(broken).toEqual([]);
   await app.close();
 });
