@@ -45,19 +45,32 @@ const COLUMNS = ROOM_STATES.map(({ value, label }) => ({
   emptyText: "Bu durumda oda yok",
 }));
 
+/** A card's line of its parts, begun with a capital; none when it has nothing to say. */
+const cardLine = <Key extends "subtitle" | "meta">(
+  key: Key,
+  parts: readonly (string | null | undefined)[]
+): Partial<Record<Key, string>> => {
+  const text = parts.filter(Boolean).join(" · ");
+  return text === ""
+    ? {}
+    : ({
+        [key]: `${text.charAt(0).toLocaleUpperCase("tr-TR")}${text.slice(1)}`,
+      } as Record<Key, string>);
+};
+
 /** What a card says under the room's name. */
-const lineOf = (room: BoardRoom, today: string): string =>
-  [
-    room.task === null ? null : labelIn(ROOM_TASKS, room.task),
-    room.note,
-    room.guest === null
-      ? null
-      : room.departure_on !== null && room.departure_on <= today
-        ? "bugün çıkıyor"
-        : "içeride",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+const underName = (
+  room: BoardRoom,
+  today: string
+): readonly (string | null | undefined)[] => [
+  room.task === null ? null : labelIn(ROOM_TASKS, room.task),
+  room.note,
+  room.guest === null
+    ? null
+    : room.departure_on !== null && room.departure_on <= today
+      ? "bugün çıkıyor"
+      : "içeride",
+];
 
 /** The rooms by how they stand, moved by hand or opened. */
 const RoomBoard = ({
@@ -114,16 +127,14 @@ const RoomBoard = ({
           id: room.id,
           columnId: room.state,
           title: room.title,
-          subtitle: lineOf(room, today),
-          meta: [
+          ...cardLine("subtitle", underName(room, today)),
+          ...cardLine("meta", [
             room.staff_name,
             room.arrival === null ? null : "misafir gelecek",
             room.closed_until === null
               ? null
               : `${formatDay(room.closed_until)} gününe kadar satış dışı`,
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          ]),
           ...(room.arrival !== null && room.state !== "clean"
             ? { tone: "danger" as const }
             : {}),
