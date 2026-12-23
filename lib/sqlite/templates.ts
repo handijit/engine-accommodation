@@ -43,16 +43,17 @@ ${field("Oda", '{{folio.rooms | default:"–"}}')}
 ${field("Giriş ve çıkış", '{{folio.days | default:"–"}}', WIDE)}
 </div>
 <table class="hd-table">
-<thead><tr><th>Tarih</th><th>Açıklama</th><th class="hd-num">Borç</th><th class="hd-num">Ödenen</th></tr></thead>
+<thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Tutar</th><th class="num">Ödenen</th></tr></thead>
 <tbody>
 {{#each lines as line}}
-<tr><td>{{line.date | day}}</td><td>{{line.description}}</td><td class="hd-num">{{#if line.hasCharge}}{{line.charge | money}}{{/if}}</td><td class="hd-num">{{#if line.hasPaid}}{{line.paid | money}}{{/if}}</td></tr>
+<tr><td>{{line.date | day}}</td><td>{{line.description}}</td><td class="num">{{#if line.hasCharge}}{{line.charge | money}}{{/if}}</td><td class="num">{{#if line.hasPaid}}{{line.paid | money}}{{/if}}</td></tr>
 {{/each}}
-<tr><td></td><td><strong>Toplam</strong></td><td class="hd-num"><strong>{{charged | money}}</strong></td><td class="hd-num"><strong>{{paid | money}}</strong></td></tr>
+<tr><td></td><td><strong>Toplam</strong></td><td class="num"><strong>{{charged | money}}</strong></td><td class="num"><strong>{{paid | money}}</strong></td></tr>
+<tr><td></td><td><strong>{{leftLabel}}</strong></td><td class="num"><strong>{{left | money}}</strong></td><td></td></tr>
 </tbody>
 </table>
-{{#if hasComing}}<p>Kalan geceler için {{coming | money}} daha yazılacak.</p>{{/if}}
-<p>Bu döküm fatura yerine geçmez.</p>
+{{#if hasComing}}<p class="hd-note">Gelecek geceler için hesaba {{coming | money}} daha eklenecek.</p>{{/if}}
+<p class="hd-note">Bu döküm fatura yerine geçmez.</p>
 ${ACCOUNT_LINE_PARTIAL}
 {{> footer}}`,
 };
@@ -68,10 +69,10 @@ const CONFIRMATION: TemplateDefinition = {
 <p><strong>Tesis:</strong> {{firm}}{{#if company.address}}, {{company.address}}{{/if}}{{#if company.phone}}, {{company.phone}}{{/if}}</p>
 <p><strong>Misafir:</strong> {{guest.name}}{{#if guest.phone}}, {{guest.phone}}{{/if}}</p>
 <table class="hd-table">
-<thead><tr><th>Oda</th><th>Giriş</th><th>Çıkış</th><th>Kişi</th><th>Pansiyon</th><th class="hd-num">Bedel</th></tr></thead>
+<thead><tr><th>Oda</th><th>Giriş</th><th>Çıkış</th><th>Kişi</th><th>Pansiyon</th><th class="num">Bedel</th></tr></thead>
 <tbody>
 {{#each rooms as room}}
-<tr><td>{{room.name}}</td><td>{{room.from | day}} {{checkIn}}</td><td>{{room.to | day}} {{checkOut}}</td><td>{{room.people}}</td><td>{{room.board}}</td><td class="hd-num">{{room.nights}} gece{{#if room.isPriced}} = {{room.total | money}}{{/if}}</td></tr>
+<tr><td>{{room.name}}</td><td>{{room.from | day}} {{checkIn}}</td><td>{{room.to | day}} {{checkOut}}</td><td>{{room.people}}</td><td>{{room.board}}</td><td class="num">{{room.nights}} gece{{#if room.isPriced}} = {{room.total | money}}{{/if}}</td></tr>
 {{/each}}
 </tbody>
 </table>
@@ -113,10 +114,10 @@ ${field("Kontenjan", "{{release}}", WIDE)}
 </div>
 {{#if hasPrices}}<p><strong>Gece fiyatları</strong> (KDV dahil, konaklama vergisi hariç; {{pricesFrom | day}} gününden beri geçerli)</p>
 <table class="hd-table">
-<thead><tr><th>Oda tipi</th><th>Pansiyon</th><th>Sezon</th><th class="hd-num">Oda</th><th class="hd-num">Hafta sonu</th><th class="hd-num">Tek kişi</th><th class="hd-num">Ek kişi</th><th class="hd-num">En az gece</th></tr></thead>
+<thead><tr><th>Oda tipi</th><th>Pansiyon</th><th>Sezon</th><th class="num">Oda</th><th class="num">Hafta sonu</th><th class="num">Tek kişi</th><th class="num">Ek kişi</th><th class="num">En az gece</th></tr></thead>
 <tbody>
 {{#each prices as line}}
-<tr><td>{{line.type}}</td><td>{{line.board}}</td><td>{{line.season}}</td><td class="hd-num">{{line.price}}</td><td class="hd-num">{{line.weekend}}</td><td class="hd-num">{{line.single}}</td><td class="hd-num">{{line.extra}}</td><td class="hd-num">{{line.minNights}}</td></tr>
+<tr><td>{{line.type}}</td><td>{{line.board}}</td><td>{{line.season}}</td><td class="num">{{line.price}}</td><td class="num">{{line.weekend}}</td><td class="num">{{line.single}}</td><td class="num">{{line.extra}}</td><td class="num">{{line.minNights}}</td></tr>
 {{/each}}
 </tbody>
 </table>{{/if}}
@@ -178,10 +179,10 @@ const BREAKFAST_LIST: TemplateDefinition = {
   source: `{{> letterhead}}
 <p>Tarih: <strong>{{day | day}}</strong> · {{rooms}} oda, {{adults}} yetişkin, {{children}} çocuk</p>
 <table class="hd-table">
-<thead><tr><th>Oda</th><th>Ad soyad</th><th class="hd-num">Yetişkin</th><th class="hd-num">Çocuk</th><th>Pansiyon tipi</th><th>Geldi</th></tr></thead>
+<thead><tr><th>Oda</th><th>Ad soyad</th><th class="num">Yetişkin</th><th class="num">Çocuk</th><th>Pansiyon tipi</th><th>Geldi</th></tr></thead>
 <tbody>
 {{#each rows as row}}
-<tr><td>{{row.room | default:"–"}}</td><td>{{row.name}}</td><td class="hd-num">{{row.adults}}</td><td class="hd-num">{{row.children}}</td><td>{{row.board}}</td><td>{{#if row.isComing}}Bugün girecek{{/if}}</td></tr>
+<tr><td>{{row.room | default:"–"}}</td><td>{{row.name}}</td><td class="num">{{row.adults}}</td><td class="num">{{row.children}}</td><td>{{row.board}}</td><td>{{#if row.isComing}}Bugün girecek{{/if}}</td></tr>
 {{/each}}
 </tbody>
 </table>
@@ -217,17 +218,17 @@ const AUDIT_REPORT: TemplateDefinition = {
 <p>Gün: <strong>{{day | day}}</strong>{{#if closedBy}} · Kapatan: {{closedBy}}{{/if}} · Kapanış: {{closedAt}}</p>
 <h3>Doluluk</h3>
 <table class="hd-table">
-<thead><tr><th class="hd-num">Satılan oda</th><th class="hd-num">Satılabilir oda</th><th class="hd-num">Doluluk</th><th class="hd-num">Ortalama oda fiyatı</th></tr></thead>
-<tbody><tr><td class="hd-num">{{sold}}</td><td class="hd-num">{{rooms}}</td><td class="hd-num">{{occupancy}}</td><td class="hd-num">{{average}}</td></tr></tbody>
+<thead><tr><th class="num">Satılan oda</th><th class="num">Satılabilir oda</th><th class="num">Doluluk</th><th class="num">Ortalama oda fiyatı</th></tr></thead>
+<tbody><tr><td class="num">{{sold}}</td><td class="num">{{rooms}}</td><td class="num">{{occupancy}}</td><td class="num">{{average}}</td></tr></tbody>
 </table>
 <h3>Günün geliri</h3>
 <p>Hizmeti o gün verilenler; KDV dahildir, ödenip ödenmediğine bakılmaz.</p>
 <table class="hd-table">
 <tbody>
 {{#each income as row}}
-<tr><td>{{row.name}}</td><td class="hd-num">{{row.amount}}</td></tr>
+<tr><td>{{row.name}}</td><td class="num">{{row.amount}}</td></tr>
 {{/each}}
-<tr><td><strong>Toplam</strong></td><td class="hd-num"><strong>{{incomeTotal}}</strong></td></tr>
+<tr><td><strong>Toplam</strong></td><td class="num"><strong>{{incomeTotal}}</strong></td></tr>
 </tbody>
 </table>
 <h3>Tahsilat ve kasa</h3>
@@ -235,9 +236,9 @@ const AUDIT_REPORT: TemplateDefinition = {
 <table class="hd-table">
 <tbody>
 {{#each money as row}}
-<tr><td>{{row.name}}</td><td>{{row.method}}</td><td class="hd-num">{{row.amount}}</td></tr>
+<tr><td>{{row.name}}</td><td>{{row.method}}</td><td class="num">{{row.amount}}</td></tr>
 {{/each}}
-<tr><td colspan="2"><strong>Net</strong></td><td class="hd-num"><strong>{{moneyTotal}}</strong></td></tr>
+<tr><td colspan="2"><strong>Net</strong></td><td class="num"><strong>{{moneyTotal}}</strong></td></tr>
 </tbody>
 </table>
 {{#each tills as till}}

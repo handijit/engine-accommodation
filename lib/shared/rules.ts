@@ -46,6 +46,7 @@ export type {
 export {
   cancelFee,
   invoicedLines,
+  leftLabel,
   lodgingTax,
   lodgingTaxRate,
   nightsDue,

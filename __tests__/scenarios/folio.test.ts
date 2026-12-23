@@ -298,7 +298,7 @@ describe("the lines of an account", () => {
     house.call("folio.discount", discount(tl(1_100)));
     expect(charged()).toBe(tl(1_900) + 2_727 - 1_000);
     expect(house.issue("folio.discount", discount(tl(1_901))).message).toBe(
-      "İndirim, satırların tutarını aşıyor."
+      "İndirim, hareketlerin tutarını aşıyor."
     );
     const [night] = standing("room") as [Line];
     const [tax] = standing("lodging_tax") as [Line];

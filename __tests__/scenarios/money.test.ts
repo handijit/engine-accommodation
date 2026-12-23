@@ -546,7 +546,7 @@ describe("the till and the book", () => {
       expect(totals["total"], by).toBe(card);
     }
     const html = render(house, "folio-statement", folioOf(house, booking).id);
-    expect(html).toContain("6.054,54");
+    for (const said of ["6.054,54", "Kalan"]) expect(html).toContain(said);
   });
 });
 
@@ -578,8 +578,10 @@ it("prints the papers of a stay", () => {
   const { id: folio, guest } = folioOf(house, booking) as Folio & {
     guest: string;
   };
-  // An account still open says what is to come on it.
-  expect(render(house, "folio-statement", folio)).toContain("6.054,54");
+  // An account still open says what is to come on it; the kapora is no overpayment.
+  const early = render(house, "folio-statement", folio);
+  for (const said of ["6.054,54", "Önden ödenen", "Tutar"])
+    expect(early).toContain(said);
   expect(render(house, "privacy-notice", guest)).toContain("Ayşe Yılmaz");
   expect(render(house, "account-statement", guest)).toContain("100,00");
   expect(

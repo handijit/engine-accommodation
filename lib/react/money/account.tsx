@@ -14,6 +14,7 @@ import {
   FOLIO_LINE_KINDS,
   FOLIO_STATE_TONES,
   FOLIO_STATES,
+  leftLabel,
 } from "@handijitcom/engine-accommodation";
 import {
   Alert,
@@ -256,13 +257,13 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                   )}
                   <ContentCard title="Durum">
                     <FormGrid>
-                      <Fact label="Yazılan">{moneyText(row.charged)}</Fact>
+                      <Fact label="Toplam">{moneyText(row.charged)}</Fact>
                       <Fact label="Ödenen">{moneyText(row.paid)}</Fact>
-                      <Fact label={row.left < 0 ? "Fazla ödeme" : "Kalan"}>
+                      <Fact label={leftLabel(row.left, detail.coming)}>
                         {moneyText(Math.abs(row.left))}
                       </Fact>
                       {detail.coming > 0 && (
-                        <Fact label="Yazılacak geceler">
+                        <Fact label="Gelecek geceler">
                           {moneyText(detail.coming)}
                         </Fact>
                       )}
@@ -358,7 +359,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
       ) : dialog.kind === "reopen" ? (
         <AskFirst
           title="Hesap yeniden açılsın mı?"
-          description="Kesilmemiş fatura taslağı silinir; hesaba yeniden satır yazılır."
+          description="Kesilmemiş fatura taslağı silinir; hesaba yeniden hareket yazılır."
           confirmLabel="Yeniden aç"
           isDanger={false}
           onClose={close}
@@ -412,7 +413,7 @@ const LinesCard = ({
   const canMove = !isClosed && lines.some(isMovable);
   return (
     <TableCard
-      title="Satırlar"
+      title="Hesap hareketleri"
       testId="account-lines"
       {...(gone === 0
         ? {}
@@ -431,7 +432,7 @@ const LinesCard = ({
           })}
     >
       <DataTable<AccountLine>
-        label="Satırlar"
+        label="Hesap hareketleri"
         rows={isAll ? lines : lines.filter(({ isStanding }) => isStanding)}
         getRowKey={(line) => line.id}
         emptyMessage="Hesaba henüz bir şey yazılmadı; geceler geçtikçe kendiliğinden yazılır."
@@ -527,7 +528,7 @@ const LinesCard = ({
           },
           {
             key: "charge",
-            label: "Yazılan",
+            label: "Tutar",
             isMoney: true,
             render: (line) =>
               line.about === "money" ? "" : moneyText(line.amount),

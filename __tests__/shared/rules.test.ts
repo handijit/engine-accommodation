@@ -6,6 +6,7 @@ import {
   freeRooms,
   identityIssues,
   invoicedLines,
+  leftLabel,
   lodgingTaxRate,
   NATIONALITIES,
   nightCount,
@@ -190,6 +191,12 @@ describe("a guest's identity", () => {
     expect(NATIONALITIES).toContainEqual({ value: "DE", label: "Almanya" });
     expect(NATIONALITIES.length).toBeGreaterThan(200);
   });
+});
+
+it("names what stands between an account and its payments", () => {
+  expect(leftLabel(100, 0)).toBe("Kalan");
+  expect(leftLabel(-100, 500)).toBe("Önden ödenen");
+  expect(leftLabel(-100, 0)).toBe("Fazla ödeme");
 });
 
 describe("the price list's lines", () => {

@@ -32,7 +32,7 @@ const income = (): ReportDefinition => ({
   group: "folio",
   title: "Gelir",
   description:
-    "Hesaplara yazılan oda ücreti, ek hizmet, vergi ve indirim; KDV dahildir. Geçen geceler ve yazılan satırlar sayılır.",
+    "Hesaplara yazılan oda ücreti, ek hizmet, vergi ve indirim; KDV dahildir. Geçen geceler ve hesaplara girilen hareketler sayılır.",
   keywords: "gelir ciro oda ücreti ek hizmet konaklama vergisi kanal",
   source: (values) => {
     const { from, to } = periodOf(values);

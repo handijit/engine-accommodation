@@ -335,9 +335,9 @@ const CorrectDialog = ({
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title={isDiscount ? "İndirimi geri al" : "Satırı düzelt"}
-      description={`${line.description}: ${moneyText(line.amount) ?? ""}. Yanlış satır hesapta kalır, yanına geri alındığı yazılır.`}
-      submitLabel={amount === null ? "Satırı geri al" : "Doğrusunu yaz"}
+      title={isDiscount ? "İndirimi geri al" : "Hareketi düzelt"}
+      description={`${line.description}: ${moneyText(line.amount) ?? ""}. Yanlış hareket hesapta kalır, yanına geri alındığı yazılır.`}
+      submitLabel={amount === null ? "Hareketi geri al" : "Doğrusunu yaz"}
       isSubmitting={save.isSaving}
       isDirty={amount !== null || reason !== ""}
       error={save.error}
@@ -347,7 +347,7 @@ const CorrectDialog = ({
         );
         if (!isDone) return;
         toast.success(
-          amount === null ? "Satır geri alındı." : "Satır düzeltildi."
+          amount === null ? "Hareket geri alındı." : "Hareket düzeltildi."
         );
         onSaved();
       }}
@@ -359,7 +359,7 @@ const CorrectDialog = ({
           <FormGridItem span={12}>
             <MoneyField
               label="Doğru tutar"
-              hint="Satır hiç olmamalıysa boş bırakın."
+              hint="Hareket hiç olmamalıysa boş bırakın."
               value={amount}
               onChange={setAmount}
               error={save.fieldError("amount")}
@@ -382,7 +382,7 @@ const CorrectDialog = ({
 
 /** What the chosen lines come to, said over the dialog's fields. */
 const chosenText = (lines: readonly AccountLine[]): string =>
-  `${String(lines.length)} satır, ${moneyText(lines.reduce((sum, { amount }) => sum + amount, 0)) ?? ""}. Oda ücreti vergisiyle birlikte gider.`;
+  `${String(lines.length)} hareket, ${moneyText(lines.reduce((sum, { amount }) => sum + amount, 0)) ?? ""}. Oda ücreti vergisiyle birlikte gider.`;
 
 /** Taşı: the lines go to another open account. */
 const TransferDialog = ({
@@ -424,7 +424,7 @@ const TransferDialog = ({
           call("folio.transfer", { lines: lines.map(({ id }) => id), to })
         );
         if (!isDone) return;
-        toast.success("Satırlar taşındı.");
+        toast.success("Hareketler taşındı.");
         onSaved();
       }}
       size="compact"
@@ -498,7 +498,7 @@ const SplitDialog = ({
           })
         );
         if (!isDone) return;
-        toast.success("Satırlar ayrı hesaba geçti.");
+        toast.success("Hareketler ayrı hesaba geçti.");
         onSaved();
       }}
       size="compact"
@@ -562,7 +562,7 @@ const RouteDialog = ({
       isOpen
       onClose={onClose}
       title="Kim ödeyecek"
-      description="Bundan sonra yazılacaklar içindir; yazılmış satırları Taşı ile geçirin."
+      description="Bundan sonraki hareketler içindir; hesaptakileri Taşı ile geçirin."
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
       isDirty={isChanged("room", room) || isChanged("extra", extra)}
@@ -705,7 +705,7 @@ const CloseDialog = ({
       title={`Hesabı kapat · ${account.title}`}
       description={
         isGuest
-          ? "Kapanan hesaba yeni satır yazılmaz; gerekirse yeniden açılır."
+          ? "Kapanan hesaba yeni hareket yazılmaz; gerekirse yeniden açılır."
           : `${moneyText(account.left) ?? ""} borç ${account.party_name} hesabında kalır ve gününde istenir.`
       }
       submitLabel="Hesabı kapat"

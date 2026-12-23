@@ -115,6 +115,10 @@ type ChargedLine = {
   readonly sourceId: string | null;
   readonly nightOn: string | null;
 };
+/** What the difference of an account is called: money paid before its nights came is no overpayment. */
+const leftLabel = (left: number, coming: number): string =>
+  left >= 0 ? "Kalan" : coming > 0 ? "Önden ödenen" : "Fazla ödeme";
+
 /** A line of the invoice, its VAT inside the price and the lodging tax beside it. */
 type InvoicedLine = {
   readonly description: string;
@@ -240,6 +244,7 @@ export type {
 export {
   cancelFee,
   invoicedLines,
+  leftLabel,
   lodgingTax,
   lodgingTaxRate,
   nightsDue,

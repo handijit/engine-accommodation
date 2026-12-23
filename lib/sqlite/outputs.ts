@@ -34,6 +34,7 @@ import {
   OUTPUT_NAMES,
   ROOM_TASKS,
   tariffLines,
+  leftLabel,
   withLodgingTax,
 } from "@handijitcom/engine-accommodation";
 import type {
@@ -247,6 +248,8 @@ const registerOutputs = (
         })),
         charged: row.charged,
         paid: row.paid,
+        leftLabel: leftLabel(row.charged - row.paid, coming),
+        left: Math.abs(row.charged - row.paid),
         hasComing: coming > 0,
         coming,
         account: debtLine(world, row.account_id, row.charged, [id]),

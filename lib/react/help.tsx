@@ -88,7 +88,7 @@ const HELP: readonly HelpArticle<Route>[] = [
   {
     id: "split",
     title: "Hesabı bölmek, firmaya yazmak",
-    summary: "Hesap sayfası: satırları işaretleyin, Taşı ya da Böl.",
+    summary: "Hesap sayfası: hareketleri işaretleyin, Taşı ya da Böl.",
     body: (
       <p>
         Odayı firma ya da acenta, ek hizmetleri misafir ödeyecekse Kim

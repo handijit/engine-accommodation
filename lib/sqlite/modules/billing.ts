@@ -353,7 +353,7 @@ const billingModule = (
           if (drafted === null)
             throw accommodationError(
               "CONFLICT",
-              "Faturalanacak satır yok; faturası zaten var."
+              "Faturalanacak hareket yok; faturası zaten var."
             );
           return drafted;
         },

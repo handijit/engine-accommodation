@@ -109,7 +109,7 @@ const BookingAccounts = ({
             },
             {
               key: "charged",
-              label: "Yazılan",
+              label: "Toplam",
               isMoney: true,
               render: (row) => moneyText(row.charged),
             },
@@ -121,7 +121,7 @@ const BookingAccounts = ({
             },
             {
               key: "coming",
-              label: "Yazılacak geceler",
+              label: "Gelecek geceler",
               isMoney: true,
               render: (row) => moneyText(row.coming),
             },

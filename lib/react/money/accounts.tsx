@@ -112,7 +112,7 @@ const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] => [
       ]),
   {
     key: "charged",
-    label: "Yazılan",
+    label: "Toplam",
     isMoney: true,
     render: (row) => moneyText(row.charged),
   },

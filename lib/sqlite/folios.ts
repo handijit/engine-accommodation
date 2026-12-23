@@ -219,11 +219,11 @@ const createFolios = (
   const needLine = (id: string): FolioLineRow => {
     const row = lines.get(id) as FolioLineRow | null | undefined;
     if (row === null || row === undefined)
-      throw accommodationError("NOT_FOUND", "Hesap satırı bulunamadı.");
+      throw accommodationError("NOT_FOUND", "Hesap hareketi bulunamadı.");
     if (!standing(row.folio_id).some((one) => one.id === id))
       throw accommodationError(
         "CONFLICT",
-        "Bu satır geri alınmış ya da taşınmış; sayfayı yenileyin."
+        "Bu hareket geri alınmış ya da taşınmış; sayfayı yenileyin."
       );
     return row;
   };
@@ -532,7 +532,7 @@ const createFolios = (
     const chosen = moved.map(needLine);
     const sources = new Set(chosen.map(({ folio_id }) => folio_id));
     if (sources.has(to))
-      throw accommodationError("INVALID", "Satır zaten bu hesapta.", "to");
+      throw accommodationError("INVALID", "Hareket zaten bu hesapta.", "to");
     for (const line of chosen) {
       refuseAlone(line);
       if (line.about === "room_discount" || line.about === "extra_discount")
@@ -643,7 +643,7 @@ const createFolios = (
           "INVALID",
           left <= 0
             ? "Bu hesapta indirim yapılacak ücret yok."
-            : "İndirim, satırların tutarını aşıyor.",
+            : "İndirim, hareketlerin tutarını aşıyor.",
           "amount"
         );
       const [first] = of as [FolioLineRow];

@@ -106,7 +106,7 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
   return { ...view, list: text.list(view.list), save: final, remove: final };
 };
 
-const lines = z.array(id).min(1, "Satır seçin.").max(200);
+const lines = z.array(id).min(1, "Hareket seçin.").max(200);
 
 /** `folio`: what each booking owes, line by line, and who pays which part of it. */
 const folioModule = (
