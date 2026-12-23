@@ -624,7 +624,8 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
         left.day - right.day || left.time.localeCompare(right.time)
     );
     const { day: offset, time, work } = steps.shift() as (typeof steps)[number];
-    on(day(offset), work, time);
+    // Without a time today's are done by now, however early the sample is loaded.
+    on(day(offset), work, offset === 0 ? undefined : time);
   }
 };
 
