@@ -340,6 +340,8 @@ const ROUTES = [
 /** The words of the trade that the standard keeps from other programs. */
 const allow = [
   ...DEFAULT_ALLOW,
+  // The way to pay, with the currency the day end counts it in ("Kart" alone is the kit's own).
+  "Kart (TL)",
   // The card a guest signs as they enter, and a foreigner's identity document.
   /[Kk]ayıt kartı/u,
   "Kimlik kartı",
