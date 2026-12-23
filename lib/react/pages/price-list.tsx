@@ -329,7 +329,10 @@ const PriceForm = ({
             </WriteButton>
             <WriteButton
               type="button"
-              variant={UIVariant.PRIMARY}
+              // On a contract's page the main button is the page's own.
+              variant={
+                contract === undefined ? UIVariant.PRIMARY : UIVariant.SECONDARY
+              }
               isLoading={save.isSaving}
               onClick={() => void submit(true)}
             >

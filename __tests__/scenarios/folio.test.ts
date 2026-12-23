@@ -33,6 +33,10 @@ describe("an account of a booking (engine document sections 3.4 and 3.5)", () =>
       method: "card",
     });
     expect(paper.output).toBe("down-payment");
+    // Money beyond what is written is a column of its own, never a signed one.
+    expect(house.report("open-accounts").rows).toMatchObject([
+      { left: null, over: tl(1_000) },
+    ]);
     const stay = house.checkIn(booking, house.rooms[0]);
     const [account] = accountsOf(house, booking);
     // Two nights at 3.000 with 1 % of the price without VAT: 27,27 each.

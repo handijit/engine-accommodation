@@ -55,10 +55,10 @@ td .accommodation-row-actions {
 
 /* Whose rooms the board shows, over its columns. */
 .accommodation-board-filter {
-  padding: var(--hd-space-4) var(--hd-space-4) 0;
+  padding: var(--hd-space-4) var(--hd-space-6) 0;
 }
 
 /* Which price grid is shown, between the card's title and the grid. */
 .accommodation-grid-filter {
-  padding: var(--hd-space-4);
+  padding: var(--hd-space-4) var(--hd-space-6);
 }

@@ -4,7 +4,6 @@ import {
   Reference,
   TableCard,
   useNavigation,
-  WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
@@ -32,7 +31,6 @@ import {
   formatMoney,
   StatusBadge,
   toast,
-  UIVariant,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -343,7 +341,11 @@ const AccountsPage = ({
           {
             id: "book",
             label: "Gelir-gider defteri",
-            content: <Book round={round} onAdd={() => setDialog("book")} />,
+            content: <Book round={round} />,
+            primaryAction: {
+              label: "Yeni gider ya da gelir",
+              onClick: () => setDialog("book"),
+            },
           },
         ]}
         testId="accounts"
@@ -376,13 +378,7 @@ type BookRow = {
 };
 
 /** Gelir-gider defteri: what came in and went out between two days, by its kind. */
-const Book = ({
-  round,
-  onAdd,
-}: {
-  readonly round: number;
-  readonly onAdd: () => void;
-}): ReactElement => {
+const Book = ({ round }: { readonly round: number }): ReactElement => {
   const { call } = useEngine();
   const today = todayIso();
   const [range, setRange] = useState({
@@ -404,18 +400,7 @@ const Book = ({
   );
   return (
     <>
-      <ContentCard
-        title="Dönem"
-        actions={
-          <WriteButton
-            type="button"
-            variant={UIVariant.PRIMARY}
-            onClick={onAdd}
-          >
-            Yeni gider ya da gelir
-          </WriteButton>
-        }
-      >
+      <ContentCard title="Dönem">
         <FormGrid>
           {(
             [

@@ -137,6 +137,9 @@ const TabbedList = ({
         title={title}
         tabs={{ items, activeId: panel.id, onChange: change }}
         panel={panel.content}
+        {...(panel.primaryAction === undefined
+          ? {}
+          : { primaryAction: panel.primaryAction })}
         testId={page.testId}
       />
     );

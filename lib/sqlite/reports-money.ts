@@ -147,12 +147,13 @@ const openAccounts = (today: () => string): ReportDefinition => ({
   group: "folio",
   title: "Açık hesaplar",
   description:
-    "Kalanı olan hesaplar: içeridekiler, kapanıp ödenmesi beklenen firma ve acenta hesapları.",
+    "Kalanı ya da fazla ödemesi olan hesaplar: içeridekiler, kapanıp ödenmesi beklenen firma ve acenta hesapları.",
   keywords: "açık hesap borç kalan gecikme acenta firma",
   source: () => ({
     sql: `SELECT t.id AS id, t.code AS code, c.name AS name, ${words("t.kind", FOLIO_KINDS)} AS kind,
         CASE t.status WHEN 'open' THEN 'Açık' ELSE 'Kapalı' END AS state, t.charged AS charged,
-        ${LEFT} AS "left", t.due_on AS due_on,
+        CASE WHEN ${LEFT} > 0 THEN ${LEFT} END AS "left",
+        CASE WHEN ${LEFT} < 0 THEN -(${LEFT}) END AS over, t.due_on AS due_on,
         CASE WHEN t.due_on < ?1 THEN CAST(julianday(?1) - julianday(t.due_on) AS INTEGER) END AS late
       FROM accommodation_folio t JOIN party_account a ON a.id = t.account_id
       JOIN party_contact c ON c.id = a.contact_id
@@ -167,6 +168,7 @@ const openAccounts = (today: () => string): ReportDefinition => ({
     { key: "state", label: "Durum", kind: "text" },
     { key: "charged", label: "Borç", kind: "money", total: "sum" },
     { key: "left", label: "Kalan", kind: "money", total: "sum", sort: true },
+    { key: "over", label: "Fazla ödeme", kind: "money", total: "sum" },
     { key: "due_on", label: "Ödeme tarihi", kind: "date" },
     { key: "late", label: "Gecikme (gün)", kind: "integer" },
   ],

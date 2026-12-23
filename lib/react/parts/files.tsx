@@ -67,7 +67,6 @@ const FilesTab = ({
 const filesTab = (type: string, id: string): RecordTab => ({
   id: "files",
   label: "Belgeler",
-  frame: "cards",
   content: <FilesTab key={id} type={type} id={id} />,
 });
 
