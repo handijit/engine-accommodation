@@ -16,6 +16,9 @@ type MessageTo = {
 /** What the program calls the one its texts are written to. */
 const COMMON_MARKS: CommonMarks = { recipient: "misafir" };
 
+/** No ready text fits: the message starts empty, in the user's own words. */
+const OWN_WORDS: readonly MessageAsk[] = [{ kind: "own", values: {} }];
+
 /** "Mesaj yaz": the program sends nothing; WhatsApp opens with the text. */
 const Message = ({
   to: { name, phone, asks },
@@ -27,7 +30,7 @@ const Message = ({
   <MessageDialog
     texts={MESSAGE_TEXTS}
     commonMarks={COMMON_MARKS}
-    asks={asks}
+    asks={asks.length === 0 ? OWN_WORDS : asks}
     recipient={{ name, phone }}
     onClose={onClose}
   />
