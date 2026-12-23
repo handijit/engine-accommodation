@@ -19,10 +19,10 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { readAll } from "../parts/read-all";
 import { ChoiceField, countText, LIST_LIMIT, moneyText } from "../kit";
 import type { Named, Page } from "../kit";
 import type { Route } from "../routes";

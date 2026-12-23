@@ -2,9 +2,9 @@
 import { randomUUID } from "node:crypto";
 
 import { addDays } from "@handijitcom/date";
-import { readAll } from "@handijitcom/engine-accommodation";
 import { expect, it } from "vitest";
 
+import { readAll } from "../../lib/react/parts/read-all";
 import { closedSessions } from "../../lib/sqlite/till-days";
 import { smallHotel } from "../support/house";
 import type { Values } from "../support/house";

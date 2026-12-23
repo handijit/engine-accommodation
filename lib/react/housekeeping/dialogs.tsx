@@ -9,7 +9,6 @@ import {
   ROOM_KEEPER,
   ROOM_STATES,
   ROOM_TASKS,
-  readAll,
 } from "@handijitcom/engine-accommodation";
 import type { RoomState } from "@handijitcom/engine-accommodation";
 import {
@@ -24,6 +23,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { readAll } from "../parts/read-all";
 import { ChoiceField, labelIn, TextField } from "../kit";
 import type { BoardRoom, Keeper, LostItem } from "./types";
 

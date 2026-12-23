@@ -23,7 +23,6 @@ export type {
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { AccommodationModule } from "./shared/modules";
 export { omit } from "./shared/omit";
-export { readAll } from "./shared/read-all";
 export { OUTPUT_NAMES } from "./shared/outputs";
 export { defineAccommodationProgram, MENU_ITEMS } from "./shared/program";
 export type {

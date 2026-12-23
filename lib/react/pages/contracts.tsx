@@ -9,13 +9,13 @@ import {
   CONTRACT_STATES,
   FORM_FIELDS,
   RATE_MODES,
-  readAll,
 } from "@handijitcom/engine-accommodation";
 import { StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { readAll } from "../parts/read-all";
 import { GuestSelect, labelIn } from "../kit";
 import type { Named, Option } from "../kit";
 import { listTab } from "../parts/list";

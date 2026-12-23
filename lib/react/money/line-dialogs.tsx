@@ -15,10 +15,10 @@ import {
   Field,
   toast,
 } from "@handijitcom/ui";
-import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { readAll } from "../parts/read-all";
 import {
   ChoiceField,
   DayField,

@@ -27,10 +27,10 @@ import {
   toast,
   UIVariant,
 } from "@handijitcom/ui";
-import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { readAll } from "../parts/read-all";
 import { AskFirst } from "../dialogs/confirm";
 import { RaiseDialog } from "../dialogs/raise";
 import { act, moneyText, plusDays } from "../kit";

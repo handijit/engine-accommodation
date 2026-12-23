@@ -8,7 +8,6 @@ import {
   CLOSED_NIGHTS,
   omit,
   suggestColumns,
-  readAll,
 } from "@handijitcom/engine-accommodation";
 import type {
   ChannelField,
@@ -30,6 +29,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { readAll } from "../parts/read-all";
 import { useHouse } from "../booking/house";
 import { WhenRead } from "../booking/room-form";
 import type { House } from "../booking/house";
