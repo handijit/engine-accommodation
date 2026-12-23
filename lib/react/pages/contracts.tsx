@@ -1,6 +1,7 @@
 import { formatDay, formatPct } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
+  readAll,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -15,7 +16,6 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { readAll } from "../parts/read-all";
 import { GuestSelect, labelIn } from "../kit";
 import type { Named, Option } from "../kit";
 import { listTab } from "../parts/list";
@@ -172,7 +172,9 @@ const useContracts = (
   const load = useLoad(
     () =>
       isOn
-        ? readAll<Contract>(call, "agency.contract", { state: ["active"] })
+        ? readAll<Contract>(call, "agency.contract:list", {
+            filters: { state: ["active"] },
+          })
         : Promise.resolve(null),
     [isOn]
   );

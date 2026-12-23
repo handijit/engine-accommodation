@@ -1,10 +1,10 @@
 // Lists longer than a page: nothing is left out of a choice or a morning's work in silence.
+import { readAll } from "@handijitcom/app-kit/program-react";
 import { randomUUID } from "node:crypto";
 
 import { addDays } from "@handijitcom/date";
 import { expect, it } from "vitest";
 
-import { readAll } from "../../lib/react/parts/read-all";
 import { closedSessions } from "../../lib/sqlite/till-days";
 import { smallHotel } from "../support/house";
 import type { Values } from "../support/house";
@@ -79,15 +79,15 @@ it("offers every room of a big house", async () => {
   const rows = await readAll<{ id: string }>(
     (channel, input) =>
       Promise.resolve(house.call(channel as never, input as never)),
-    "rooms.room",
-    { sellable: true }
+    "rooms.room:list",
+    { filters: { sellable: true } }
   );
   expect(new Set(rows.map(({ id }) => id)).size).toBe(1_104);
   expect(
     await readAll(
       (channel, input) =>
         Promise.resolve(house.call(channel as never, input as never)),
-      "channels.channel"
+      "channels.channel:list"
     )
   ).toEqual([]);
 });

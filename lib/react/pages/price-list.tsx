@@ -8,9 +8,10 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { GridColumn } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
-  useLoad,
   useFormSave,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type {
   BoardCode,
@@ -30,7 +31,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { readAll } from "../parts/read-all";
 import { AskFirst } from "../dialogs/confirm";
 import { RaiseDialog } from "../dialogs/raise";
 import { act, moneyText, plusDays } from "../kit";
@@ -125,7 +125,9 @@ const PriceList = ({
   const load = useLoad(async () => {
     const [tariff, types] = await Promise.all([
       call<Tariff>("pricing.tariff.read", { contract: contract?.id ?? null }),
-      readAll<RoomType>(call, "rooms.room-type", { active: true }),
+      readAll<RoomType>(call, "rooms.room-type:list", {
+        filters: { active: true },
+      }),
     ]);
     return { round, tariff, types };
   }, [round]);

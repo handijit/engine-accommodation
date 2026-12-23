@@ -7,7 +7,11 @@ import {
   useReadOnly,
   Wizard,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  readAll,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   Alert,
   Button,
@@ -22,7 +26,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { readAll } from "../parts/read-all";
 import { ChoiceField, countText, LIST_LIMIT, moneyText } from "../kit";
 import type { Named, Page } from "../kit";
 import type { Route } from "../routes";
@@ -124,7 +127,10 @@ const CloseDayWizard = ({
   const [index, setIndex] = useState(0);
   const [keeper, setKeeper] = useState<string | null>(null);
   const staff = useLoad(
-    () => readAll<Named>(call, "staff.employee", { active: true }),
+    () =>
+      readAll<Named>(call, "staff.employee:list", {
+        filters: { active: true },
+      }),
     []
   );
   const { arrivals, day, departures, figures, openTill, pendingNotices } = read;

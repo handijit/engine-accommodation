@@ -1,6 +1,7 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
   useFormSave,
   useLoad,
@@ -18,7 +19,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { readAll } from "../parts/read-all";
 import {
   ChoiceField,
   DayField,
@@ -76,7 +76,8 @@ const PostDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const extras = useLoad(
-    () => readAll<Extra>(call, "pricing.extra", { active: true }),
+    () =>
+      readAll<Extra>(call, "pricing.extra:list", { filters: { active: true } }),
     []
   );
   const [picked, setPicked] = useState<string | null>(null);

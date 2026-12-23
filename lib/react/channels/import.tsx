@@ -1,6 +1,10 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { ContentCard, Wizard, useOnScreen } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  readAll,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   calendarSheet,
   CHANNEL_FIELDS,
@@ -29,7 +33,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { readAll } from "../parts/read-all";
 import { useHouse } from "../booking/house";
 import { WhenRead } from "../booking/room-form";
 import type { House } from "../booking/house";
@@ -546,8 +549,12 @@ const ChannelImportPage = ({
   const house = useHouse();
   const load = useLoad(async () => {
     const [channels, types] = await Promise.all([
-      readAll<Named>(call, "channels.channel", { active: true }),
-      readAll<Named>(call, "rooms.room-type", { active: true }),
+      readAll<Named>(call, "channels.channel:list", {
+        filters: { active: true },
+      }),
+      readAll<Named>(call, "rooms.room-type:list", {
+        filters: { active: true },
+      }),
     ]);
     return { channels, types };
   }, []);

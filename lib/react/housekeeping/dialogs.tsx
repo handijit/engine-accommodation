@@ -1,6 +1,7 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
   useFormSave,
   useLoad,
@@ -23,7 +24,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { readAll } from "../parts/read-all";
 import { ChoiceField, labelIn, TextField } from "../kit";
 import type { BoardRoom, Keeper, LostItem } from "./types";
 
@@ -39,8 +39,8 @@ const useKeepers = (): readonly Keeper[] | null => {
     () =>
       readAll<Keeper & { readonly title: string | null }>(
         call,
-        "staff.employee",
-        { active: true }
+        "staff.employee:list",
+        { filters: { active: true } }
       ),
     []
   );

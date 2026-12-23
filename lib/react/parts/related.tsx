@@ -1,15 +1,8 @@
 import { TableCard, WriteButton } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { Button, DataTable, UIVariant } from "@handijitcom/ui";
+import { ListCount, useMoreList } from "@handijitcom/app-kit/program-react";
+import { DataTable, UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
-
-import { LIST_LIMIT } from "../kit";
-import type { Page } from "../kit";
-
-/** The most rows a record's page draws of the others. */
-const MOST = 1_000;
 
 /** On a record's page: the other records that are of it (a guest's bookings), newest first. */
 const Related = <Row extends { readonly id: string }>({
@@ -36,42 +29,18 @@ const Related = <Row extends { readonly id: string }>({
   /** Where the record's own order is not the newest first. */
   readonly sort?: { readonly field: string; readonly direction: "desc" };
 }): ReactElement => {
-  const { call } = useEngine();
-  const [limit, setLimit] = useState(LIST_LIMIT);
-  const page = useLoad(
-    () =>
-      call<Page<Row>>(`${channel}:list`, {
-        filters,
-        limit,
-        ...(sort === undefined ? {} : { sort }),
-      }),
-    [channel, JSON.stringify(filters), round, limit]
+  const list = useMoreList<Row>(
+    `${channel}:list`,
+    { filters, ...(sort === undefined ? {} : { sort }) },
+    [round]
   );
-  const total = page.data?.total ?? 0;
-  const shown = page.data?.rows.length ?? 0;
+  const { data } = list;
   return (
     <TableCard
       title={title}
-      {...(total > shown
-        ? {
-            footer: (
-              <>
-                {`${total.toLocaleString("tr")} ${noun}; en yeni ${shown.toLocaleString("tr")} gösteriliyor. `}
-                {limit < MOST ? (
-                  <Button
-                    type="button"
-                    variant={UIVariant.SECONDARY}
-                    onClick={() => setLimit(MOST)}
-                  >
-                    Daha fazla göster
-                  </Button>
-                ) : (
-                  "Eskilerini kendi sayfasında arayın."
-                )}
-              </>
-            ),
-          }
-        : {})}
+      {...((data?.rows.length ?? 0) === 0
+        ? {}
+        : { footer: <ListCount list={list} noun={noun} /> })}
       {...(add === undefined
         ? {}
         : {
@@ -88,12 +57,12 @@ const Related = <Row extends { readonly id: string }>({
     >
       <DataTable<Row>
         label={title}
-        rows={page.data?.rows ?? []}
+        rows={data?.rows ?? []}
         getRowKey={(row) => row.id}
         onRowActivate={onOpen}
         columns={[...columns]}
-        isLoading={page.isLoading && page.data === null}
-        error={page.error}
+        isLoading={list.isLoading && data === null}
+        error={list.error}
         emptyMessage={empty}
       />
     </TableCard>
