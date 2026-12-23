@@ -503,6 +503,14 @@ describe("the till and the book", () => {
     expect(
       house.call<{ total: number }>("treasury.session.list", {}).total
     ).toBe(1);
+    const closedOn = (search: string): number =>
+      house.call<{ total: number }>("treasury.session.list", {
+        closed: true,
+        search,
+      }).total;
+    expect([closedOn(""), closedOn(".12.2026"), closedOn("2025")]).toEqual([
+      1, 1, 0,
+    ]);
     expect(till(house).comparisons).toEqual([]);
     const book = house.call<{
       income: number;

@@ -27,13 +27,13 @@ import {
   toast,
   UIVariant,
 } from "@handijitcom/ui";
+import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { RaiseDialog } from "../dialogs/raise";
-import { act, LIST_LIMIT, moneyText, plusDays } from "../kit";
-import type { Page as RowPage } from "../kit";
+import { act, moneyText, plusDays } from "../kit";
 
 type Revision = {
   readonly id: string;
@@ -125,12 +125,9 @@ const PriceList = ({
   const load = useLoad(async () => {
     const [tariff, types] = await Promise.all([
       call<Tariff>("pricing.tariff.read", { contract: contract?.id ?? null }),
-      call<RowPage<RoomType>>("rooms.room-type:list", {
-        filters: { active: true },
-        limit: LIST_LIMIT,
-      }),
+      readAll<RoomType>(call, "rooms.room-type", { active: true }),
     ]);
-    return { round, tariff, types: types.rows };
+    return { round, tariff, types };
   }, [round]);
   return (
     <>

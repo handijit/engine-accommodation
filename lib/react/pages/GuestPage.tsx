@@ -323,6 +323,7 @@ const GuestPage = ({
               <Related<Booking>
                 title={term("booking.plural")}
                 channel="bookings.booking"
+                sort={{ field: "arrival_on", direction: "desc" }}
                 filters={{ guest: [id] }}
                 columns={bookingColumns({ isOfGuest: true })}
                 noun="rezervasyon"

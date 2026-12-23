@@ -26,6 +26,7 @@ import { amount, day, id, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
 import type { Payments, PayMethod } from "../payments";
+import { closedSessions } from "../till-days";
 import type { AccommodationWorld } from "../world";
 
 const method = z.enum(
@@ -464,10 +465,17 @@ const billingModule = (
       }),
       "treasury.session.list": operation({
         input: z.object({
+          /** Any part of the closing day, as the screens write it. */
+          search: z.string().trim().default(""),
+          /** Only the days counted. */
+          closed: z.boolean().default(false),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(200).default(50),
         }),
-        run: (page) => treasury.listSessions(page),
+        run: ({ search, closed, ...page }) =>
+          search === "" && !closed
+            ? treasury.listSessions(page)
+            : closedSessions(treasury, search, page),
       }),
     }),
   };

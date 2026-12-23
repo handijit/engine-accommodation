@@ -1,11 +1,15 @@
 import { TableCard, WriteButton } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { DataTable, UIVariant } from "@handijitcom/ui";
+import { Button, DataTable, UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
+import { useState } from "react";
 
-import { countText, LIST_LIMIT } from "../kit";
+import { LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
+
+/** The most rows a record's page draws of the others. */
+const MOST = 1_000;
 
 /** On a record's page: the other records that are of it (a guest's bookings), newest first. */
 const Related = <Row extends { readonly id: string }>({
@@ -18,6 +22,7 @@ const Related = <Row extends { readonly id: string }>({
   onOpen,
   add,
   round = 0,
+  sort,
 }: {
   readonly title: string;
   readonly channel: string;
@@ -28,17 +33,45 @@ const Related = <Row extends { readonly id: string }>({
   readonly onOpen: (row: Row) => void;
   readonly add?: { readonly label: string; readonly onClick: () => void };
   readonly round?: number;
+  /** Where the record's own order is not the newest first. */
+  readonly sort?: { readonly field: string; readonly direction: "desc" };
 }): ReactElement => {
   const { call } = useEngine();
+  const [limit, setLimit] = useState(LIST_LIMIT);
   const page = useLoad(
-    () => call<Page<Row>>(`${channel}:list`, { filters, limit: LIST_LIMIT }),
-    [channel, JSON.stringify(filters), round]
+    () =>
+      call<Page<Row>>(`${channel}:list`, {
+        filters,
+        limit,
+        ...(sort === undefined ? {} : { sort }),
+      }),
+    [channel, JSON.stringify(filters), round, limit]
   );
   const total = page.data?.total ?? 0;
+  const shown = page.data?.rows.length ?? 0;
   return (
     <TableCard
       title={title}
-      {...(total > LIST_LIMIT ? { footer: countText(page.data, noun) } : {})}
+      {...(total > shown
+        ? {
+            footer: (
+              <>
+                {`${total.toLocaleString("tr")} ${noun}; en yeni ${shown.toLocaleString("tr")} gösteriliyor. `}
+                {limit < MOST ? (
+                  <Button
+                    type="button"
+                    variant={UIVariant.SECONDARY}
+                    onClick={() => setLimit(MOST)}
+                  >
+                    Daha fazla göster
+                  </Button>
+                ) : (
+                  "Eskilerini kendi sayfasında arayın."
+                )}
+              </>
+            ),
+          }
+        : {})}
       {...(add === undefined
         ? {}
         : {

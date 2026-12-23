@@ -19,6 +19,7 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -123,11 +124,7 @@ const CloseDayWizard = ({
   const [index, setIndex] = useState(0);
   const [keeper, setKeeper] = useState<string | null>(null);
   const staff = useLoad(
-    () =>
-      call<Page<Named>>("staff.employee:list", {
-        filters: { active: true },
-        limit: LIST_LIMIT,
-      }),
+    () => readAll<Named>(call, "staff.employee", { active: true }),
     []
   );
   const { arrivals, day, departures, figures, openTill, pendingNotices } = read;
@@ -289,11 +286,11 @@ const CloseDayWizard = ({
               ]}
             />
           </FormGridItem>
-          {(staff.data?.rows.length ?? 0) > 0 && (
+          {(staff.data?.length ?? 0) > 0 && (
             <FormGridItem span={6}>
               <ChoiceField<string>
                 label="Kapatan"
-                options={(staff.data?.rows ?? []).map(({ id, name }) => ({
+                options={(staff.data ?? []).map(({ id, name }) => ({
                   value: id,
                   label: name,
                 }))}

@@ -758,15 +758,16 @@ const staysModule = (
         input: z.object({
           day: day.optional(),
           search: z.string().default(""),
-          limit: z.number().int().min(1).max(500).default(500),
+          limit: z.number().int().min(1).optional(),
         }),
-        run: ({ day: on = clock.today(), limit, search }) => {
+        // Everyone, whatever the list's limit: the kitchen misses nobody.
+        run: ({ day: on = clock.today(), search }) => {
           const words = searchText(search).split(" ").filter(Boolean);
           const rows = breakfastOf(world, on).filter(({ name, room }) => {
             const text = searchText(`${room} ${name}`);
             return words.every((word) => text.includes(word));
           });
-          return { rows: rows.slice(0, limit), total: rows.length };
+          return { rows, total: rows.length };
         },
       }),
       "stays.notice.markManual": operation({

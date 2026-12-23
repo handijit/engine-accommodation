@@ -9,14 +9,15 @@ import {
   CONTRACT_STATES,
   FORM_FIELDS,
   RATE_MODES,
+  readAll,
 } from "@handijitcom/engine-accommodation";
 import { StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { GuestSelect, labelIn, LIST_LIMIT } from "../kit";
-import type { Named, Option, Page } from "../kit";
+import { GuestSelect, labelIn } from "../kit";
+import type { Named, Option } from "../kit";
 import { listTab } from "../parts/list";
 import type { ListTab } from "../parts/list";
 
@@ -171,14 +172,11 @@ const useContracts = (
   const load = useLoad(
     () =>
       isOn
-        ? call<Page<Contract>>("agency.contract:list", {
-            filters: { state: ["active"] },
-            limit: LIST_LIMIT,
-          })
+        ? readAll<Contract>(call, "agency.contract", { state: ["active"] })
         : Promise.resolve(null),
     [isOn]
   );
-  const rows = load.data?.rows ?? [];
+  const rows = load.data ?? [];
   return {
     rows,
     options: rows.map(({ id, title }) => ({ value: id, label: title })),

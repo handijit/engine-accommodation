@@ -8,6 +8,7 @@ import {
   CLOSED_NIGHTS,
   omit,
   suggestColumns,
+  readAll,
 } from "@handijitcom/engine-accommodation";
 import type {
   ChannelField,
@@ -41,7 +42,7 @@ import {
   TextField,
   useLanding,
 } from "../kit";
-import type { Named, Page } from "../kit";
+import type { Named } from "../kit";
 import type { Tone } from "@handijitcom/engine-accommodation";
 
 type Cell = string | number | boolean | null;
@@ -544,16 +545,11 @@ const ChannelImportPage = ({
   const { call } = useEngine();
   const house = useHouse();
   const load = useLoad(async () => {
-    const named = (name: string): Promise<Page<Named>> =>
-      call<Page<Named>>(`${name}:list`, {
-        filters: { active: true },
-        limit: LIST_LIMIT,
-      });
     const [channels, types] = await Promise.all([
-      named("channels.channel"),
-      named("rooms.room-type"),
+      readAll<Named>(call, "channels.channel", { active: true }),
+      readAll<Named>(call, "rooms.room-type", { active: true }),
     ]);
-    return { channels: channels.rows, types: types.rows };
+    return { channels, types };
   }, []);
   return (
     <WhenRead isReady={house !== null && load.data !== null} error={load.error}>

@@ -12,17 +12,11 @@ import {
   FormGridItem,
   toast,
 } from "@handijitcom/ui";
+import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import {
-  ChoiceField,
-  LIST_LIMIT,
-  moneyText,
-  refusedFields,
-  TextField,
-} from "../kit";
-import type { Page } from "../kit";
+import { ChoiceField, moneyText, refusedFields, TextField } from "../kit";
 import { useHouse } from "./house";
 import type { House } from "./house";
 import {
@@ -423,12 +417,10 @@ const MoveDialog = ({
   const [overbookReason, setOverbook] = useState("");
   const rooms = useLoad(
     () =>
-      call<Page<{ id: string; title: string; type_name: string }>>(
-        "rooms.room:list",
-        {
-          filters: { sellable: true },
-          limit: LIST_LIMIT,
-        }
+      readAll<{ id: string; title: string; type_name: string }>(
+        call,
+        "rooms.room",
+        { sellable: true }
       ),
     []
   );
@@ -472,7 +464,7 @@ const MoveDialog = ({
           <ChoiceField<string>
             label="Yeni oda"
             isRequired
-            options={(rooms.data?.rows ?? [])
+            options={(rooms.data ?? [])
               .filter(({ id }) => id !== room.room)
               .map(({ id, title, type_name: type }) => ({
                 value: id,

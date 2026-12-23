@@ -249,6 +249,7 @@ const ContractPage = ({
               <Related<Booking>
                 title={term("booking.plural")}
                 channel="bookings.booking"
+                sort={{ field: "arrival_on", direction: "desc" }}
                 filters={{ contract: [id] }}
                 columns={bookingColumns()}
                 noun="rezervasyon"

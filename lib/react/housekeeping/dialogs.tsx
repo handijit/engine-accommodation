@@ -9,6 +9,7 @@ import {
   ROOM_KEEPER,
   ROOM_STATES,
   ROOM_TASKS,
+  readAll,
 } from "@handijitcom/engine-accommodation";
 import type { RoomState } from "@handijitcom/engine-accommodation";
 import {
@@ -24,7 +25,6 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { ChoiceField, labelIn, TextField } from "../kit";
-import type { Page } from "../kit";
 import type { BoardRoom, Keeper, LostItem } from "./types";
 
 type DialogProps = {
@@ -37,15 +37,16 @@ const useKeepers = (): readonly Keeper[] | null => {
   const { call } = useEngine();
   const load = useLoad(
     () =>
-      call<Page<Keeper & { readonly title: string | null }>>(
-        "staff.employee:list",
-        { filters: { active: true }, limit: 200 }
+      readAll<Keeper & { readonly title: string | null }>(
+        call,
+        "staff.employee",
+        { active: true }
       ),
     []
   );
   return load.data === null
     ? null
-    : load.data.rows.filter(({ title }) => title === ROOM_KEEPER);
+    : load.data.filter(({ title }) => title === ROOM_KEEPER);
 };
 
 /** What comes after a state when all goes well; a clean room stays so until somebody says else. */

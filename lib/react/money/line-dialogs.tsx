@@ -15,6 +15,7 @@ import {
   Field,
   toast,
 } from "@handijitcom/ui";
+import { readAll } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -22,14 +23,13 @@ import {
   ChoiceField,
   DayField,
   GuestField,
-  LIST_LIMIT,
   METHOD_OF,
   MoneyField,
   moneyText,
   plusDays,
   TextField,
 } from "../kit";
-import type { Named, Page } from "../kit";
+import type { Named } from "../kit";
 import { MethodField, usePaper } from "./collect";
 import type { Paper } from "./collect";
 import type { Account, AccountLine, AccountRoute } from "./types";
@@ -76,11 +76,7 @@ const PostDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const extras = useLoad(
-    () =>
-      call<Page<Extra>>("pricing.extra:list", {
-        filters: { active: true },
-        limit: LIST_LIMIT,
-      }),
+    () => readAll<Extra>(call, "pricing.extra", { active: true }),
     []
   );
   const [picked, setPicked] = useState<string | null>(null);
@@ -100,7 +96,7 @@ const PostDialog = ({
     "vatRate",
     "on",
   ]);
-  const rows = extras.data?.rows ?? [];
+  const rows = extras.data ?? [];
   const isOther = picked === OTHER;
   return (
     <WriteFormDialog

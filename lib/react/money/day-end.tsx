@@ -57,13 +57,14 @@ const DayEndsPage = (): ReactElement => {
   const [search, setSearch] = useState("");
   const list = useLoad(
     () =>
-      call<Page<CashSession>>("treasury.session.list", { limit: LIST_LIMIT }),
-    []
+      call<Page<CashSession>>("treasury.session.list", {
+        closed: true,
+        search,
+        limit: LIST_LIMIT,
+      }),
+    [search]
   );
-  const closed = (list.data?.rows ?? []).filter(
-    (row) =>
-      row.closingDate !== null && formatDay(row.closingDate).includes(search)
-  );
+  const closed = list.data?.rows ?? [];
   return (
     <ListPage
       title="Geçmiş gün sonları"
@@ -78,7 +79,7 @@ const DayEndsPage = (): ReactElement => {
         placeholder: "Tarih (21.12.2026)",
       }}
       footer={{
-        count: countText({ rows: closed, total: closed.length }, "gün"),
+        count: countText(list.data, "gün"),
         hint: "Satıra tıklayınca gün sonu tutanağı açılır",
       }}
       isLoading={list.isLoading}
