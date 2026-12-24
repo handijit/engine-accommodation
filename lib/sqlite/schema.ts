@@ -264,6 +264,8 @@ const TABLES = {
     },
     index: [["booking_id"], ["arrival_on", "departure_on"], ["departure_on"]],
     raw: [
+      // The bookings of a room, which every search asks for by the room's number.
+      "CREATE INDEX $_room_idx ON $ (room_id, booking_id) WHERE deleted_at IS NULL",
       // What is still to come or in the house: a few rows of all there ever were.
       `CREATE INDEX $_live_idx ON $ (arrival_on, departure_on, status, room_id, room_type_id, deleted_at)
         WHERE status IN ('active','in_house') AND deleted_at IS NULL`,

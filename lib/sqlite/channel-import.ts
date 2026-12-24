@@ -160,8 +160,9 @@ const createChannelImport = (
     );
   };
 
+  // The condition on an empty number is the index's own: without it every booking is read.
   const byReference = data.db.prepare(
-    `SELECT id FROM accommodation_booking WHERE voucher_no = ?1 AND deleted_at IS NULL
+    `SELECT id FROM accommodation_booking WHERE voucher_no = ?1 AND voucher_no <> '' AND deleted_at IS NULL
        AND (channel_id = ?2 OR (channel_id IS NULL AND channel = 'online'))
      ORDER BY channel_id IS NULL, created_at DESC LIMIT 1`
   );
