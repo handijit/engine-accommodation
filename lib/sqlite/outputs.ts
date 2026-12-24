@@ -276,6 +276,8 @@ const registerOutputs = (
         name: guest["name"] as string,
         phone: guest["phone"] as string | null,
       },
+      // The house owes a supplier: the statement says what they were paid, not what they paid.
+      isSupplier: guest["kind"] === "supplier",
       today: clock.today(),
     };
   };

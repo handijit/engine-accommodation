@@ -617,6 +617,13 @@ it("prints the papers of a stay", () => {
     expect(early).toContain(said);
   expect(render(house, "privacy-notice", guest)).toContain("Ayşe Yılmaz");
   expect(render(house, "account-statement", guest)).toContain("100,00");
+  const laundry = house.add("party.account", {
+    kind: "supplier",
+    name: "Temiz Çamaşırhane",
+  });
+  const owed = render(house, "account-statement", laundry.id);
+  for (const said of ["Tedarikçi", "Ödenen", "Alacak"])
+    expect(owed).toContain(said);
   expect(
     house.call("outputs.render", {
       output: "account-statement",
