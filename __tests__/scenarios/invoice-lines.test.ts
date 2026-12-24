@@ -108,3 +108,65 @@ it("nights are counted as nights, and a discount stands on its line", () => {
   }>("billing.invoice.detail", { invoice: invoices[0]?.id });
   expect(document.lines[0]?.unitCode).toBe("DAY");
 });
+
+it("what was sold without a card takes one rate on the invoice's draft", () => {
+  const house = smallHotel();
+  const spa = house.add("pricing.extra", {
+    name: "Havuz",
+    sale_price: 100_0000,
+    vat_rate: 1_000,
+  });
+  const booking = house.book([house.want(house.standard, 0, 1)]);
+  const stay = house.checkIn(booking, house.rooms[0]);
+  const post = (more: object): unknown =>
+    house.call("folio.post", { booking: booking.id, ...more });
+  post({ product: spa.id });
+  post({ description: "Masaj", unitPrice: 1_200_0000 });
+  post({ description: "Kitap", unitPrice: 101_0000 });
+  house.days(1);
+  const [draft] = house.checkOut([stay], { withInvoice: true }).invoices as [
+    Row,
+  ];
+  const detail = () =>
+    house.call<{
+      cardlessRate: number | null;
+      payable: number;
+      document: {
+        id: string;
+        version: number;
+        lines: { description: string; vatRate: number }[];
+        totals: { payable: number };
+      };
+    }>("billing.invoice.detail", { invoice: draft.id });
+  const rates = (): number[] =>
+    detail().document.lines.map(({ vatRate }) => vatRate);
+  const before = detail();
+  expect(before.cardlessRate).toBe(2_000);
+  expect(rates()).toEqual([1_000, 1_000, 2_000, 2_000]);
+  const choose = (rate: number): unknown =>
+    house.call("billing.invoice.vat", {
+      invoice: draft.id,
+      version: detail().document.version,
+      rate,
+    });
+  choose(100);
+  expect(rates()).toEqual([1_000, 1_000, 100, 100]);
+  expect(detail().cardlessRate).toBe(100);
+  // The VAT is inside the price: what is paid stays.
+  expect(detail().document.totals).toMatchObject({
+    payable: before.document.totals.payable,
+  });
+  choose(0);
+  house.call("billing.invoice.issue", {
+    invoice: draft.id,
+    version: detail().document.version,
+  });
+  expect(detail().cardlessRate).toBeNull();
+  expect(
+    house.refusal("billing.invoice.vat", {
+      invoice: draft.id,
+      version: detail().document.version,
+      rate: 1_000,
+    })
+  ).toBe("WRONG_STATUS");
+});

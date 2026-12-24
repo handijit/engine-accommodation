@@ -2,6 +2,7 @@ import {
   accommodationError,
   EXTRA,
   FOLIO_RECORD,
+  GENERAL_VAT,
   GUEST,
   omit,
 } from "@handijitcom/engine-accommodation";
@@ -217,14 +218,6 @@ const folioModule = (
             unitPrice: z.number().int().min(0).nullable().default(null),
             /** The day it was served: today, or the day before while that is open. */
             on: day.nullable().default(null),
-            vatRate: z
-              .union([
-                z.literal(0),
-                z.literal(100),
-                z.literal(1_000),
-                z.literal(2_000),
-              ])
-              .default(2_000),
           })
           .refine(({ folio, booking }) => folio !== null || booking !== null, {
             path: ["folio"],
@@ -267,8 +260,8 @@ const folioModule = (
             quantity: line.quantity,
             unitPrice,
             on,
-            vatRate:
-              card === null ? line.vatRate : (card["vat_rate"] as number),
+            // What is of no card has its rate chosen on the invoice.
+            vatRate: card === null ? GENERAL_VAT : (card["vat_rate"] as number),
           });
         },
       }),

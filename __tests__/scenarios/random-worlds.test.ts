@@ -427,7 +427,6 @@ const STEPS: Readonly<Record<string, Step>> = {
         description: "Minibar",
         quantity: random.int(1, 40_000),
         unitPrice: random.int(1, 9_999_999),
-        vatRate: random.pick([100, 1_000, 2_000]),
         on: random.pick([dayAt(world, -1), null]),
       });
   },

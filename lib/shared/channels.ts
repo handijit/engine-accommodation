@@ -80,6 +80,7 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "billing.book.read": "read",
     "billing.invoice.draft": "write",
     "billing.invoice.return": "write",
+    "billing.invoice.vat": "write",
     "billing.invoice.issue": "write",
     "billing.invoice.detail": "read",
     "treasury.session.read": "write",

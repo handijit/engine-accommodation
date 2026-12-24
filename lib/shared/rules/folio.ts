@@ -5,6 +5,15 @@ type AgreedNight = { readonly on: string; readonly amount: number };
 
 /** The VAT of a night and of what is sold in its price (YASAL.md, II-B/25), in hundredths of a percent. */
 const ROOM_VAT = 1_000;
+/** The general rate (KDV Kanunu md. 28): of what is sold without a card, until its invoice says another. */
+const GENERAL_VAT = 2_000;
+/** The rates one of which the lines without a card take on an invoice, all together. */
+const CARDLESS_VAT_RATES = Object.freeze([
+  { value: 2_000, label: "%20" },
+  { value: 1_000, label: "%10" },
+  { value: 100, label: "%1" },
+  { value: 0, label: "KDV yok" },
+] as const);
 
 /** The lodging tax's rate over some days (Gider Vergileri Kanunu md. 34), in hundredths of a percent. */
 type LodgingTaxRate = {
@@ -111,6 +120,8 @@ type ChargedLine = {
   readonly unitPrice: number | null;
   readonly amount: number;
   readonly vatRate: number;
+  /** It is of no card: its rate is chosen on the invoice, for all such lines together. */
+  readonly isCardless: boolean;
   /** The room of a night, or the line a tax or a discount is of. */
   readonly sourceId: string | null;
   readonly nightOn: string | null;
@@ -127,6 +138,7 @@ type InvoicedLine = {
   readonly unitPrice: number;
   readonly discount: number;
   readonly vatRate: number;
+  readonly isCardless: boolean;
   /** The whole line's lodging tax, in kuruş. */
   readonly tax: number;
 };
@@ -166,6 +178,7 @@ const roomLine = (
     unitPrice: (isDaily ? first.amount : total) * PRICE_OF_KURUS,
     discount,
     vatRate: ROOM_VAT,
+    isCardless: false,
     tax,
   };
 };
@@ -225,6 +238,7 @@ const invoicedLines = (
         : line.amount * PRICE_OF_KURUS,
       discount: off,
       vatRate: line.vatRate,
+      isCardless: line.isCardless,
       tax: 0,
     };
   });
@@ -242,6 +256,8 @@ export type {
   LodgingTaxRate,
 };
 export {
+  CARDLESS_VAT_RATES,
+  GENERAL_VAT,
   cancelFee,
   invoicedLines,
   leftLabel,

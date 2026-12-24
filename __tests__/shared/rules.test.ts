@@ -272,6 +272,7 @@ describe("the lines of an invoice", () => {
     unitPrice: null,
     amount: 100_000,
     vatRate: 1_000,
+    isCardless: false,
     sourceId: "a",
     nightOn: "2026-12-22",
     ...more,

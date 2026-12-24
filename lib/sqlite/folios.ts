@@ -830,6 +830,7 @@ const createFolios = (
           unitPrice: line.unit_price,
           amount: line.amount,
           vatRate: line.vat_rate,
+          isCardless: line.about === "extra" && line.product_id === null,
           sourceId: line.source_id,
           nightOn: line.night_on,
         })),

@@ -10,6 +10,7 @@ import type {
 import {
   accommodationError,
   BOOK_CATEGORIES,
+  CARDLESS_VAT_RATES,
   INVOICE,
   MOVEMENT_KINDS,
   omit,
@@ -152,6 +153,10 @@ const billingModule = (
       throw accommodationError("NOT_FOUND", "Fatura bulunamadı.");
     return document;
   };
+
+  /** An account's invoice while it is a draft; a return says what its invoice said. */
+  const hasOpenVat = ({ finalizedAt, type }: CommercialDocument): boolean =>
+    type === SALES_INVOICE && finalizedAt === null;
 
   // --- The book --------------------------------------------------------------------------------
   const categoriesOf = (kind: "income" | "expense") => {
@@ -382,6 +387,26 @@ const billingModule = (
           return { id: document.id, version: document.version };
         },
       }),
+      "billing.invoice.vat": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          rate: z.union(
+            CARDLESS_VAT_RATES.map(({ value }) => z.literal(value)),
+            { error: "KDV oranını seçin." }
+          ),
+        }),
+        undo: "Faturanın KDV oranı değişti",
+        run: ({ invoice, rate, version }) => {
+          const document = needInvoice(invoice);
+          if (!hasOpenVat(document))
+            throw accommodationError(
+              "WRONG_STATUS",
+              "KDV oranı yalnız fatura taslağında değişir."
+            );
+          return invoicing.setCardlessRate(document, version, rate);
+        },
+      }),
       "billing.invoice.issue": operation({
         input: z.object({ invoice: id, version: z.number().int().min(1) }),
         write: true,
@@ -401,6 +426,10 @@ const billingModule = (
             ...invoiceRow(document),
             folio: folioOf(invoice),
             related: invoices.related(invoice),
+            /** The rate of the lines that are of no card; null: it is not asked. */
+            cardlessRate: hasOpenVat(document)
+              ? invoicing.cardlessRate(document)
+              : null,
           };
         },
       }),

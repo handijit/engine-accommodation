@@ -15,6 +15,8 @@ import type { AccommodationWorld } from "./world";
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
 /** GİB's code of the lodging tax, which the paper names by its own word. */
 const LODGING_TAX_CODE = "0059";
+/** GİB's code of a line sold without VAT that is no exemption. */
+const NO_VAT_REASON = "351";
 const ONE = 10_000;
 const PRICE_OF_KURUS = 100;
 
@@ -27,6 +29,14 @@ type Invoicing = {
   }[];
   /** A draft of what is on an account; null when nothing of it is invoiced. */
   readonly draft: (folio: string) => Drafted | null;
+  /** The rate of the lines that are of no card, on a draft; null when it has none. */
+  readonly cardlessRate: (document: CommercialDocument) => number | null;
+  /** Puts those lines of a draft at one rate; what the guest pays stays, its VAT is inside. */
+  readonly setCardlessRate: (
+    document: CommercialDocument,
+    version: number,
+    rate: number
+  ) => Drafted;
   /** Refuses an account whose invoice was issued: that one is put right by a return. */
   readonly refuseIssued: (folio: string) => void;
   /** Takes the draft of an account that is opened again; an issued invoice stops it. */
@@ -54,36 +64,57 @@ const createInvoicing = (
         { invoice: issued.id }
       );
   };
+  const linesOf = (folio: string, cardlessRate?: number): LineInput[] =>
+    folios.invoiced(folio).map(({ discount, isCardless, tax, ...line }) => {
+      const vatRate =
+        isCardless && cardlessRate !== undefined ? cardlessRate : line.vatRate;
+      return {
+        ...line,
+        vatRate,
+        ...(vatRate === 0 ? { exemptionCode: NO_VAT_REASON } : {}),
+        ...(discount === 0 ? {} : { discountAmount: discount }),
+        ...(tax === 0
+          ? {}
+          : {
+              otherTaxes: [
+                {
+                  kind: "fixed",
+                  code: LODGING_TAX_CODE,
+                  perUnit: (tax * PRICE_OF_KURUS * ONE) / line.quantity,
+                },
+              ],
+            }),
+        origin: { type: FOLIO, id: folio },
+      } as unknown as LineInput;
+    });
+  /** The account an invoice is of. */
+  const folioOf = ({ lines }: CommercialDocument): string =>
+    lines[0]?.origin?.id as string;
+
   return {
     liveOf,
     draft: (folio) => {
       const { account_id: account } = folios.need(folio);
-      const lines = folios.invoiced(folio);
+      const lines = linesOf(folio);
       if (lines.length === 0) return null;
       const { id, version } = documents.createDraft({
         type: SALES_INVOICE,
         date: clock.today(),
         accountId: account,
         pricesIncludeVat: true,
-        lines: lines.map(
-          ({ discount, tax, ...line }) =>
-            ({
-              ...line,
-              ...(discount === 0 ? {} : { discountAmount: discount }),
-              ...(tax === 0
-                ? {}
-                : {
-                    otherTaxes: [
-                      {
-                        kind: "fixed",
-                        code: LODGING_TAX_CODE,
-                        perUnit: (tax * PRICE_OF_KURUS * ONE) / line.quantity,
-                      },
-                    ],
-                  }),
-              origin: { type: FOLIO, id: folio },
-            }) as unknown as LineInput
-        ),
+        lines,
+      });
+      return { id, version };
+    },
+    cardlessRate: (document) => {
+      const at = folios
+        .invoiced(folioOf(document))
+        .findIndex(({ isCardless }) => isCardless);
+      return at === -1 ? null : (document.lines[at]?.vatRate ?? 0);
+    },
+    setCardlessRate: (document, seen, rate) => {
+      const { id, version } = documents.updateDraft(document.id, seen, {
+        lines: linesOf(folioOf(document), rate),
       });
       return { id, version };
     },

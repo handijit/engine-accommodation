@@ -57,12 +57,6 @@ type Extra = {
 
 /** The choice of something that is not on the list. */
 const OTHER = "other";
-const VAT_RATES = [
-  { value: "2000", label: "%20" },
-  { value: "1000", label: "%10" },
-  { value: "100", label: "%1" },
-  { value: "0", label: "KDV yok" },
-] as const;
 
 /** Ekle: something sold beside the room, from the list or by its own words. */
 const PostDialog = ({
@@ -84,7 +78,6 @@ const PostDialog = ({
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [price, setPrice] = useState<number | null>(null);
-  const [vat, setVat] = useState<(typeof VAT_RATES)[number]["value"]>("2000");
   // After midnight what was served before it goes on its own day, while that is open.
   const days = useLoad(() => call<ServiceDays>("folio.serviceDays"), []);
   const [servedOn, setServedOn] = useState<string | null>(null);
@@ -94,7 +87,6 @@ const PostDialog = ({
     "description",
     "quantity",
     "unitPrice",
-    "vatRate",
     "on",
   ]);
   const rows = extras.data ?? [];
@@ -116,7 +108,6 @@ const PostDialog = ({
             description: isOther ? description : "",
             quantity: quantity * 10_000,
             unitPrice: price === null ? null : price * 100,
-            vatRate: Number(vat),
             on: servedOn,
           })
         );
@@ -149,26 +140,15 @@ const PostDialog = ({
           />
         </FormGridItem>
         {isOther && (
-          <>
-            <FormGridItem span={6}>
-              <TextField
-                label="Açıklama"
-                isRequired
-                value={description}
-                onChange={setDescription}
-                error={save.fieldError("description")}
-              />
-            </FormGridItem>
-            <FormGridItem span={6}>
-              <ChoiceField
-                label="KDV"
-                options={VAT_RATES}
-                value={vat}
-                onChange={setVat}
-                error={save.fieldError("vatRate")}
-              />
-            </FormGridItem>
-          </>
+          <FormGridItem span={12}>
+            <TextField
+              label="Açıklama"
+              isRequired
+              value={description}
+              onChange={setDescription}
+              error={save.fieldError("description")}
+            />
+          </FormGridItem>
         )}
         <FormGridItem span={6}>
           <Field label="Adet" error={save.fieldError("quantity")}>

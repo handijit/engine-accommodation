@@ -51,6 +51,8 @@ export {
   lodgingTaxRate,
   nightsDue,
   ROOM_VAT,
+  CARDLESS_VAT_RATES,
+  GENERAL_VAT,
   withLodgingTax,
 } from "./rules/folio";
 export type {
