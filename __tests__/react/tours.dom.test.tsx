@@ -8,6 +8,7 @@ const ITEMS = Object.keys(MENU) as MenuItemId[];
 const SIDEBAR = [
   ...ITEMS.map((id) => ({ label: MENU[id].label, route: MENU[id].route })),
   { label: "Ayarlar", route: SETTINGS_ITEM.route },
+  { label: "Yardım", route: { view: "today" } },
 ];
 
 afterEach(() => {

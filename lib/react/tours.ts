@@ -255,7 +255,17 @@ const toursOf = (
         title: "Ayarlar",
         content:
           "Firma bilgileriniz, yedekleme ve Excel’den içe aktarma buradadır.",
+        placement: "right",
         route: { view: "settings" } as const,
+      },
+      {
+        id: "help",
+        target: menu("Yardım"),
+        title: "Yardım",
+        content:
+          "Takıldığınızda buraya ya da F1’e basın. Açık sayfanın konusu önce gelir; bu turlar da oradadır.",
+        placement: "right",
+        route: { view: "today" } as const,
       },
     ],
   },
