@@ -277,3 +277,35 @@ describe("a booking", () => {
     expect(() => call("bookings.room:save", { contact_name: "x" })).toThrow();
   });
 });
+
+describe("a booking with its deposit", () => {
+  it("is written with the money, or neither is", () => {
+    const house = smallHotel();
+    const booking = (amount: number) => ({
+      contactName: "Nesrin Aksoy",
+      channel: "phone",
+      rooms: [house.want(house.standard, 0, 2)],
+      deposit: { amount, method: "cash" },
+    });
+    const count = (channel: string): number => house.list(channel).total;
+    const refused = house.issue(
+      "bookings.createWithDeposit",
+      booking(tl(300_000))
+    );
+    expect(refused.code).toBe("INVALID");
+    expect(refused.fields).toMatchObject([{ field: "deposit.amount" }]);
+    expect([count("bookings.booking"), count("billing.payment")]).toEqual([
+      0, 0,
+    ]);
+    const { code, paper } = house.call<{
+      code: string;
+      paper: { output: string };
+    }>("bookings.createWithDeposit", booking(tl(500)));
+    // The number the refused one had is not lost.
+    expect(code).toBe("RZ-000001");
+    expect(paper.output).toBe("down-payment");
+    expect([count("bookings.booking"), count("billing.payment")]).toEqual([
+      1, 1,
+    ]);
+  });
+});

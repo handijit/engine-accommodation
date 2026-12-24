@@ -1,11 +1,14 @@
 import { normalizePhone } from "@handijitcom/tr";
 import {
   BOARDS,
+  PAYMENT_WAYS,
   MAX_NIGHTS,
   nightCount,
 } from "@handijitcom/engine-accommodation";
 import type { BoardCode } from "@handijitcom/engine-accommodation";
 import { z } from "zod";
+
+import type { PayMethod } from "./payments";
 
 /** The operations' inputs: a record's id, a day, a reason, a version. */
 const id = z.string().min(1, "Seçin.");
@@ -61,6 +64,12 @@ const party = {
 };
 const stayDays = { arrivalOn: day, departureOn: day };
 
+/** How money is taken. */
+const method = z.enum(
+  PAYMENT_WAYS.map(({ value }) => value) as [PayMethod, ...PayMethod[]],
+  { error: "Ödeme türünü seçin." }
+);
+
 export {
   amount,
   board,
@@ -68,6 +77,7 @@ export {
   id,
   isStay,
   kurus,
+  method,
   nothing,
   party,
   phone,

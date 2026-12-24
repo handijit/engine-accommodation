@@ -112,7 +112,7 @@ const createAccommodationDataHost = ({
         ...pricingModule(world),
         ...agencyModule(world),
         ...billingModule(world, money),
-        ...bookingsModule(world, bookings, folios, returns),
+        ...bookingsModule(world, bookings, money),
         ...channelsModule(world, bookings),
         ...folioModule(world, money),
         ...staysModule(world, bookings, money, keeping),

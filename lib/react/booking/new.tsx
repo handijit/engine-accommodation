@@ -19,7 +19,6 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import {
-  act,
   ChoiceField,
   GuestField,
   METHOD_OF,
@@ -77,6 +76,8 @@ type GuestFacts = {
   readonly phone: string | null;
   readonly email: string | null;
 };
+
+type Saved = { readonly id: string; readonly code: string };
 
 /** The fields of the closed section: a problem of one opens it. */
 const MORE_FIELDS: ReadonlySet<string> = new Set([
@@ -240,37 +241,39 @@ const BookingForm = ({
       ...requestOf(draft, price),
       ...(draft.count > 1 ? { room: null } : {}),
     };
+    const deposit = isByContract ? 0 : (draft.deposit ?? 0);
+    const booking = {
+      contactName: draft.contactName,
+      phone: draft.phone,
+      email: draft.email,
+      guest: draft.guest?.id ?? null,
+      contract: draft.contract,
+      channel: draft.channel,
+      voucherNo: draft.voucherNo,
+      segment: draft.segment,
+      groupName: draft.groupName,
+      optionUntil: draft.isOption ? draft.optionUntil : null,
+      note: draft.note,
+      rooms: Array.from({ length: draft.count }, () => room),
+    };
     try {
-      const { id, code } = await call<{ id: string; code: string }>(
-        "bookings.create",
+      if (deposit === 0) {
+        const { id, code } = await call<Saved>("bookings.create", booking);
+        toast.success(`${code} kaydedildi.`);
+        land({ view: "booking", id }, "replace");
+        return;
+      }
+      const { id, code, paper } = await call<Saved & { paper: Paper }>(
+        "bookings.createWithDeposit",
         {
-          contactName: draft.contactName,
-          phone: draft.phone,
-          email: draft.email,
-          guest: draft.guest?.id ?? null,
-          contract: draft.contract,
-          channel: draft.channel,
-          voucherNo: draft.voucherNo,
-          segment: draft.segment,
-          groupName: draft.groupName,
-          optionUntil: draft.isOption ? draft.optionUntil : null,
-          note: draft.note,
-          rooms: Array.from({ length: draft.count }, () => room),
+          ...booking,
+          deposit: { amount: deposit, method: METHOD_OF[draft.method] },
         }
       );
-      toast.success(`${code} kaydedildi.`);
-      // The booking stands whatever becomes of the money: a refused deposit is taken on its page.
-      if (!isByContract && draft.deposit !== null && draft.deposit > 0)
-        await act(async () =>
-          say(
-            `${moneyText(draft.deposit) ?? ""} kapora alındı.`,
-            await call<Paper>("billing.collect", {
-              booking: id,
-              amount: draft.deposit,
-              method: METHOD_OF[draft.method],
-            })
-          )
-        );
+      say(
+        `${code} kaydedildi, ${moneyText(deposit) ?? ""} kapora alındı.`,
+        paper
+      );
       land({ view: "booking", id }, "replace");
     } catch (cause) {
       if (isHere())
@@ -520,6 +523,7 @@ const BookingForm = ({
               label="Kapora"
               hint="Şimdi alınmıyorsa boş bırakın; sonra rezervasyonun Hesap sekmesinden alınır."
               value={draft.deposit}
+              error={errors["deposit"]}
               onChange={(deposit) => set({ deposit })}
             />
           </FormGridItem>

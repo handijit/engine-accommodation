@@ -47,6 +47,10 @@ describe("one page", { timeout: 60_000 }, () => {
     press("Rezervasyonu kaydet");
     await screen.findByText("Adını yazın.");
     write(/^Ad soyad/, "Nesrin Aksoy");
+    write(/^Kapora/, "300000");
+    press("Rezervasyonu kaydet");
+    await screen.findAllByText(/en çok .* alınır/);
+    expect(house.list("bookings.booking").rows).toEqual([]);
     write(/^Kapora/, "500");
     press("Rezervasyonu kaydet");
     await waitFor(() => {

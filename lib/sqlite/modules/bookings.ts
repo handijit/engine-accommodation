@@ -14,6 +14,7 @@ import type {
   LodgingTaxRate,
   StayDays,
 } from "@handijitcom/engine-accommodation";
+import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   hasWord,
@@ -38,6 +39,7 @@ import {
   id,
   isStay,
   kurus,
+  method,
   party,
   phone,
   reason,
@@ -45,6 +47,7 @@ import {
   version,
 } from "../input";
 import { boardLabel } from "../quote";
+import type { Payments } from "../payments";
 import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { between, bookingHas, roomHas, searchIn } from "../search";
@@ -289,12 +292,23 @@ const head = z.object({
 });
 const change = roomRequest.extend({ bookingRoom: id, version });
 
+const newBooking = head.extend({
+  rooms: z.array(bookedRoom).min(1, "En az bir oda seçin.").max(100),
+});
+
 /** `bookings`: a booking from the first call to its end, and the rooms it is given. */
 const bookingsModule = (
   world: AccommodationWorld,
   bookings: Bookings,
-  folios: Folios,
-  returns: Returns
+  {
+    folios,
+    payments,
+    returns,
+  }: {
+    readonly folios: Folios;
+    readonly payments: Payments;
+    readonly returns: Returns;
+  }
 ): OperationTable => {
   const { bridge, clock, data, house, operations, setting } = world;
 
@@ -377,13 +391,36 @@ const bookingsModule = (
     ...bridge(BOOKING_ROOM, bookingRoomRecord(world)),
     ...operationTable(operations, "bookings", {
       "bookings.create": operation({
-        input: head.extend({
-          rooms: z.array(bookedRoom).min(1, "En az bir oda seçin.").max(100),
-        }),
+        input: newBooking,
         undo: "Rezervasyon açıldı",
         run: ({ rooms, ...input }) => {
           const booking = bookings.create(input, rooms);
           return world.record(BOOKING.id).get(booking);
+        },
+      }),
+      // With its deposit: both are written or neither is. Money goes back by its own receipt, so
+      // the booking is not on the undo list.
+      "bookings.createWithDeposit": operation({
+        input: newBooking.extend({ deposit: z.object({ amount, method }) }),
+        write: true,
+        run: ({ rooms, deposit, ...input }) => {
+          const booking = bookings.create(input, rooms);
+          try {
+            const paper = payments.collect(
+              folios.ensure(booking).id,
+              deposit.amount,
+              deposit.method
+            );
+            return { ...world.record(BOOKING.id).get(booking), paper };
+          } catch (error) {
+            if (!(error instanceof EngineError)) throw error;
+            throw new EngineError(error.message, error.code, {
+              fields: error.fields.map(({ field, message }) => ({
+                field: `deposit.${field}`,
+                message,
+              })),
+            });
+          }
         },
       }),
       "bookings.detail": operation({

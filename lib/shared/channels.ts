@@ -44,6 +44,7 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "agency.allotment.setRange": "write",
     "agency.allotment.usage": "read",
     "bookings.create": "write",
+    "bookings.createWithDeposit": "write",
     "bookings.detail": "read",
     "bookings.confirm": "write",
     "bookings.roomAdd": "write",

@@ -16,7 +16,6 @@ import {
   MOVEMENT_KINDS,
   omit,
   PAYMENT,
-  PAYMENT_WAYS,
 } from "@handijitcom/engine-accommodation";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
@@ -24,17 +23,13 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Folios } from "../folios";
-import { amount, day, id, nothing, reason } from "../input";
+import { amount, day, id, method, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
-import type { Payments, PayMethod } from "../payments";
+import type { Payments } from "../payments";
 import { closedSessions, closeTills, tillCounts } from "../till-days";
 import type { AccommodationWorld } from "../world";
 
-const method = z.enum(
-  PAYMENT_WAYS.map(({ value }) => value) as [PayMethod, ...PayMethod[]],
-  { error: "Ödeme türünü seçin." }
-);
 /** Money that goes out: from the till or the bank. */
 const wayOut = z.enum(["cash", "wire_transfer"]);
 
