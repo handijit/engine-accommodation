@@ -62,6 +62,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     const [types, rooms, guests]: [Row[], Row[], Row[]] = [[], [], []];
     let started = performance.now();
     const house = openHouse({
+      isWatched: false,
       sector: {
         sample: (call) => {
           const add = (channel: string, values: object): Row =>

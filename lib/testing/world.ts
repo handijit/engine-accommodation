@@ -13,6 +13,8 @@ import type {
 } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
+import { watchTransactions } from "@handijitcom/engine-kit/testing";
+import type { TransactionWatch } from "@handijitcom/engine-kit/testing";
 import { defineAccommodationProgram } from "@handijitcom/engine-accommodation";
 import { createAccommodationDataHost } from "@handijitcom/engine-accommodation/sqlite";
 import type { AccommodationDataHostOptions } from "@handijitcom/engine-accommodation/sqlite";
@@ -21,6 +23,11 @@ import type { AccommodationDataHostOptions } from "@handijitcom/engine-accommoda
 type TestWorldOptions = Partial<AccommodationDataHostOptions> & {
   /** The company the file is set up as; default "Örnek İşletme". */
   readonly company?: string;
+  /**
+   * Whether a write outside one transaction fails the test; default true. The watch slows a large
+   * file's writes, so a test of their time does without it.
+   */
+  readonly isWatched?: boolean;
 };
 
 /** The program a test runs when it names none: every module of the engine. */
@@ -65,17 +72,29 @@ type TestWorld = {
  */
 const createTestWorld = ({
   company = "Örnek İşletme",
+  isWatched = true,
   program = TEST_PROGRAM,
+  sector = {},
   stylesheet = "",
   ...options
 }: TestWorldOptions = {}): TestWorld => {
   const directory = mkdtempSync(join(tmpdir(), "engine-accommodation-"));
   let id = 0;
+  /** No operation writes outside one transaction: a fault halfway leaves nothing of it. */
+  let watch: TransactionWatch | undefined;
   const open = (): DataHost => {
     const host = createAccommodationDataHost({
       program,
       stylesheet,
       ...options,
+      sector: {
+        ...sector,
+        operations: (world) => {
+          const operations = sector.operations?.(world) ?? {};
+          if (isWatched) watch = watchTransactions(world.db.raw);
+          return operations;
+        },
+      },
     });
     const ready = host.answer(++id, {
       type: "init",
@@ -98,7 +117,11 @@ const createTestWorld = ({
   const answer = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
-  ): T => ask({ type: "op", channel, input, actorId: null }) as T;
+  ): T => {
+    const run = (): unknown =>
+      ask({ type: "op", channel, input, actorId: null });
+    return (watch === undefined ? run() : watch.measure(channel, run)) as T;
+  };
   const call = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
