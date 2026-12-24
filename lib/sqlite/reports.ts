@@ -30,10 +30,6 @@ const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "stays", label: "Misafir" },
 ]);
 
-/** What a night is sold for, out of its room's own nights; one stayed over has no price yet. */
-const NIGHT_AMOUNT = `COALESCE((SELECT json_extract(n.value, '$.amount') FROM json_each(nights.nights_json) n
-  WHERE json_extract(n.value, '$.on') = nights.day), 0)`;
-
 /**
  * How full the house was and will be: the rooms slept in, and those sold for the nights to come,
  * over the rooms that could be sold. A period without an end opens on the first and closes on the
@@ -67,28 +63,39 @@ const occupancy = (today: () => string): ReportDefinition => ({
           AND r.arrival_on <= (SELECT to_on FROM span)
           AND ${sleptAfter("(SELECT from_on FROM span)")}
           AND r.arrival_on >= date((SELECT from_on FROM span), '-${String(2 * MAX_NIGHTS)} days')),
-        nights (day, to_on, type_id, nights_json) AS (SELECT
-            MAX(z.from_on, p.from_on, CASE z.is_slept WHEN 1 THEN '' ELSE '${now}' END),
-            MIN(z.to_on, date(p.to_on, '+1 day')), COALESCE(m.room_type_id, z.room_type_id), z.nights_json
-          FROM slept z CROSS JOIN span p LEFT JOIN accommodation_room m ON m.id = z.room_id
-          UNION ALL SELECT date(day, '+1 day'), to_on, type_id, nights_json FROM nights
-            WHERE date(day, '+1 day') < to_on),
-        sold AS (SELECT day, type_id, COUNT(*) AS rooms, SUM(${NIGHT_AMOUNT}) AS amount
-          FROM nights WHERE day < to_on GROUP BY 1, 2),
+        nights AS MATERIALIZED (SELECT
+            MAX(z.from_on, p.from_on, CASE z.is_slept WHEN 1 THEN '' ELSE '${now}' END) AS from_on,
+            MIN(z.to_on, date(p.to_on, '+1 day')) AS to_on,
+            COALESCE(m.room_type_id, z.room_type_id) AS type_id, z.nights_json AS nights_json
+          FROM slept z CROSS JOIN span p LEFT JOIN accommodation_room m ON m.id = z.room_id),
+        -- The rooms of a day are those of the day before, with who came and without who left.
+        changes AS (SELECT day, type_id, SUM(change) AS change FROM (
+            SELECT from_on AS day, type_id, 1 AS change FROM nights WHERE from_on < to_on
+            UNION ALL SELECT to_on, type_id, -1 FROM nights WHERE from_on < to_on) GROUP BY 1, 2),
+        -- A night stayed over has no price yet: it is not among the room's own.
+        amounts AS (SELECT n.value ->> '$.on' AS day, r.type_id AS type_id, SUM(n.value ->> '$.amount') AS amount
+          FROM nights r JOIN json_each(r.nights_json) n
+          WHERE n.value ->> '$.on' >= r.from_on AND n.value ->> '$.on' < r.to_on GROUP BY 1, 2),
+        sold AS MATERIALIZED (SELECT d.day AS day, y.id AS type_id,
+            SUM(COALESCE(c.change, 0)) OVER (PARTITION BY y.id ORDER BY d.day) AS rooms,
+            COALESCE(a.amount, 0) AS amount
+          FROM days d CROSS JOIN accommodation_room_type y
+          LEFT JOIN changes c ON c.day = d.day AND c.type_id = y.id
+          LEFT JOIN amounts a ON a.day = d.day AND a.type_id = y.id),
         house AS (SELECT d.day AS day, m.room_type_id AS type_id, COUNT(*) AS rooms
           FROM days d CROSS JOIN accommodation_room m
           WHERE m.deleted_at IS NULL AND m.sellable = 1 AND NOT EXISTS (
             SELECT 1 FROM accommodation_room_block b WHERE b.room_id = m.id AND b.deleted_at IS NULL
               AND b.starts_on <= d.day AND b.ends_on > d.day) GROUP BY 1, 2)
         SELECT ${key} AS id, ${label} AS day, ${by === "type" ? "y.name" : "''"} AS type_name,
-          SUM(COALESCE(s.rooms, 0)) AS sold, SUM(MAX(h.rooms, COALESCE(s.rooms, 0))) AS rooms,
-          CAST(ROUND(SUM(COALESCE(s.rooms, 0)) * 10000.0 / SUM(MAX(h.rooms, COALESCE(s.rooms, 0)))) AS INTEGER) AS occupancy,
-          SUM(COALESCE(s.amount, 0)) AS amount,
-          CASE WHEN SUM(COALESCE(s.rooms, 0)) = 0 THEN 0
-            ELSE CAST(ROUND(SUM(COALESCE(s.amount, 0)) * 1.0 / SUM(s.rooms)) AS INTEGER) END AS average,
-          CAST(ROUND(SUM(COALESCE(s.amount, 0)) * 1.0 / SUM(MAX(h.rooms, COALESCE(s.rooms, 0)))) AS INTEGER) AS per_room
+          SUM(s.rooms) AS sold, SUM(MAX(h.rooms, s.rooms)) AS rooms,
+          CAST(ROUND(SUM(s.rooms) * 10000.0 / SUM(MAX(h.rooms, s.rooms))) AS INTEGER) AS occupancy,
+          SUM(s.amount) AS amount,
+          CASE WHEN SUM(s.rooms) = 0 THEN 0
+            ELSE CAST(ROUND(SUM(s.amount) * 1.0 / SUM(s.rooms)) AS INTEGER) END AS average,
+          CAST(ROUND(SUM(s.amount) * 1.0 / SUM(MAX(h.rooms, s.rooms))) AS INTEGER) AS per_room
         FROM house h JOIN accommodation_room_type y ON y.id = h.type_id
-        LEFT JOIN sold s ON s.day = h.day AND s.type_id = h.type_id
+        JOIN sold s ON s.day = h.day AND s.type_id = h.type_id
         GROUP BY ${key}`,
       params: [period.from, period.to],
     };

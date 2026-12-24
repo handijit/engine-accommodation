@@ -285,7 +285,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     );
     const guest = insert(
       "stay_guest",
-      "stay_id, first_name, last_name, nationality, id_kind, id_no, is_primary, search"
+      "stay_id, entered_on, first_name, last_name, nationality, id_kind, id_no, is_primary, search"
     );
     const notice = insert(
       "guest_notice",
@@ -372,6 +372,7 @@ it.runIf(process.env["VOLUME"] === "1")(
       guest.run(
         guestId,
         stayId,
+        arrival,
         first,
         last,
         "TR",

@@ -306,6 +306,8 @@ const TABLES = {
   stay_guest: {
     columns: {
       stay_id: ref("accommodation_stay"),
+      // The stay's own day, never changed after: the register is read by it, newest first.
+      entered_on: day,
       contact_id: optionalRef("party_contact"),
       first_name: required,
       last_name: required,
@@ -320,7 +322,7 @@ const TABLES = {
       with_parent: flag(),
     },
     search: ["first_name", "last_name", "id_no"],
-    index: [["stay_id"], ["contact_id"]],
+    index: [["stay_id"], ["contact_id"], ["entered_on"]],
     checks: ["with_parent = 1 OR id_no <> ''"],
   },
   guest_notice: {

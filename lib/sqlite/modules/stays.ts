@@ -51,15 +51,18 @@ type StayRow = Row & {
   readonly version: number;
   readonly booking_room_id: string;
   readonly room_id: string;
+  readonly entered_on: string;
   readonly left_on: string | null;
 };
 type NoticeKind = "check_in" | "check_out" | "room_change";
 
-/** A guest's fields as both lists show them; `g` is the guest, `s` the stay, `m` the room. */
-const IDENTITY = `g.first_name || ' ' || g.last_name AS name, ${roomTitle("m")} AS room_title,
-  g.nationality AS nationality, CASE WHEN g.with_parent = 1 THEN NULL ELSE g.id_kind END AS id_kind,
-  CASE WHEN g.with_parent = 1 THEN 'Veli ile' ELSE g.id_no END AS id_no, g.birth_on AS birth_on,
-  NULLIF(g.father_name, '') AS father_name, NULLIF(g.mother_name, '') AS mother_name`;
+/** A guest's fields as both lists show them; `g` is the guest here, `m` the room. */
+const identity = (
+  g: string
+): string => `${g}.first_name || ' ' || ${g}.last_name AS name, ${roomTitle("m")} AS room_title,
+  ${g}.nationality AS nationality, CASE WHEN ${g}.with_parent = 1 THEN NULL ELSE ${g}.id_kind END AS id_kind,
+  CASE WHEN ${g}.with_parent = 1 THEN 'Veli ile' ELSE ${g}.id_no END AS id_no, ${g}.birth_on AS birth_on,
+  NULLIF(${g}.father_name, '') AS father_name, NULLIF(${g}.mother_name, '') AS mother_name`;
 
 const final = (): never => {
   throw accommodationError(
@@ -73,21 +76,20 @@ const occupantRecord = ({ data }: AccommodationWorld): RecordService => {
   const view = tableView(data, {
     table: ACCOMMODATION_TABLE.stay_guest,
     joins: `JOIN accommodation_stay s ON s.id = t.stay_id AND s.deleted_at IS NULL
-      JOIN accommodation_stay_guest g ON g.id = t.id
-      JOIN accommodation_room m ON m.id = s.room_id
-      JOIN accommodation_booking_room r ON r.id = s.booking_room_id`,
-    select: `${IDENTITY}, r.booking_id AS booking, s.entered_on AS entered_on,
+      LEFT JOIN accommodation_room m ON m.id = s.room_id
+      LEFT JOIN accommodation_booking_room r ON r.id = s.booking_room_id`,
+    select: `${identity("t")}, r.booking_id AS booking, t.entered_on AS entered_on,
       s.left_on AS left_on, s.left_on IS NULL AS is_in, s.id AS stay`,
     booleans: ["is_in"],
-    name: "s.entered_on",
-    sorts: { entered_on: "s.entered_on" },
+    name: "t.entered_on",
+    sorts: { entered_on: "t.entered_on" },
     filters: {
       ...text.filter,
       "in-house": (value) => ({
         sql: `s.left_on IS ${value === true ? "NULL" : "NOT NULL"}`,
         params: [],
       }),
-      entered: between("s.entered_on"),
+      entered: between("t.entered_on"),
     },
   });
   return { ...view, list: text.list(view.list), save: final, remove: final };
@@ -103,7 +105,7 @@ const noticeRecord = ({ clock, data }: AccommodationWorld): RecordService => {
       JOIN accommodation_stay s ON s.id = g.stay_id AND s.deleted_at IS NULL
       JOIN accommodation_room m ON m.id = s.room_id`,
     select:
-      () => `${IDENTITY}, t.kind AS notice_kind, t.due_on AS due_on, ${state()} AS state,
+      () => `${identity("g")}, t.kind AS notice_kind, t.due_on AS due_on, ${state()} AS state,
       t.status = 'pending' AS is_open, t.done_on AS done_on, NULLIF(t.reference, '') AS reference`,
     booleans: ["is_open"],
     name: "t.due_on",
@@ -212,12 +214,13 @@ const staysModule = (
       );
   };
   const addGuest = (
-    stay: string,
+    stay: Pick<StayRow, "id" | "entered_on">,
     given: GuestInput,
     { contact, isPrimary }: { contact: string | null; isPrimary: boolean }
   ): string =>
     guests.insert({
-      stay_id: stay,
+      stay_id: stay.id,
+      entered_on: stay.entered_on,
       contact_id: contact,
       first_name: given.firstName,
       last_name: given.lastName,
@@ -501,7 +504,7 @@ const staysModule = (
           })["id"] as string;
           given.forEach((guest, index) => {
             notice(
-              addGuest(stay, guest, {
+              addGuest({ id: stay, entered_on: today }, guest, {
                 contact: contactOf(guest) ?? (index === 0 ? card : null),
                 isPrimary: index === 0,
               }),
@@ -519,13 +522,13 @@ const staysModule = (
         input: z.object({ stay: id, guest: guestInput }),
         undo: "Konaklayan eklendi",
         run: ({ stay, guest }) => {
-          const { booking_room_id: bookingRoom } = needOpen(stay);
+          const open = needOpen(stay);
           refuseCrowd(
-            bookings.needRoom(bookingRoom),
+            bookings.needRoom(open.booking_room_id),
             guestsOf(stay).length + 1
           );
           refuseUnknown([guest], () => "guest.");
-          const added = addGuest(stay, guest, {
+          const added = addGuest(open, guest, {
             contact: contactOf(guest),
             isPrimary: false,
           });
@@ -589,6 +592,7 @@ const staysModule = (
                   "search"
                 ),
                 stay_id: next,
+                entered_on: today,
               })["id"] as string,
               "room_change"
             );

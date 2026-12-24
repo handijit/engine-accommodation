@@ -761,6 +761,8 @@ const INVARIANTS: readonly {
           `SELECT s.id FROM accommodation_stay s WHERE s.deleted_at IS NULL AND (
           NOT EXISTS (SELECT 1 FROM accommodation_stay_guest g WHERE g.stay_id = s.id
             AND g.deleted_at IS NULL AND g.id_no <> '')
+          OR EXISTS (SELECT 1 FROM accommodation_stay_guest g WHERE g.stay_id = s.id
+            AND g.entered_on <> s.entered_on)
           OR (s.left_on IS NULL) <> EXISTS (SELECT 1 FROM accommodation_booking_room r
             WHERE r.id = s.booking_room_id AND r.status = 'in_house' AND r.room_id = s.room_id
               AND s.left_on IS NULL))`
