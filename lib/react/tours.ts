@@ -241,13 +241,23 @@ const toursOf = (
     id: "general",
     title: "Programı tanıyın",
     summary: "Bölümler ve günlük işin sırası.",
-    steps: items.map((id) => ({
-      id,
-      target: menu(labels[id] ?? ""),
-      title: labels[id] ?? "",
-      content: ITEMS[id].text,
-      route: ITEMS[id].route,
-    })),
+    steps: [
+      ...items.map((id) => ({
+        id,
+        target: menu(labels[id] ?? ""),
+        title: labels[id] ?? "",
+        content: ITEMS[id].text,
+        route: ITEMS[id].route,
+      })),
+      {
+        id: "settings",
+        target: menu("Ayarlar"),
+        title: "Ayarlar",
+        content:
+          "Firma bilgileriniz, yedekleme ve Excel’den içe aktarma buradadır.",
+        route: { view: "settings" } as const,
+      },
+    ],
   },
   ...TASKS.filter(({ needs }) => needs.every((id) => items.includes(id))).map(
     (tour) => omit(tour, "needs")
