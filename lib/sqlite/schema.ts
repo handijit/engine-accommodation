@@ -134,7 +134,10 @@ const TABLES = {
       rooms: whole("$ >= 0"),
     },
     unique: [["contract_id", "room_type_id", "day"]],
-    index: [["day"]],
+    raw: [
+      // What is kept on some nights, read out of the index alone at every sale.
+      "CREATE INDEX $_day_idx ON $ (day, contract_id, room_type_id, rooms) WHERE rooms > 0 AND deleted_at IS NULL",
+    ],
   },
   // channels
   channel: {

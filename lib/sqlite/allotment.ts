@@ -22,9 +22,13 @@ const COMING = `SELECT ${ROOM} FROM accommodation_booking_room r INDEXED BY acco
 const EVER = `SELECT ${ROOM} FROM accommodation_booking b JOIN accommodation_booking_room r ON r.booking_id = b.id
   WHERE b.contract_id = ?3 AND b.deleted_at IS NULL AND b.arrival_on < ?1 AND b.departure_on > ?2
     AND r.deleted_at IS NULL AND r.status IN ('active','in_house','checked_out')`;
-/** The rooms the contracts in force keep: those of a night whose release day has not come. */
+/**
+ * The rooms the contracts in force keep: those of a night whose release day has not come. By the
+ * nights first, whichever were asked for before: a prepared statement keeps the plan of its first.
+ */
 const KEPT = `SELECT a.contract_id AS contractId, a.room_type_id AS typeId, a.day AS "on", a.rooms AS rooms
-  FROM accommodation_allotment a JOIN accommodation_agency_contract c ON c.id = a.contract_id
+  FROM accommodation_allotment a INDEXED BY accommodation_allotment_day_idx
+  CROSS JOIN accommodation_agency_contract c ON c.id = a.contract_id
   WHERE a.deleted_at IS NULL AND a.rooms > 0 AND a.day < ?1 AND a.day >= ?2
     AND a.day > date(?3, '+' || c.release_days || ' days')
     AND c.deleted_at IS NULL AND c.status = 'active' AND a.day BETWEEN c.starts_on AND c.ends_on`;
