@@ -6,6 +6,7 @@ import {
   useLoad,
   useNumberSettings,
   useSettingsForm,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
 import {
@@ -45,6 +46,7 @@ type ExtraRow = {
 /** Ek hizmetler: what is sold beside the room; the ready list is one press while there is none. */
 const ExtraSettings = (): ReactElement => {
   const { call, term, lower } = useEngine();
+  const vatHint = useVatRateHint();
   const [round, setRound] = useState(0);
   const count = useLoad(
     () => call<Page<ExtraRow>>("pricing.extra:list", { limit: 1 }),
@@ -79,6 +81,8 @@ const ExtraSettings = (): ReactElement => {
       <RecordListSettings<ExtraRow>
         key={round}
         record="extra_service"
+        more={["vat_rate"]}
+        hints={vatHint === undefined ? {} : { vat_rate: vatHint }}
         fields={FORM_FIELDS.extra}
         label={term("extra.plural")}
         addLabel={`Yeni ${lower("extra")}`}

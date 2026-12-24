@@ -48,6 +48,11 @@ type AccommodationProgramSpec = {
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
+  /**
+   * Ayarlar › Firma › "KDV oranı" until the user writes another, in hundredths of a percent; %20 by
+   * default. A night keeps the rate the law gives it.
+   */
+  readonly vatRate?: number;
 };
 
 /** A program on the engine: the one object its three processes read. */
@@ -73,6 +78,7 @@ const defineAccommodationProgram = ({
     modules.includes(ITEM_MODULES[item] ?? "core")
   ),
   terms = {},
+  vatRate = 2_000,
 }: AccommodationProgramSpec): AccommodationProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -91,6 +97,7 @@ const defineAccommodationProgram = ({
     menu,
     modules,
     terms: ENGINE_TERMS.all(terms),
+    vatRate,
     isModuleOn: (module: string) => modules.includes(module),
     term,
     lookup: ENGINE_TERMS.lookup(terms),

@@ -11,6 +11,7 @@ import {
   accommodationError,
   BOOK_CATEGORIES,
   CARDLESS_VAT_RATES,
+  GUEST,
   INVOICE,
   MOVEMENT_KINDS,
   omit,
@@ -124,13 +125,17 @@ const billingModule = (
     readonly accountId: string | null;
     readonly type: string;
     readonly finalizedAt: string | null;
+    readonly status: string;
   }) => {
     const folio = folios.need(folioOf(document.id));
     return {
       guest: document.accountId,
       reference: `${folio.code} ${folio.title}`,
       open_amount:
-        document.type === SALES_INVOICE && document.finalizedAt !== null
+        document.type === SALES_INVOICE &&
+        document.finalizedAt !== null &&
+        // A cancelled invoice asks for nothing.
+        document.status !== "cancelled"
           ? Math.max(0, payments.leftOf(folio))
           : null,
     };
@@ -391,10 +396,14 @@ const billingModule = (
         input: z.object({
           invoice: id,
           version: z.number().int().min(1),
-          rate: z.union(
-            CARDLESS_VAT_RATES.map(({ value }) => z.literal(value)),
-            { error: "KDV oranını seçin." }
-          ),
+          rate: z
+            .number()
+            .refine(
+              (rate) =>
+                rate === world.vatRate() ||
+                CARDLESS_VAT_RATES.some(({ value }) => value === rate),
+              { error: "KDV oranını seçin." }
+            ),
         }),
         undo: "Faturanın KDV oranı değişti",
         run: ({ invoice, rate, version }) => {
@@ -415,6 +424,50 @@ const billingModule = (
           const issued = invoices.issue(invoice, version);
           outputs.render({ output: "invoice", record: issued.id });
           return { id: issued.id, number: issued.number };
+        },
+      }),
+      // The invoice alone is taken back (its number is never given again): the record, its debt and
+      // the money taken for it stay as they are, and it can be invoiced again.
+      "billing.invoice.cancel": operation({
+        input: z.object({ invoice: id }),
+        write: true,
+        run: ({ invoice }) => {
+          const { date, finalizedAt, type } = needInvoice(invoice);
+          if (type !== SALES_INVOICE || finalizedAt === null)
+            throw accommodationError(
+              "WRONG_STATUS",
+              "Yalnız kesilmiş satış faturası iptal edilir."
+            );
+          const today = clock.today();
+          const { number } = documents.cancel(invoice, {
+            reason: "Yanlış kesildi",
+            // An invoice dated ahead is taken back on its own day.
+            date: date > today ? date : today,
+          });
+          return { id: invoice, number };
+        },
+      }),
+      // Who the draft is made out to; the debt stays with whom the record is of.
+      "billing.invoice.recipient": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          guest: id,
+        }),
+        undo: "Faturanın alıcısı değişti",
+        run: ({ invoice, version, guest }) => {
+          const { finalizedAt, type } = needInvoice(invoice);
+          if (type !== SALES_INVOICE || finalizedAt !== null)
+            throw accommodationError(
+              "WRONG_STATUS",
+              "Alıcı yalnız fatura taslağında değişir."
+            );
+          if (world.record(GUEST.id).get(guest) === null)
+            throw accommodationError("NOT_FOUND", "Alıcı bulunamadı.", "guest");
+          const draft = documents.updateDraft(invoice, version, {
+            accountId: guest,
+          });
+          return { id: draft.id, version: draft.version };
         },
       }),
       "billing.invoice.detail": operation({

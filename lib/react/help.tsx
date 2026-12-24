@@ -108,12 +108,13 @@ const HELP: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Hesap kapanırken fatura taslağı hazırlanır; kontrol edip Faturayı
-        kes&apos;e basınca numara alır ve artık değişmez. Yanlış kesilen
-        faturanın iadesi kendi sayfasından hazırlanır. Program faturayı Gelir
-        İdaresi&apos;ne göndermez.
+        kes&apos;e basınca numara alır ve artık değişmez. Yanlış kesilen fatura
+        kendi sayfasından iptal edilir; hesap ve ödemeler değişmez, doğru kişiye
+        yeniden kesilir. İade faturası yalnız hizmetin bedeli geri verilince
+        hazırlanır. Program faturayı Gelir İdaresi&apos;ne göndermez.
       </p>
     ),
-    keywords: ["fatura", "taslak", "iade faturası"],
+    keywords: ["fatura", "taslak", "iptal", "alıcı", "iade faturası"],
     screens: ["accounts"],
     route: { view: "accounts", tab: "invoices" },
   },

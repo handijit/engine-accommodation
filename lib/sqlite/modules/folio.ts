@@ -2,7 +2,6 @@ import {
   accommodationError,
   EXTRA,
   FOLIO_RECORD,
-  GENERAL_VAT,
   GUEST,
   omit,
 } from "@handijitcom/engine-accommodation";
@@ -260,8 +259,10 @@ const folioModule = (
             quantity: line.quantity,
             unitPrice,
             on,
-            // What is of no card has its rate chosen on the invoice.
-            vatRate: card === null ? GENERAL_VAT : (card["vat_rate"] as number),
+            // What is of no card may have another rate chosen on the invoice.
+            vatRate:
+              (card?.["vat_rate"] as number | null | undefined) ??
+              world.vatRate(),
           });
         },
       }),

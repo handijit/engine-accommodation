@@ -1,5 +1,9 @@
 import { useNavigation, WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
+import {
+  useCompanyVatRate,
+  useEngine,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import { SalesInvoicePage } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import { CARDLESS_VAT_RATES } from "@handijitcom/engine-accommodation";
@@ -8,7 +12,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
-import { act, ChoiceField } from "../kit";
+import { act, ChoiceField, GuestField } from "../kit";
+import type { Named } from "../kit";
 import type { Route } from "../routes";
 import { CollectFor } from "./collect";
 
@@ -33,6 +38,12 @@ const VatDialog = ({
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call } = useEngine();
+  const company = useCompanyVatRate();
+  // The company's own rate and the draft's may be none of the usual ones.
+  const others = [...new Set([company, invoice.cardlessRate])]
+    .filter((own) => own !== null)
+    .filter((own) => CARDLESS_VAT_RATES.every(({ value }) => value !== own))
+    .map((own) => ({ value: own, label: `%${String(own / 100)}` }));
   const [rate, setRate] = useState(String(invoice.cardlessRate));
   const save = useFormSave(["rate"]);
   return (
@@ -65,16 +76,74 @@ const VatDialog = ({
           <ChoiceField<string>
             label="KDV oranı"
             isRequired
-            options={CARDLESS_VAT_RATES.map(({ label, value }) => ({
-              value: String(value),
-              label,
-            }))}
+            options={[...CARDLESS_VAT_RATES, ...others].map(
+              ({ label, value }) => ({
+                value: String(value),
+                label,
+              })
+            )}
             value={rate}
             error={save.fieldError("rate")}
             onChange={setRate}
           />
         </FormGridItem>
       </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+/** Whether a sales invoice stands: issued, and neither cancelled nor rejected. */
+const isIssued = ({ document_type: type, status }: Invoice): boolean =>
+  type === "sales_invoice" &&
+  !["draft", "cancelled", "rejected"].includes(status);
+
+/** Fatura alıcısı: another card for a draft; whose debt it is does not change. */
+const RecipientDialog = ({
+  invoice,
+  onClose,
+  onSaved,
+}: {
+  readonly invoice: Invoice;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [guest, setGuest] = useState<Named | null>(null);
+  const save = useFormSave(["guest"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Fatura alıcısı"
+      description={`Taslak ${invoice.party_name ?? ""} adına. Borç ve ödeme değişmez, yalnız faturanın kime kesileceği değişir.`}
+      submitLabel="Kaydet"
+      isSubmitting={save.isSaving}
+      isDirty={guest !== null}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(
+          () =>
+            call("billing.invoice.recipient", {
+              invoice: invoice.id,
+              version: invoice.version,
+              guest: guest?.id,
+            }),
+          guest === null ? [{ field: "guest", message: "Alıcıyı seçin." }] : []
+        );
+        if (!isDone) return;
+        toast.success("Fatura alıcısı değişti.");
+        onSaved();
+      }}
+      size="compact"
+      testId="invoice-recipient-dialog"
+    >
+      <GuestField
+        label="Yeni alıcı"
+        isRequired
+        value={guest}
+        onChange={setGuest}
+        error={save.fieldError("guest")}
+      />
     </WriteFormDialog>
   );
 };
@@ -86,6 +155,14 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
   const [vatOf, setVatOf] = useState<Invoice | null>(null);
+  const [asking, setAsking] = useState<{
+    readonly kind: "cancel" | "recipient";
+    readonly invoice: Invoice;
+  } | null>(null);
+  const done = (): void => {
+    setAsking(null);
+    setRound((value) => value + 1);
+  };
   const read = {
     get: async (invoice: string): Promise<Invoice> => {
       const [row, more] = await Promise.all([
@@ -184,6 +261,17 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                         onSelect: () => setVatOf(invoice),
                       },
                     ]),
+                ...(invoice.document_type === "sales_invoice"
+                  ? [
+                      {
+                        id: "recipient",
+                        label: "Alıcıyı değiştir",
+                        isWrite: true,
+                        onSelect: () =>
+                          setAsking({ kind: "recipient", invoice }),
+                      },
+                    ]
+                  : []),
                 {
                   id: "remove",
                   label: "Taslağı sil",
@@ -202,9 +290,43 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                     }),
                 },
               ]
-            : []
+            : isIssued(invoice)
+              ? [
+                  {
+                    id: "cancel",
+                    label: "Faturayı iptal et",
+                    isWrite: true,
+                    isDanger: true,
+                    onSelect: () => setAsking({ kind: "cancel", invoice }),
+                  },
+                ]
+              : []
         }
       />
+      {asking?.kind === "recipient" && (
+        <RecipientDialog
+          invoice={asking.invoice}
+          onClose={() => setAsking(null)}
+          onSaved={done}
+        />
+      )}
+      {asking?.kind === "cancel" && (
+        <AskFirst
+          title="Fatura iptal edilsin mi?"
+          description={`${asking.invoice.number ?? ""} listede "İptal" yazısıyla kalır. Kayıt, borç ve alınan ödeme değişmez; fatura doğru alıcıya yeniden kesilebilir.${
+            (asking.invoice.e_document_number ?? "") === ""
+              ? ""
+              : ` ${asking.invoice.e_document_number ?? ""} numaralı e-belge burada iptal edilmez, kesildiği yerde ayrıca iptal edin.`
+          }`}
+          confirmLabel="Faturayı iptal et"
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            await call("billing.invoice.cancel", { invoice: id });
+            toast.success("Fatura iptal edildi.");
+            done();
+          }}
+        />
+      )}
       {vatOf !== null && (
         <VatDialog
           invoice={vatOf}

@@ -1,3 +1,4 @@
+import { VAT_RATE_MAX, VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { documentChoiceOps } from "@handijitcom/doc-template/sqlite";
 import {
   operation,
@@ -114,6 +115,11 @@ const lodgingTax = z
 
 /** The rule of a setting's value, by its key; the defaults keep to theirs. */
 const SCHEMAS: Readonly<Partial<Record<string, z.ZodType>>> = {
+  [VAT_RATE_SETTING]: z
+    .number()
+    .int()
+    .min(0, "Oran 0 ile 100 arasında olmalı.")
+    .max(VAT_RATE_MAX, "Oran 0 ile 100 arasında olmalı."),
   "core.businessType": once,
   "core.sellBy": once,
   "core.checkInTime": clockTime,

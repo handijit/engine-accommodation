@@ -1,3 +1,4 @@
+import type { Pct2 } from "@handijitcom/decimal";
 import { readCompany } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
@@ -69,7 +70,9 @@ type AccommodationServices = {
 /** Makes the domain packages' services over the file, each told what the others need. */
 const createServices = (
   { data, events }: EngineContext,
-  clock: CompanyClock
+  clock: CompanyClock,
+  /** The company's VAT rate now. */
+  vatRate: () => number
 ): AccommodationServices => {
   const onEvent = events.emit;
   // Whose days are business facts (a till's day, a price list's start): they read the company's
@@ -100,6 +103,7 @@ const createServices = (
   });
   const products = createProductService(data, {
     flags: [PER_NIGHT, PER_PERSON],
+    companyRate: () => vatRate() as Pct2,
     onEvent,
   });
   const attachments = createAttachmentStore(data);

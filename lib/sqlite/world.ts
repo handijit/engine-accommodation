@@ -1,3 +1,4 @@
+import { companyVatRate, VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { definePermissions } from "@handijitcom/access";
 import { createAccessStore } from "@handijitcom/access/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
@@ -61,6 +62,8 @@ type AccommodationWorld = EngineWorld & {
   readonly settings: SettingStore;
   /** A setting's value, its default until the user changes it. */
   readonly setting: <T>(key: SettingKey) => T;
+  /** The company's VAT rate now, for a line whose card has none; the line keeps it. */
+  readonly vatRate: () => number;
   readonly outputs: Outputs;
   /** The domain packages' services. */
   readonly services: AccommodationServices;
@@ -99,9 +102,10 @@ const createWorld = (
   const clock = createCompanyClock(data);
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: SETTING_DEFAULTS,
+    defaults: { ...SETTING_DEFAULTS, [VAT_RATE_SETTING]: program.vatRate },
   });
   const setting = <T>(key: SettingKey): T => settings.read(key) as T;
+  const vatRate = (): number => companyVatRate(settings) as number;
   const wallTime = (at: number | string): string => {
     const { date, time } = instantToZonedTime(new Date(at), {
       timeZone: TIME_ZONE,
@@ -142,7 +146,8 @@ const createWorld = (
           choices: DOCUMENT_RULES[provider.code] ?? {},
         }),
     },
-    services: createServices(context, clock),
+    vatRate,
+    services: createServices(context, clock, vatRate),
     house: createHouse(data, clock),
     bridge: (definition, service) => {
       records.set(definition.id, service);

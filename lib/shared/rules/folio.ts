@@ -5,8 +5,6 @@ type AgreedNight = { readonly on: string; readonly amount: number };
 
 /** The VAT of a night and of what is sold in its price (YASAL.md, II-B/25), in hundredths of a percent. */
 const ROOM_VAT = 1_000;
-/** The general rate (KDV Kanunu md. 28): of what is sold without a card, until its invoice says another. */
-const GENERAL_VAT = 2_000;
 /** The rates one of which the lines without a card take on an invoice, all together. */
 const CARDLESS_VAT_RATES = Object.freeze([
   { value: 2_000, label: "%20" },
@@ -257,7 +255,6 @@ export type {
 };
 export {
   CARDLESS_VAT_RATES,
-  GENERAL_VAT,
   cancelFee,
   invoicedLines,
   leftLabel,

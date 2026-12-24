@@ -481,7 +481,6 @@ const pricingModule = (world: AccommodationWorld): OperationTable => {
                 version: null,
                 values: {
                   sale_price: 0,
-                  vat_rate: 2_000,
                   // Out of use until the user writes its price.
                   active: false,
                   ...ready,

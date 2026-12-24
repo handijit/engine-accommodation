@@ -204,7 +204,12 @@ const registerOutputs = (
         ),
         // An invoice writes no debt of its own: the line is that of the account it is of.
         account:
-          document.type === SALES_INVOICE
+          document.type === SALES_INVOICE &&
+          document.lines.every(
+            ({ origin }) =>
+              folios.need((origin as RecordRef).id).account_id ===
+              document.accountId
+          )
             ? debtLine(
                 world,
                 document.accountId as string,

@@ -8,6 +8,11 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- An issued sales invoice is cancelled on its own (`billing.invoice.cancel`): the account, its debt and
+  its payments stay, and it is invoiced again; a draft's recipient changes
+  (`billing.invoice.recipient`).
+- `vatRate` of `defineAccommodationProgram`: the company's rate until Ayarlar > Firma has one. A service
+  without a rate of its own takes it; the night's rate is the law's and is not asked.
 - `qa-screens.json`: what the engine's window tested in full, for its programs to leave out
   (`keepScreenList`); the window also types in every field.
 - The engine's frame: its entries, the settings table, the shared operations (settings, first

@@ -193,3 +193,79 @@ it("a service sold apart is of the general rate, the night of its own 10 %", () 
     { vatRate: 2_000, vatAmount: 200_00 },
   ]);
 });
+
+it("an invoice of the wrong one is cancelled alone and made out to the right one", () => {
+  const house = smallHotel();
+  const booking = house.book([house.want(house.standard, 0, 1)]);
+  const stay = house.checkIn(booking, house.rooms[0]);
+  house.days(1);
+  const [first] = house.checkOut([stay], { withInvoice: true }).invoices as [
+    Row,
+  ];
+  const { folio } = house.call<{ folio: string }>("billing.invoice.detail", {
+    invoice: first.id,
+  });
+  const { version } = house.get("billing.invoice", first.id);
+  expect(house.refusal("billing.invoice.cancel", { invoice: first.id })).toBe(
+    "WRONG_STATUS"
+  );
+  house.call("billing.invoice.issue", { invoice: first.id, version });
+  expect(house.refusal("billing.invoice.draft", { folio })).toBe("CONFLICT");
+  const before = house.call<{ folio: Row }>("folio.detail", { folio }).folio;
+  house.call("billing.invoice.cancel", { invoice: first.id });
+  expect(house.get("billing.invoice", first.id)).toMatchObject({
+    status: "cancelled",
+    open_amount: null,
+  });
+  const after = house.call<{ folio: Row; canReopen: boolean }>("folio.detail", {
+    folio,
+  });
+  expect(after.folio).toEqual(before);
+  expect(after.canReopen).toBe(true);
+  const other = house.add("party.account", {
+    name: "Demir Ltd.",
+    kind: "company",
+  });
+  const second = house.call<{ id: string; version: number }>(
+    "billing.invoice.draft",
+    { folio }
+  );
+  const moved = house.call<{ id: string; version: number }>(
+    "billing.invoice.recipient",
+    { invoice: second.id, version: second.version, guest: other.id }
+  );
+  house.call("billing.invoice.issue", {
+    invoice: moved.id,
+    version: moved.version,
+  });
+  expect(house.get("billing.invoice", moved.id)["party_name"]).toBe(
+    "Demir Ltd."
+  );
+  expect(
+    house.refusal("billing.invoice.recipient", {
+      invoice: moved.id,
+      version: moved.version,
+      guest: other.id,
+    })
+  ).toBe("WRONG_STATUS");
+});
+
+it("a service without a card takes the company's rate, the night never", () => {
+  const house = smallHotel();
+  house.call("core.settings.save", { key: "company.vat_rate", value: 100 });
+  const booking = house.book([house.want(house.standard, 0, 1)]);
+  const stay = house.checkIn(booking, house.rooms[0]);
+  house.call("folio.post", {
+    booking: booking.id,
+    description: "Masaj",
+    unitPrice: 101_0000,
+  });
+  house.days(1);
+  const [draft] = house.checkOut([stay], { withInvoice: true }).invoices as [
+    Row,
+  ];
+  const { document } = house.call<{
+    document: { lines: { vatRate: number }[] };
+  }>("billing.invoice.detail", { invoice: draft.id });
+  expect(document.lines.map(({ vatRate }) => vatRate)).toEqual([1_000, 100]);
+});

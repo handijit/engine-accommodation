@@ -37,7 +37,7 @@ type Invoicing = {
     version: number,
     rate: number
   ) => Drafted;
-  /** Refuses an account whose invoice was issued: that one is put right by a return. */
+  /** Refuses an account whose invoice was issued: that one is cancelled first. */
   readonly refuseIssued: (folio: string) => void;
   /** Takes the draft of an account that is opened again; an issued invoice stops it. */
   readonly dropDraft: (folio: string) => void;
@@ -59,7 +59,7 @@ const createInvoicing = (
     if (issued !== undefined)
       throw accommodationError(
         "CONFLICT",
-        "Hesabın faturası kesilmiş; önce iade faturasını kesin.",
+        "Hesabın faturası kesilmiş; önce faturayı iptal edin.",
         undefined,
         { invoice: issued.id }
       );
