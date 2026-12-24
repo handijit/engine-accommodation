@@ -94,7 +94,8 @@ const createClosing = (world: AccommodationWorld): Closing => {
          FROM accommodation_booking_room r JOIN accommodation_booking b ON b.id = r.booking_id
          JOIN accommodation_room_type y ON y.id = r.room_type_id
          LEFT JOIN accommodation_room m ON m.id = r.room_id
-         WHERE r.deleted_at IS NULL AND ${condition} ORDER BY r.arrival_on, b.code`
+         WHERE r.deleted_at IS NULL AND r.status IN ('active','in_house') AND ${condition}
+         ORDER BY r.arrival_on, b.code`
       )
       .all(day) as OpenRoom[];
 
@@ -160,7 +161,7 @@ const createClosing = (world: AccommodationWorld): Closing => {
     ),
     unposted: count(
       `SELECT COUNT(*) AS n FROM accommodation_booking_room WHERE deleted_at IS NULL
-       AND status = 'in_house' AND arrival_on <= ?1
+       AND status IN ('active','in_house') AND status = 'in_house' AND arrival_on <= ?1
        AND COALESCE(posted_until, arrival_on) <= ?1 AND COALESCE(posted_until, arrival_on) < departure_on`,
       day
     ),

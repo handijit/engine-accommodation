@@ -114,7 +114,7 @@ const billingModule = (
     (
       data.db
         .prepare(
-          "SELECT origin_id AS id FROM commercialdocument_line WHERE document_id = ? LIMIT 1"
+          "SELECT origin_id AS id FROM commercialdocument_line WHERE document_id = ? AND deleted_at IS NULL LIMIT 1"
         )
         .get(documentId) as { id: string }
     ).id;

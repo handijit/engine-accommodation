@@ -81,9 +81,11 @@ const readToday = (
   };
   const count = (sql: string, ...params: string[]): number =>
     (db.prepare(sql).get(...params) as { n: number }).n;
+  // Only those to come and in the house are asked for: said again, or their index is not read.
   const rows = (condition: string, ...params: string[]): number =>
     count(
-      `SELECT COUNT(*) AS n FROM accommodation_booking_room WHERE deleted_at IS NULL AND ${condition}`,
+      `SELECT COUNT(*) AS n FROM accommodation_booking_room
+       WHERE deleted_at IS NULL AND status IN ('active','in_house') AND ${condition}`,
       ...params
     );
   const lines = (
@@ -97,7 +99,8 @@ const readToday = (
          FROM accommodation_booking_room r JOIN accommodation_booking b ON b.id = r.booking_id
          JOIN accommodation_room_type y ON y.id = r.room_type_id
          LEFT JOIN accommodation_room m ON m.id = r.room_id
-         WHERE r.deleted_at IS NULL AND ${condition} ORDER BY r.arrival_on, r.id LIMIT ${String(MOST)}`
+         WHERE r.deleted_at IS NULL AND r.status IN ('active','in_house') AND ${condition}
+         ORDER BY r.arrival_on, r.id LIMIT ${String(MOST)}`
       )
       .all(...params) as Line[];
   const items = (
