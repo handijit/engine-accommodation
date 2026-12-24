@@ -26,6 +26,9 @@ const downPayment = (isRoll: boolean): TemplateDefinition => ({
 {{> footer}}`,
 });
 
+/** The line under a table stands off it. */
+const UNDER_TABLE = ".hd-table{margin-bottom:2mm}";
+
 /**
  * Konaklama hesap dökümü: an account line by line, no invoice. It says what this account comes to
  * and nothing of the guest's others: the kapora of another stay is not this one's.
@@ -35,6 +38,7 @@ const FOLIO_STATEMENT: TemplateDefinition = {
   name: "Konaklama hesap dökümü",
   kind: "report",
   paper: "A4",
+  css: UNDER_TABLE,
   source: `{{> letterhead}}
 <div class="hd-boxes">
 ${field("Hesap", "{{folio.code}}", " hd-field--key")}
@@ -65,6 +69,7 @@ const CONFIRMATION: TemplateDefinition = {
   name: "Rezervasyon teyidi",
   kind: "report",
   paper: "A4",
+  css: UNDER_TABLE,
   source: `{{> letterhead}}
 <p>No: <strong>{{code}}</strong> · Tarih: {{today | day}}</p>
 <p><strong>Tesis:</strong> {{firm}}{{#if company.address}}, {{company.address}}{{/if}}{{#if company.phone}}, {{company.phone}}{{/if}}</p>
@@ -134,7 +139,7 @@ const REGISTRATION_CARD: TemplateDefinition = {
   name: "Kayıt kartı",
   kind: "report",
   paper: "A5",
-  css: ".hd-table{margin-bottom:2mm}",
+  css: UNDER_TABLE,
   source: `{{> letterhead}}
 <p><strong>Oda {{room}}</strong> · {{from | day}} – {{to | day}}</p>
 <table class="hd-table">
@@ -216,6 +221,7 @@ const AUDIT_REPORT: TemplateDefinition = {
   name: "Yönetici raporu",
   kind: "report",
   paper: "A4",
+  css: UNDER_TABLE,
   source: `{{> letterhead}}
 <p>Gün: <strong>{{day | day}}</strong>{{#if closedBy}} · Kapatan: {{closedBy}}{{/if}} · Kapanış: {{closedAt}}</p>
 <h3>Doluluk</h3>
