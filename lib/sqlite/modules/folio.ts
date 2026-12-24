@@ -54,7 +54,8 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
   const state = (): string => stateSql(clock.today());
   const view = tableView(data, {
     table: ACCOMMODATION_TABLE.folio,
-    joins: `JOIN party_account pa ON pa.id = t.account_id JOIN party_contact pc ON pc.id = pa.contact_id
+    // Every account has its payer: joined this way, a count reads neither table.
+    joins: `LEFT JOIN party_account pa ON pa.id = t.account_id LEFT JOIN party_contact pc ON pc.id = pa.contact_id
       LEFT JOIN accommodation_booking bk ON bk.id = t.booking_id`,
     select:
       () => `t.code AS code, t.title AS title, t.account_id AS guest, pc.name AS party_name,

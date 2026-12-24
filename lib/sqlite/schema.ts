@@ -418,8 +418,10 @@ const TABLES = {
     },
     search: ["code", "title"],
     unique: [["code_key"]],
-    index: [["booking_id"], ["account_id"], ["status", "opened_on"]],
+    index: [["booking_id"], ["account_id"]],
     raw: [
+      // A search reads the index only, as the bookings' does.
+      "CREATE INDEX $_state_idx ON $ (status, opened_on, search, booking_id, deleted_at, id) WHERE deleted_at IS NULL",
       `CREATE UNIQUE INDEX $_main_idx ON $ (booking_id) WHERE is_main = 1 AND deleted_at IS NULL`,
     ],
     checks: ["(status = 'closed') = (closed_on IS NOT NULL)"],
