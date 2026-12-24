@@ -72,24 +72,22 @@ const freeByNight = (
   const ofType = rooms.filter(
     (room) => room.typeId === typeId && room.isSellable
   );
-  const met = takes.filter((take) => meets(take, asked, today));
+  const met = takes
+    .filter((take) => meets(take, asked, today))
+    .map((take) => ({ ...take, until: freeFrom(take, today) }));
+  // Read once, not once a night: a season has thousands of them.
+  const keptOn = new Map<string, number>();
+  for (const hold of holds)
+    if (hold.typeId === typeId && hold.contractId !== asked.contract)
+      keptOn.set(hold.on, (keptOn.get(hold.on) ?? 0) + hold.rooms);
   return nightsOf(asked).map((on) => {
-    const night = { arrivalOn: on, departureOn: addDays(on, 1) };
-    const now = met.filter((take) => meets(take, night, today));
+    const now = met.filter((take) => take.arrivalOn <= on && take.until > on);
     const taken = new Set(now.map(({ roomId }) => roomId));
     const left =
       ofType.filter(({ id }) => !taken.has(id)).length -
       now.filter((take) => take.roomId === null && take.typeId === typeId)
         .length;
-    const kept = holds
-      .filter(
-        (hold) =>
-          hold.on === on &&
-          hold.typeId === typeId &&
-          hold.contractId !== asked.contract
-      )
-      .reduce((sum, hold) => sum + hold.rooms, 0);
-    const held = Math.min(kept, Math.max(0, left));
+    const held = Math.min(keptOn.get(on) ?? 0, Math.max(0, left));
     return { on, free: left - held, held };
   });
 };
