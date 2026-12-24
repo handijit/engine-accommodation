@@ -629,7 +629,9 @@ const registerOutputs = (
         );
       return { company, ...heading("lost-item"), item };
     },
-    frozen: () => true,
+    // One closed, taken back and given to somebody else has a new paper.
+    frozen: (id) =>
+      String(need(LOST_ITEM.id, id, "Kayıp eşya bulunamadı.").version),
   });
   outputs.register({
     code: "privacy-notice",

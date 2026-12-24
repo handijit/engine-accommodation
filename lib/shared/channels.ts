@@ -19,6 +19,7 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
     "core.document.choices": "read",
     "core.document.choices.save": "write",
+    "outputs.keep": "write",
     "core.businessType.apply": "write",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",

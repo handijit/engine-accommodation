@@ -51,6 +51,7 @@ const messagingModule = ({
         title: z.string().trim().min(1, "Yapılacak işi yazın.").max(200),
         dueDate: day,
       }),
+      write: true,
       run: ({ of, title, dueDate }) => {
         const target = targetOf(of);
         if (
@@ -68,16 +69,19 @@ const messagingModule = ({
         title: z.string().trim().min(1, "Yapılacak işi yazın.").max(200),
         dueDate: day,
       }),
+      write: true,
       run: ({ id: reminder, version: seen, ...patch }) =>
         shown(tasks.updateTask(reminder as TaskId, seen, patch)),
     }),
     "messaging.task.complete": operation({
       input: z.object({ id, version }),
+      write: true,
       run: ({ id: reminder, version: seen }) =>
         shown(tasks.completeTask(reminder as TaskId, seen)),
     }),
     "messaging.task.reopen": operation({
       input: z.object({ id, version }),
+      write: true,
       run: ({ id: reminder, version: seen }) =>
         shown(tasks.reopenTask(reminder as TaskId, seen)),
     }),
