@@ -14,4 +14,4 @@ All notable changes to this package are documented here. The format follows
   that goes, and a test proves it over the file's own tables (`auditPartyMerge`).
 - Locked rows (`write-lock.ts`): a closed day or an approved period stays as it is, whoever writes, the
   undo among them; a sector adds its own (`sector.locks`).
-- Requires @handijitcom/engine-kit ^2.6.0 and @handijitcom/app-kit ^7.8.0.
+- Requires @handijitcom/engine-kit ^2.6.0 and @handijitcom/app-kit ^8.20.1.
