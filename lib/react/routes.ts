@@ -87,6 +87,24 @@ type Route =
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
+/**
+ * The screens that are a form from the start: a read-only program opens none of them. "Günü kapat" shows
+ * what keeps the day open and its income beside its fields, so it stays open to be read.
+ */
+const isWriteRoute = (route: Route): boolean => {
+  switch (route.view) {
+    case "booking-new":
+    case "check-in":
+    case "channel-import":
+    case "import":
+      return true;
+    case "guests":
+      return route.isAdding === true;
+    default:
+      return false;
+  }
+};
+
 export type {
   AccountsTab,
   BookingStart,
@@ -99,3 +117,4 @@ export type {
   Route,
   StaffTab,
 };
+export { isWriteRoute };

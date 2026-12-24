@@ -10,6 +10,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A read-only program opens no form: Ctrl+N, a help link or a notice says why, and the open screen stays.
 - Acenta satışları and the allotment count of a guest who left early only the nights written on the account.
 - What the agencies keep is read by its nights at every sale: a channel's long list is no longer slow after the
   calendar was turned back.

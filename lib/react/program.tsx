@@ -26,6 +26,7 @@ import type { FC, ReactNode } from "react";
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
+import { isWriteRoute } from "./routes";
 import type { Route } from "./routes";
 import { Screen } from "./screen";
 import { toursOf } from "./tours";
@@ -168,6 +169,7 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
         label: "Yeni rezervasyon",
         group: "Program",
         run: () => setCommand("new"),
+        writes: true,
       },
       {
         id: "accommodation.ask",
@@ -195,6 +197,7 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
       items={items}
       settings={SETTINGS_ITEM}
       shortcuts={shortcuts}
+      isWriteRoute={isWriteRoute}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}
