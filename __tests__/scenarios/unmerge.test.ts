@@ -51,6 +51,11 @@ const twoPairs = () => {
       amount: tl(40),
       method: "cash",
     });
+    call("messaging.task.add", {
+      of: { guest: guest.id },
+      title: `${String(guest["name"])} aranacak`,
+      dueDate: on(3),
+    });
     db.prepare(
       `INSERT INTO attachment_document
          (id, entity_type, entity_id, category, title, file_name, created_at, updated_at)
@@ -170,6 +175,7 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
         "movements",
         "party_account",
         "party_contact",
+        "reminder_task",
         "treasury_movement",
       ],
     ],
@@ -215,9 +221,31 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
     }
   );
 
+  it("is not stopped by the morning's jobs or a reminder ticked off; each guest has their own again", () => {
+    const { call, days, guests, merge, unmerge } = twoPairs();
+    type Task = { id: string; title: string; version: number };
+    const tasksOf = ({ id }: Row): Task[] =>
+      call<Task[]>("messaging.task.list", { of: { guest: id } });
+    merge(guests);
+    days(1);
+    call("folio.postNights");
+    call("housekeeping.plan");
+    expect(tasksOf(guests[0])).toHaveLength(2);
+    const done = tasksOf(guests[0]).find(
+      ({ title }) => title === "Nil Eren aranacak"
+    ) as Task;
+    call("messaging.task.complete", { id: done.id, version: done.version });
+    expect(unmerge(guests)).toEqual({ name: "Nil Eren" });
+    expect(tasksOf(guests[0]).map(({ title }) => title)).toEqual([
+      "Nil Er aranacak",
+    ]);
+    expect(tasksOf(guests[1]).filter(({ id }) => id !== done.id)).toEqual([]);
+  });
+
   it("is refused with its reason once the card that stayed was worked with", () => {
     const { call, guests, issue, merge, merged, rows } = twoPairs();
     merge(guests);
+    const { id } = merged(guests) as { id: string };
     call("billing.collect", {
       guest: guests[0].id,
       amount: tl(10),
@@ -226,7 +254,7 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
     const after = rows();
     expect(
       issue("party.duplicates.unmerge", {
-        merge: (merged(guests) as { id: string }).id,
+        merge: id,
       }).message
     ).toMatch(/24\.12\.2026/);
     expect(rows()).toEqual(after);

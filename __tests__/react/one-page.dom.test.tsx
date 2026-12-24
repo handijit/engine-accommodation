@@ -107,4 +107,34 @@ describe("one page", { timeout: 60_000 }, () => {
       });
     });
   });
+
+  it("takes a merge back from the menu; its message goes with it", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const [id = ""] = ["Veli Can", "Veli Cann"].map(
+      (name) => house.add("party.account", { name, phone: "0532 610 44 18" }).id
+    );
+    show(house, { view: "guest", id });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Diğer işlemler" })
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Aynı kişiyi birleştir" })
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Bunu kullan: Veli Cann" })
+    );
+    press("Birleştir");
+    await screen.findByText("İki kayıt birleştirildi.");
+    fireEvent.click(screen.getByRole("button", { name: "Diğer işlemler" }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Birleştirmeyi geri al" })
+    );
+    await screen.findByText(/^Veli Cann yeniden açılır/);
+    press("Birleştirmeyi geri al");
+    await screen.findByText(/Birleştirme geri alındı; Veli Cann/);
+    await waitFor(() => {
+      expect(screen.queryByText("İki kayıt birleştirildi.")).toBeNull();
+    });
+    expect(house.list("party.account").total).toBe(2);
+  });
 });

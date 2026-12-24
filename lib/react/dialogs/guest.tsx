@@ -126,12 +126,17 @@ const NewGuestDialog = ({
 /** A card merged into another, as `party.duplicates.merged` answers it. */
 type Merged = { readonly id: string; readonly name: string };
 
+/** The message of the last merge: its "Geri al" goes once the merge is taken back, wherever from. */
+let offered: number | null = null;
+
 /** Takes a merge back: the card that went is there again with what was its own. */
 const useUnmerge = (): ((merged: Merged) => Promise<void>) => {
   const { call } = useEngine();
   const takenBack = useTakenBack();
   return async ({ id, name }) => {
     await call("party.duplicates.unmerge", { merge: id });
+    if (offered !== null) toast.dismiss(offered);
+    offered = null;
     toast.success(`Birleştirme geri alındı; ${name} yeniden açıldı.`);
     takenBack();
   };
@@ -196,7 +201,7 @@ const MergeDialog = ({
         });
         if (!isDone) return;
         const gone = merged as Merged | null;
-        toast.success(
+        offered = toast.success(
           "İki kayıt birleştirildi.",
           gone === null
             ? undefined
