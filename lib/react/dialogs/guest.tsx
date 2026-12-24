@@ -10,6 +10,7 @@ import {
   useEngine,
   useLoad,
   useFormSave,
+  useTakenBack,
 } from "@handijitcom/app-kit/program-react";
 import {
   formatPhone,
@@ -22,7 +23,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { GuestField } from "../kit";
+import { act, GuestField } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 
@@ -122,9 +123,23 @@ const NewGuestDialog = ({
   );
 };
 
+/** A card merged into another, as `party.duplicates.merged` answers it. */
+type Merged = { readonly id: string; readonly name: string };
+
+/** Takes a merge back: the card that went is there again with what was its own. */
+const useUnmerge = (): ((merged: Merged) => Promise<void>) => {
+  const { call } = useEngine();
+  const takenBack = useTakenBack();
+  return async ({ id, name }) => {
+    await call("party.duplicates.unmerge", { merge: id });
+    toast.success(`Birleştirme geri alındı; ${name} yeniden açıldı.`);
+    takenBack();
+  };
+};
+
 /**
  * Aynı kişiyi birleştir: the other card's account, bookings and stays come to this one and it
- * goes away; it cannot be taken apart again.
+ * goes away, until the merge is taken back.
  */
 const MergeDialog = ({
   keep,
@@ -141,6 +156,7 @@ const MergeDialog = ({
   const navigation = useNavigation<Route>();
   const [other, setOther] = useState<Named | null>(null);
   const save = useFormSave(["merge"]);
+  const unmerge = useUnmerge();
   const found = useLoad(
     () =>
       call<readonly Duplicate[]>("party.duplicates.find", {
@@ -155,7 +171,7 @@ const MergeDialog = ({
       isOpen
       onClose={onClose}
       title={`${keep.name} ile birleştir`}
-      description={`Seçilen kaydın borcu, rezervasyonları ve konaklamaları bu ${lower("guest")} kaydına geçer; o kayıt kalkar. Geri alınamaz.`}
+      description={`Seçilen kaydın borcu, rezervasyonları ve konaklamaları bu ${lower("guest")} kaydına geçer; o kayıt kalkar. Yanlış kaydı seçtiyseniz, bu kayda yeni bir işlem yazılana kadar “Birleştirmeyi geri al” ile dönersiniz.`}
       submitLabel="Birleştir"
       isSubmitting={save.isSaving}
       isSubmitDisabled={other === null}
@@ -163,6 +179,7 @@ const MergeDialog = ({
       error={save.error}
       onSubmit={async () => {
         if (other === null) return;
+        let merged: Merged | null = null;
         const isDone = await save.run(async () => {
           const { version } = await call<{ version: number }>(
             "party.account:get",
@@ -173,9 +190,23 @@ const MergeDialog = ({
             merge: other.id,
             version,
           });
+          merged = await call<Merged | null>("party.duplicates.merged", {
+            guest: keep.id,
+          });
         });
         if (!isDone) return;
-        toast.success("İki kayıt birleştirildi.");
+        const gone = merged as Merged | null;
+        toast.success(
+          "İki kayıt birleştirildi.",
+          gone === null
+            ? undefined
+            : {
+                action: {
+                  label: "Geri al",
+                  onClick: () => void act(() => unmerge(gone)),
+                },
+              }
+        );
         onMerged();
       }}
       size="standard"
@@ -212,5 +243,5 @@ const MergeDialog = ({
   );
 };
 
-export type { GuestCard };
-export { AddGuest, MergeDialog, NewGuestDialog };
+export type { GuestCard, Merged };
+export { AddGuest, MergeDialog, NewGuestDialog, useUnmerge };

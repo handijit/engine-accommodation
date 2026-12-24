@@ -39,7 +39,8 @@ import { bookingColumns, isBookingClosed } from "../booking/columns";
 import { useHouse } from "../booking/house";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
-import { MergeDialog } from "../dialogs/guest";
+import { MergeDialog, useUnmerge } from "../dialogs/guest";
+import type { Merged } from "../dialogs/guest";
 import { Message } from "../dialogs/message";
 import { act, dayText, Fact, labelIn, useLanding } from "../kit";
 import { CollectFor, PayDialog } from "../money/collect";
@@ -100,7 +101,14 @@ const firstRange = (): StatementRange => {
 };
 
 type Dialog =
-  "collect" | "edit" | "merge" | "message" | "pay" | "preferences" | "remove";
+  | "collect"
+  | "edit"
+  | "merge"
+  | "message"
+  | "pay"
+  | "preferences"
+  | "remove"
+  | "unmerge";
 
 /** Misafir: the card, what they like, their bookings and the account. */
 const GuestPage = ({
@@ -117,13 +125,16 @@ const GuestPage = ({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
-    const [guest, account] = await Promise.all([
+    const [guest, account, merged] = await Promise.all([
       call<Guest>("party.account:get", id),
       call<Account>("party.account.state", { guest: id }),
+      call<Merged | null>("party.duplicates.merged", { guest: id }),
     ]);
-    return { guest, account };
+    return { guest, account, merged };
   }, [id, round]);
   const guest = load.data?.guest ?? null;
+  const merged = load.data?.merged ?? null;
+  const unmerge = useUnmerge();
   const balance = {
     balance: load.data?.account.balance ?? 0,
     dueDate: load.data?.account.dueDate ?? null,
@@ -211,6 +222,16 @@ const GuestPage = ({
             isWrite: true,
             onSelect: () => setDialog("merge"),
           },
+          ...(merged === null
+            ? []
+            : [
+                {
+                  id: "unmerge",
+                  label: "Birleştirmeyi geri al",
+                  isWrite: true,
+                  onSelect: () => setDialog("unmerge"),
+                },
+              ]),
           {
             id: "remove",
             label: "Sil",
@@ -407,6 +428,18 @@ const GuestPage = ({
         <Message
           to={{ name: guest.name, phone: guest.phone, asks: [] }}
           onClose={close}
+        />
+      ) : dialog === "unmerge" && merged !== null ? (
+        <AskFirst
+          title="Birleştirme geri alınsın mı?"
+          description={`${merged.name} yeniden açılır; kendi rezervasyonları, konaklamaları, belgeleri ve hesabı ona döner.`}
+          confirmLabel="Birleştirmeyi geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await unmerge(merged);
+            changed();
+          }}
         />
       ) : dialog === "merge" ? (
         <MergeDialog

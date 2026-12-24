@@ -23,6 +23,8 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "core.businessType.apply": "write",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",
+    "party.duplicates.merged": "read",
+    "party.duplicates.unmerge": "write",
     "party.account.state": "read",
     "party.account.statement": "read",
     "party.account.debtors": "read",

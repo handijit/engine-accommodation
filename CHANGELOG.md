@@ -10,6 +10,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A merge of two guests or agencies is taken back (`party.duplicates.merged`, `party.duplicates.unmerge`):
+  each has its own bookings, stays, contracts, papers and account again, until something new is written for
+  the one that stayed.
 - A new booking is written with its deposit (`bookings.createWithDeposit`): both, or neither.
 - A new booking, the check-in and the close of a day are one page each (`NewRecordPage`); the till not
   counted yet is counted on the page that closes the day, and `nightaudit.close` takes its `counts`:
