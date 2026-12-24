@@ -56,6 +56,8 @@ const FilesTab = ({
         title="Belgeler"
         today={todayIso()}
         hasOpenButton
+        // None of these papers is followed by its days: a paper is its file.
+        canAddWithoutFile={false}
         // The record's next step is the page's main button.
         isAddPrimary={false}
       />

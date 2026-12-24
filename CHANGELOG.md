@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 ### Added
 
 - A new booking is written with its deposit (`bookings.createWithDeposit`): both, or neither.
@@ -25,4 +27,5 @@ All notable changes to this package are documented here. The format follows
   that goes, and a test proves it over the file's own tables (`auditPartyMerge`).
 - Locked rows (`write-lock.ts`): a closed day or an approved period stays as it is, whoever writes, the
   undo among them; a sector adds its own (`sector.locks`).
-- Requires @handijitcom/engine-kit ^2.6.0 and @handijitcom/app-kit ^8.20.1.
+- Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.21.0, @handijitcom/domain-attachment
+  ^2.0.0 and @handijitcom/domain-product ^4.0.0.
