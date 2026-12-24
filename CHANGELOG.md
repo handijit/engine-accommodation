@@ -8,6 +8,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- `qa-screens.json`: what the engine's window tested in full, for its programs to leave out
+  (`keepScreenList`); the window also types in every field.
 - The engine's frame: its entries, the settings table, the shared operations (settings, first
   start, search, transfer, sample, reports, outputs), the program shell and the host.
 - The cards and accounts of domain-party; a merge of two cards moves every row that names the one

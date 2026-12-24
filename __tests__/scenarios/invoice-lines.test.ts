@@ -170,3 +170,26 @@ it("what was sold without a card takes one rate on the invoice's draft", () => {
     })
   ).toBe("WRONG_STATUS");
 });
+
+it("a service sold apart is of the general rate, the night of its own 10 %", () => {
+  const house = smallHotel();
+  const booking = house.book([house.want(house.standard, 0, 1)]);
+  const stay = house.checkIn(booking, house.rooms[0]);
+  house.call("folio.post", {
+    booking: booking.id,
+    description: "Masaj",
+    unitPrice: 1_200_0000,
+  });
+  house.days(1);
+  const [draft] = house.checkOut([stay], { withInvoice: true }).invoices as [
+    Row,
+  ];
+  const { document } = house.call<{
+    document: { lines: { vatRate: number; vatAmount: number }[] };
+  }>("billing.invoice.detail", { invoice: draft.id });
+  // 1.200 TL with 20 % inside is 200 TL, not the 109,09 TL of the night's rate.
+  expect(document.lines).toMatchObject([
+    { vatRate: 1_000, vatAmount: 272_73 },
+    { vatRate: 2_000, vatAmount: 200_00 },
+  ]);
+});
