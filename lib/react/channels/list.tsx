@@ -54,12 +54,12 @@ const channelsTab = ({
         render: (row) => row.name,
       },
       {
-        key: "payer",
+        key: "account",
         label: "Oda ücretini ödeyen",
         render: (row) => row.account_name ?? "Misafir",
       },
       {
-        key: "commission",
+        key: "commission_pct",
         label: "Komisyon",
         render: (row) =>
           row.commission_pct === null
@@ -67,7 +67,8 @@ const channelsTab = ({
             : formatPct(row.commission_pct as never),
       },
       {
-        key: "imported",
+        key: "imported_at",
+        readOnly: "log",
         label: "Son liste",
         render: (row) =>
           row.imported_at === null
@@ -76,10 +77,10 @@ const channelsTab = ({
       },
       {
         key: "active",
-        label: "Durum",
+        label: "Kullanımda",
         render: (row) => (
           <StatusBadge tone={row.active ? "success" : "neutral"}>
-            {row.active ? "Kullanımda" : "Kapalı"}
+            {row.active ? "Evet" : "Hayır"}
           </StatusBadge>
         ),
       },

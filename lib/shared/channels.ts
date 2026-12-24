@@ -88,6 +88,8 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "stays.checkIn.read": "read",
     "stays.checkIn": "write",
     "stays.addGuest": "write",
+    "stays.guest.identity": "read",
+    "stays.guest.change": "write",
     "stays.moveRoom": "write",
     "stays.checkOut.preview": "read",
     "stays.checkOut": "write",

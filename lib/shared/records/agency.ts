@@ -69,7 +69,7 @@ const CONTRACT = defineRecord({
       scale: "pct2",
       min: 0,
       max: 10_000,
-      help: "Yalnız komisyonlu kontratta.",
+      visibleWhen: { field: "rate_mode", is: ["commission"] },
     },
     release_days: {
       kind: "integer",

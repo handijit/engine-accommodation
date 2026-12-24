@@ -20,7 +20,7 @@ import { Alert, FormGrid, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { bookingColumns } from "../booking/columns";
+import { bookingColumns, isBookingClosed } from "../booking/columns";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
 import { act, Fact, labelIn, useLanding, useOpen } from "../kit";
@@ -252,6 +252,7 @@ const ContractPage = ({
                 sort={{ field: "arrival_on", direction: "desc" }}
                 filters={{ contract: [id] }}
                 columns={bookingColumns()}
+                isClosed={isBookingClosed}
                 noun="rezervasyon"
                 empty="Bu kontratla rezervasyon yok."
                 onOpen={(booking) =>

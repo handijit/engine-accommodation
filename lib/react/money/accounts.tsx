@@ -51,6 +51,7 @@ import type { AccountsTab, Route } from "../routes";
 import { CollectAny, MethodField, PayDialog } from "./collect";
 import { PaymentDialog } from "./payment";
 import type { Account } from "./types";
+import { readOnlyAs } from "../parts/record-table";
 
 type PaymentRow = {
   readonly id: string;
@@ -70,68 +71,69 @@ type InvoiceRow = SalesInvoiceRow & {
 };
 
 /** The columns of accounts; the closed ones say the day they are paid in. */
-const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] => [
-  { key: "code", label: "No", render: (row) => row.code },
-  {
-    key: "title",
-    label: "Hesap",
-    isAlwaysVisible: true,
-    render: (row) => row.title,
-  },
-  { key: "rooms", label: "Oda", render: (row) => row.rooms ?? "–" },
-  {
-    key: "kind",
-    label: "Kim ödüyor",
-    render: (row) => labelIn(FOLIO_KINDS, row.folio_kind) ?? "–",
-  },
-  ...(isClosed
-    ? [
-        {
-          key: "due",
-          label: "Ödeme tarihi",
-          render: (row: Account) => dayText(row.due_on) ?? "–",
-        },
-        {
-          key: "state",
-          label: "Durum",
-          render: (row: Account) => (
-            <StatusBadge tone={FOLIO_STATE_TONES[row.state] ?? "neutral"}>
-              {labelIn(FOLIO_STATES, row.state) ?? ""}
-            </StatusBadge>
-          ),
-        },
-      ]
-    : [
-        {
-          key: "opened",
-          label: "Açılış",
-          render: (row: Account) => formatDay(row.opened_on),
-        },
-      ]),
-  {
-    key: "charged",
-    label: "Toplam",
-    isMoney: true,
-    render: (row) => moneyText(row.charged),
-  },
-  {
-    key: "paid",
-    label: "Ödenen",
-    isMoney: true,
-    render: (row) => moneyText(row.paid),
-  },
-  {
-    key: "left",
-    label: "Kalan",
-    isMoney: true,
-    isAlwaysVisible: true,
-    render: (row) => moneyText(row.left),
-  },
-];
+const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] =>
+  readOnlyAs("computed", [
+    { key: "code", label: "No", render: (row) => row.code },
+    {
+      key: "title",
+      label: "Hesap",
+      isAlwaysVisible: true,
+      render: (row) => row.title,
+    },
+    { key: "rooms", label: "Oda", render: (row) => row.rooms ?? "–" },
+    {
+      key: "kind",
+      label: "Kim ödüyor",
+      render: (row) => labelIn(FOLIO_KINDS, row.folio_kind) ?? "–",
+    },
+    ...(isClosed
+      ? [
+          {
+            key: "due",
+            label: "Ödeme tarihi",
+            render: (row: Account) => dayText(row.due_on) ?? "–",
+          },
+          {
+            key: "state",
+            label: "Durum",
+            render: (row: Account) => (
+              <StatusBadge tone={FOLIO_STATE_TONES[row.state] ?? "neutral"}>
+                {labelIn(FOLIO_STATES, row.state) ?? ""}
+              </StatusBadge>
+            ),
+          },
+        ]
+      : [
+          {
+            key: "opened",
+            label: "Açılış",
+            render: (row: Account) => formatDay(row.opened_on),
+          },
+        ]),
+    {
+      key: "charged",
+      label: "Toplam",
+      isMoney: true,
+      render: (row) => moneyText(row.charged),
+    },
+    {
+      key: "paid",
+      label: "Ödenen",
+      isMoney: true,
+      render: (row) => moneyText(row.paid),
+    },
+    {
+      key: "left",
+      label: "Kalan",
+      isMoney: true,
+      isAlwaysVisible: true,
+      render: (row) => moneyText(row.left),
+    },
+  ]);
 
 const usePaymentColumns = (): DataTableColumn<PaymentRow>[] => {
   const open = useOpen();
-  return [
+  return readOnlyAs("final", [
     {
       key: "date",
       label: "Tarih",
@@ -177,13 +179,13 @@ const usePaymentColumns = (): DataTableColumn<PaymentRow>[] => {
       isAlwaysVisible: true,
       render: (row) => moneyText(row.amount),
     },
-  ];
+  ]);
 };
 
 /** The invoices' columns: the package's, the name opening the card. */
 const useInvoiceColumns = (): DataTableColumn<InvoiceRow>[] => {
   const open = useOpen();
-  return invoiceColumns<InvoiceRow>().map((column) => ({
+  return readOnlyAs("final", invoiceColumns<InvoiceRow>()).map((column) => ({
     ...column,
     // The list comes in its own order; no heading sorts it.
     isSortable: false,
@@ -440,7 +442,7 @@ const Book = ({ round }: { readonly round: number }): ReactElement => {
           rows={load.data?.rows ?? []}
           getRowKey={({ way, name }) => `${way}:${name}`}
           emptyMessage="Bu günlerde para girip çıkmadı."
-          columns={[
+          columns={readOnlyAs("computed", [
             {
               key: "name",
               label: "Tür",
@@ -467,7 +469,7 @@ const Book = ({ round }: { readonly round: number }): ReactElement => {
               isAlwaysVisible: true,
               render: (row) => (row.way === "out" ? moneyText(-row.total) : ""),
             },
-          ]}
+          ])}
         />
       </TableCard>
     </>

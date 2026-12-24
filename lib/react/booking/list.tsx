@@ -9,7 +9,7 @@ import type { Channel } from "../channels/list";
 import { useOptionSettings, useTimeSettings } from "../pages/settings-sections";
 import { listTab, TabbedList } from "../parts/list";
 import type { BookingsTab, Route } from "../routes";
-import { bookingColumns } from "./columns";
+import { bookingColumns, isBookingClosed } from "./columns";
 import type { Booking } from "./types";
 
 type List = {
@@ -151,6 +151,7 @@ const BookingsPage = ({
                 hasOption: id === "option",
                 hasReason: id === "cancelled",
               }),
+              isClosed: isBookingClosed,
               onOpen: (row) =>
                 navigation.navigate({ view: "booking", id: row.id }),
               empty: id === "cancelled" ? empty : { ...empty, action: add },

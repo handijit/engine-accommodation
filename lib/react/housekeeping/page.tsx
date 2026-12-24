@@ -223,14 +223,19 @@ const HousekeepingPage = ({
   const itemColumns: readonly DataTableColumn<LostItem>[] = [
     { key: "code", label: "No", render: (row) => row.code },
     {
-      key: "what",
+      key: "description",
       label: "Eşya",
       isAlwaysVisible: true,
       render: (row) => row.description,
     },
-    { key: "where", label: "Nerede", render: (row) => row.where },
     {
-      key: "found",
+      key: "where",
+      label: "Nerede",
+      readOnly: "page",
+      render: (row) => row.where,
+    },
+    {
+      key: "found_on",
       label: "Bulunduğu gün",
       render: (row) => formatDay(row.found_on),
     },
@@ -319,7 +324,7 @@ const HousekeepingPage = ({
             columns: [
               ...itemColumns,
               {
-                key: "by",
+                key: "found_by",
                 label: "Bulan",
                 render: (row) => row.found_by ?? "–",
               },
@@ -353,6 +358,7 @@ const HousekeepingPage = ({
             id: "closed",
             label: "Kapananlar",
             filters: { state: ["returned", "disposed"] },
+            isClosed: () => true,
             columns: [
               ...itemColumns,
               {
@@ -367,12 +373,14 @@ const HousekeepingPage = ({
                 ),
               },
               {
-                key: "to",
+                key: "returned_to",
+                readOnly: "final",
                 label: "Teslim alan",
                 render: (row) => row.returned_to ?? "–",
               },
               {
-                key: "closed",
+                key: "closed_on",
+                readOnly: "final",
                 label: "Gün",
                 render: (row) => dayText(row.closed_on) ?? "–",
               },

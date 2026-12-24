@@ -1,5 +1,5 @@
 // A reminder in the built host: the sample's own is ticked off on Bugün and taken back, one is
-// written on a guest's card, moved to another day and ticked off there.
+// written in the table of a guest's card, changed in its cell and ticked off there.
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -30,17 +30,21 @@ test("what the desk is to do", async () => {
   await menu(page, "Misafirler");
   await openRow(page, /Ayşe Yılmaz/);
   await button(page, "Hatırlatma ekle").click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Yapılacak iş").fill("Doğum günü pastasını sor");
-  await look(page, "hatirlatma-pencere");
-  await dialog.getByRole("button", { name: "Ekle", exact: true }).click();
-  await expect(page.getByText("Doğum günü pastasını sor")).toBeVisible();
-  await page.getByTestId("reminders").scrollIntoViewIfNeeded();
+  const card = page.getByTestId("reminders");
+  const line = card.getByRole("row").last();
+  await line.locator("[data-ui-cell-stop]").first().click();
+  await line.getByRole("textbox").first().fill("Doğum günü pastasını sor");
+  await look(page, "hatirlatma-satir");
+  await page.keyboard.press("Enter");
+  // The row is saved by itself once it is left.
+  await page.getByRole("heading").first().click();
+  await expect(button(page, /Doğum günü pastasını sor: Yapıldı/)).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
   await look(page, "hatirlatma-kart");
-  await button(page, /Doğum günü pastasını sor: Düzenle/).click();
-  await dialog.getByLabel("Yapılacak iş").fill("Pastayı sipariş et");
-  await dialog.getByRole("button", { name: "Kaydet" }).click();
-  await expect(page.getByText("Pastayı sipariş et")).toBeVisible();
+  await card.getByRole("button", { name: /Doğum günü pastasını sor$/ }).click();
+  await card.getByRole("textbox").first().fill("Pastayı sipariş et");
+  await page.keyboard.press("Enter");
+  await expect(button(page, /Pastayı sipariş et: Yapıldı/)).toBeVisible();
   await menu(page, "Bugün");
   await expect(page.getByText("Pastayı sipariş et")).toBeVisible();
   await menu(page, "Misafirler");

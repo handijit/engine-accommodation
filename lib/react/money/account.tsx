@@ -53,6 +53,7 @@ import {
 } from "./line-dialogs";
 import { PaymentDialog } from "./payment";
 import type { AccountDetail, AccountLine } from "./types";
+import { readOnlyAs } from "../parts/record-table";
 
 type Dialog =
   | {
@@ -464,7 +465,7 @@ const LinesCard = ({
                 </span>
               ),
             })}
-        columns={[
+        columns={readOnlyAs("final", [
           ...(canMove
             ? [
                 {
@@ -561,7 +562,7 @@ const LinesCard = ({
                     ) : null,
                 },
               ]),
-        ]}
+        ])}
       />
     </TableCard>
   );

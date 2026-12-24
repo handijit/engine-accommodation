@@ -10,31 +10,49 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import { labelIn, wallText } from "../kit";
 import type { Booking } from "./types";
 
-/** A booking's row wherever it is listed; on a guest's page without the name. */
+/** Where a booking is still to be changed. */
+const OPEN_STATES: readonly string[] = [
+  "option",
+  "expired",
+  "confirmed",
+  "in_house",
+];
+
+/** What no longer changes: a booking that is over; what is sold by a contract came from its agency. */
+const isBookingClosed = ({ contract, state }: Booking, key: string): boolean =>
+  !OPEN_STATES.includes(state) || (key === "channel" && contract !== null);
+
+/**
+ * A booking's row wherever it is listed; on a guest's page without the name. Its days change on
+ * its page, where each room has its own.
+ */
 const bookingColumns = ({
   hasOption = false,
   hasReason = false,
   isOfGuest = false,
 } = {}): readonly DataTableColumn<Booking>[] => [
-  { key: "code", label: "No", render: (row) => row.code },
+  { key: "code", label: "No", readOnly: "computed", render: (row) => row.code },
   ...(isOfGuest
     ? []
     : [
         {
-          key: "name",
+          key: "contact_name",
+          readOnly: "page" as const,
           label: "Ad soyad",
           isAlwaysVisible: true,
           render: (row: Booking) => row.contact_name,
         },
       ]),
   {
-    key: "arrival",
+    key: "arrival_on",
+    readOnly: "page",
     label: "Giriş",
     isAlwaysVisible: true,
     render: (row) => formatDay(row.arrival_on),
   },
   {
-    key: "departure",
+    key: "departure_on",
+    readOnly: "page",
     label: "Çıkış",
     render: (row) => formatDay(row.departure_on),
   },
@@ -45,7 +63,7 @@ const bookingColumns = ({
     render: (row) => row.nights,
   },
   {
-    key: "rooms",
+    key: "room_count",
     label: "Oda",
     isNumeric: true,
     render: (row) => row.room_count,
@@ -53,7 +71,7 @@ const bookingColumns = ({
   ...(hasOption
     ? [
         {
-          key: "until",
+          key: "option_until",
           label: "Opsiyon bitişi",
           render: (row: Booking) =>
             row.option_until === null ? "–" : wallText(row.option_until),
@@ -63,7 +81,8 @@ const bookingColumns = ({
   ...(hasReason
     ? [
         {
-          key: "reason",
+          key: "cancel_reason",
+          readOnly: "log" as const,
           label: "Neden",
           render: (row: Booking) => row.cancel_reason ?? "–",
         },
@@ -107,4 +126,4 @@ const bookingColumns = ({
   },
 ];
 
-export { bookingColumns };
+export { bookingColumns, isBookingClosed, OPEN_STATES };

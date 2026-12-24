@@ -15,6 +15,7 @@ import { useState } from "react";
 import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 /** The till counted once, the difference explained, the day closed. */
 const DayEndWizard = ({
@@ -98,7 +99,7 @@ const DayEndsPage = (): ReactElement => {
         onRowActivate={(row) =>
           void print({ output: "cash-close", record: row.id })
         }
-        columns={[
+        columns={readOnlyAs("final", [
           {
             key: "day",
             label: "Gün",
@@ -129,7 +130,7 @@ const DayEndsPage = (): ReactElement => {
                   : `Eksik ${formatMoney(-row.difference)}`,
           },
           { key: "note", label: "Not", render: (row) => row.note ?? "–" },
-        ]}
+        ])}
       />
     </ListPage>
   );

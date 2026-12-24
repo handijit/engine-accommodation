@@ -47,6 +47,7 @@ import {
 } from "../kit";
 import type { Named } from "../kit";
 import type { Tone } from "@handijitcom/engine-accommodation";
+import { readOnlyAs } from "../parts/record-table";
 
 type Cell = string | number | boolean | null;
 type Sheet = {
@@ -453,7 +454,7 @@ const ImportForm = ({
               rows={listed.slice(0, LIST_LIMIT)}
               getRowKey={(row) => row.reference}
               hasViewportCap
-              columns={[
+              columns={readOnlyAs("log", [
                 {
                   key: "picked",
                   title: "Seçim",
@@ -510,7 +511,7 @@ const ImportForm = ({
                       ? (row.why ?? "–")
                       : `Şimdi: ${stayText(row.before)}`,
                 },
-              ]}
+              ])}
             />
           )}
           {listed.length > LIST_LIMIT && (

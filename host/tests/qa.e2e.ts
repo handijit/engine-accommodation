@@ -148,7 +148,6 @@ const ROUTES = [
     open: opening("Rezervasyonlar", /^Kesin/, /Örnek Mühendislik/),
     tabs: ["Özet", "Odalar", "Hesap", "Konaklayanlar", "Belgeler"],
     dialogs: [
-      dialog("Hatırlatma ekle"),
       more("Düzenle"),
       more("Mesaj yaz"),
       more("Oda ekle"),
@@ -270,7 +269,6 @@ const ROUTES = [
     open: opening("Misafirler", /^Misafirler/, /Ayşe Yılmaz/),
     tabs: ["Özet", "Rezervasyonlar", "Hesap", "Belgeler"],
     dialogs: [
-      dialog("Hatırlatma ekle"),
       more("Tahsil et"),
       more("Düzenle"),
       more("Tercihleri yaz"),

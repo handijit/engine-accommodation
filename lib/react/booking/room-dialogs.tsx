@@ -31,6 +31,7 @@ import type { RoomDraft, SoldBy } from "./room-form";
 import { askedOf, firstStay, StayFields, stayIssues } from "./stay";
 import type { Errors } from "./stay";
 import type { BookingDetail, BookingRoom } from "./types";
+import { readOnlyAs } from "../parts/record-table";
 
 /** A refusal's fields as the room's form names them; null when it has none of them. */
 const roomErrors = (cause: unknown): Errors | null => {
@@ -568,7 +569,7 @@ const AutoAssignDialog = ({
         getRowKey={(row) => row.bookingRoom}
         isLoading={found.data === null && found.error === null}
         emptyMessage="Odası atanmamış gelen yok."
-        columns={[
+        columns={readOnlyAs("computed", [
           {
             key: "name",
             label: "Ad soyad",
@@ -588,7 +589,7 @@ const AutoAssignDialog = ({
             isAlwaysVisible: true,
             render: (row) => row.roomTitle ?? "Boş oda yok",
           },
-        ]}
+        ])}
       />
     </WriteFormDialog>
   );

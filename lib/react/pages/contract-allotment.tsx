@@ -19,10 +19,11 @@ import {
   toast,
   UIVariant,
 } from "@handijitcom/ui";
+import { numberCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { ChoiceField, DayField, WholeField } from "../kit";
+import { ChoiceField, DayField, saveCell, WholeField } from "../kit";
 import type { Contract } from "./contracts";
 
 type Cell = {
@@ -120,7 +121,7 @@ const Allotment = ({
             </WriteButton>
           </>
         }
-        footer="Satılan / ayrılan oda. Ayrılmayan gecelerde acenta, boş oda oldukça satar."
+        footer="Satılan / ayrılan oda. Sayıyı hücresinde değiştirin; boş bırakılan gecede acenta, boş oda oldukça satar."
       >
         <DataTable<Night>
           label="Kontenjan"
@@ -137,6 +138,7 @@ const Allotment = ({
           columns={[
             {
               key: "on",
+              readOnly: "computed",
               label: "Gece",
               isAlwaysVisible: true,
               render: (night) => formatDay(night.on),
@@ -145,6 +147,21 @@ const Allotment = ({
               key: id,
               label: name,
               isNumeric: true,
+              edit: numberCell<Night>({
+                min: 0,
+                value: (night) => night.cells[index]?.rooms ?? null,
+                onSave: (night, rooms) =>
+                  saveCell(async () => {
+                    await call("agency.allotment.setRange", {
+                      contract: contract.id,
+                      roomType: id,
+                      from: night.on,
+                      to: night.on,
+                      rooms,
+                    });
+                    load.reload();
+                  }),
+              }),
               render: (night: Night) => {
                 const { rooms = null, sold = 0 } = night.cells[index] ?? {};
                 return rooms === null
@@ -156,6 +173,7 @@ const Allotment = ({
             })),
             {
               key: "state",
+              readOnly: "computed",
               label: "Satılmayan odalar",
               render: (night) =>
                 night.cells.every(

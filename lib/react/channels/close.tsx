@@ -13,6 +13,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { DayField, plusDays } from "../kit";
+import { readOnlyAs } from "../parts/record-table";
 
 /** `channels.closeList`: a type and the nights nothing of it is left. */
 type ClosedType = {
@@ -73,7 +74,7 @@ const ChannelClosePage = (): ReactElement => {
             label="Dolu geceler"
             rows={rows}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={readOnlyAs("computed", [
               {
                 key: "name",
                 label: term("roomType"),
@@ -111,7 +112,7 @@ const ChannelClosePage = (): ReactElement => {
                   </Button>
                 ),
               },
-            ]}
+            ])}
           />
         </PatternState>
         <p>

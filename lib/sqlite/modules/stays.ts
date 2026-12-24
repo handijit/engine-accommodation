@@ -105,7 +105,7 @@ const noticeRecord = ({ clock, data }: AccommodationWorld): RecordService => {
       JOIN accommodation_stay s ON s.id = g.stay_id AND s.deleted_at IS NULL
       JOIN accommodation_room m ON m.id = s.room_id`,
     select:
-      () => `${identity("g")}, t.kind AS notice_kind, t.due_on AS due_on, ${state()} AS state,
+      () => `${identity("g")}, g.id AS guest, t.kind AS notice_kind, t.due_on AS due_on, ${state()} AS state,
       t.status = 'pending' AS is_open, t.done_on AS done_on, NULLIF(t.reference, '') AS reference`,
     booleans: ["is_open"],
     name: "t.due_on",
@@ -145,6 +145,48 @@ const guestInput = z.object({
   fatherName: line.default(""),
   motherName: line.default(""),
   isWithParent: z.boolean().default(false),
+});
+/** One word of an identity, or all of it: what is not said stays. */
+const correction = {
+  firstName: line.optional(),
+  lastName: line.optional(),
+  nationality: guestInput.shape.nationality.optional(),
+  idKind: guestInput.shape.idKind.optional(),
+  idNo: guestInput.shape.idNo.optional(),
+  birthOn: day.nullable().optional(),
+  gender: z.enum(["", "f", "m"]).optional(),
+  fatherName: line.optional(),
+  motherName: line.optional(),
+  isWithParent: z.boolean().optional(),
+};
+const given = (patch: Readonly<Record<string, unknown>>) =>
+  Object.fromEntries(
+    Object.entries(patch).filter(([, value]) => value !== undefined)
+  ) as Partial<GuestIdentity>;
+/** A guest's identity as its row keeps it, and back. */
+const identityColumns = (guest: GuestIdentity) => ({
+  first_name: guest.firstName,
+  last_name: guest.lastName,
+  nationality: guest.nationality,
+  id_kind: guest.isWithParent ? "other" : guest.idKind,
+  id_no: guest.isWithParent ? "" : guest.idNo,
+  birth_on: guest.birthOn,
+  gender: guest.gender,
+  father_name: guest.fatherName,
+  mother_name: guest.motherName,
+  with_parent: guest.isWithParent,
+});
+const identityOf = (row: Readonly<Record<string, unknown>>): GuestIdentity => ({
+  firstName: row["first_name"] as string,
+  lastName: row["last_name"] as string,
+  nationality: row["nationality"] as string,
+  idKind: row["id_kind"] as GuestIdentity["idKind"],
+  idNo: row["id_no"] as string,
+  birthOn: row["birth_on"] as string | null,
+  gender: row["gender"] as GuestIdentity["gender"],
+  fatherName: row["father_name"] as string,
+  motherName: row["mother_name"] as string,
+  isWithParent: row["with_parent"] === 1 || row["with_parent"] === true,
 });
 const leaving = z.array(id).min(1, "Çıkan odayı seçin.").max(100);
 type GuestInput = z.infer<typeof guestInput>;
@@ -195,9 +237,15 @@ const staysModule = (
       status: "pending",
     });
   };
+  const needGuest = (guest: string): Row => {
+    const row = guests.get(guest) as Row | null | undefined;
+    if (row === null || row === undefined || row["deleted_at"] !== null)
+      throw accommodationError("NOT_FOUND", "Konaklayan bulunamadı.");
+    return row;
+  };
   /** Refuses a guest whose identity is not whole: the register is a duty (1774 md. 2). */
   const refuseUnknown = (
-    given: readonly GuestInput[],
+    given: readonly GuestIdentity[],
     path: (index: number) => string
   ): void => {
     const fields = given.flatMap((guest, index) =>
@@ -222,17 +270,8 @@ const staysModule = (
       stay_id: stay.id,
       entered_on: stay.entered_on,
       contact_id: contact,
-      first_name: given.firstName,
-      last_name: given.lastName,
-      nationality: given.nationality,
-      id_kind: given.isWithParent ? "other" : given.idKind,
-      id_no: given.isWithParent ? "" : given.idNo,
-      birth_on: given.birthOn,
-      gender: given.gender,
-      father_name: given.fatherName,
-      mother_name: given.motherName,
       is_primary: isPrimary,
-      with_parent: given.isWithParent,
+      ...identityColumns(given),
     })["id"] as string;
   const refuseCrowd = (row: BookingRoomRow, count: number): void => {
     const booked =
@@ -772,6 +811,21 @@ const staysModule = (
             return words.every((word) => text.includes(word));
           });
           return { rows, total: rows.length };
+        },
+      }),
+      "stays.guest.identity": operation({
+        input: z.object({ guest: id }),
+        run: ({ guest }) => identityOf(needGuest(guest)),
+      }),
+      // A number read wrong at the desk: the register is put right, and as whole as at the check-in.
+      "stays.guest.change": operation({
+        input: z.object({ guest: id, ...correction }),
+        undo: "Konaklayanın kimliği düzeltildi",
+        run: ({ guest, ...patch }) => {
+          const row = needGuest(guest);
+          const next = { ...identityOf(row), ...given(patch) };
+          refuseUnknown([next], () => "");
+          guests.update(guest, row["version"] as number, identityColumns(next));
         },
       }),
       "stays.notice.markManual": operation({

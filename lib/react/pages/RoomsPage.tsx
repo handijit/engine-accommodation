@@ -71,14 +71,29 @@ const KIND_OF: Readonly<Record<RoomsTab, Kind>> = {
   blocks: "block",
 };
 
+/** How many it holds, each number in its own cell. */
 const capacity = <
   Row extends Pick<TypeRow, "base_adults" | "max_adults" | "max_children">,
->(): DataTableColumn<Row> => ({
-  key: "capacity",
-  label: "Kapasite",
-  render: (row) =>
-    `${String(row.base_adults)} yetişkin, en çok ${String(row.max_adults)}${row.max_children > 0 ? ` + ${String(row.max_children)} çocuk` : ""}`,
-});
+>(): DataTableColumn<Row>[] => [
+  {
+    key: "base_adults",
+    label: "Olağan yetişkin",
+    isNumeric: true,
+    render: (row) => row.base_adults,
+  },
+  {
+    key: "max_adults",
+    label: "En çok yetişkin",
+    isNumeric: true,
+    render: (row) => row.max_adults,
+  },
+  {
+    key: "max_children",
+    label: "En çok çocuk",
+    isNumeric: true,
+    render: (row) => row.max_children,
+  },
+];
 
 /** Odalar: the rooms, their types, and the nights one is not sold. */
 const RoomsPage = ({
@@ -158,6 +173,7 @@ const RoomsPage = ({
             columns: [
               {
                 key: "code",
+                readOnly: "page",
                 label: "Oda no",
                 isAlwaysVisible: true,
                 render: (row) => row.code,
@@ -168,10 +184,10 @@ const RoomsPage = ({
                 render: (row) => row.name ?? "–",
               },
               ...(isByRoom
-                ? [capacity<RoomRow>()]
+                ? capacity<RoomRow>()
                 : [
                     {
-                      key: "type",
+                      key: "room_type",
                       label: term("roomType"),
                       render: (row: RoomRow) => row.type_name,
                     },
@@ -219,15 +235,15 @@ const RoomsPage = ({
                       render: (row) => row.name,
                     },
                     { key: "code", label: "Kod", render: (row) => row.code },
-                    capacity<TypeRow>(),
+                    ...capacity<TypeRow>(),
                     {
-                      key: "beds",
+                      key: "extra_beds",
                       label: "Ek yatak",
                       isNumeric: true,
                       render: (row) => row.extra_beds,
                     },
                     {
-                      key: "rooms",
+                      key: "room_count",
                       label: "Oda",
                       isNumeric: true,
                       render: (row) => row.room_count,
@@ -256,29 +272,31 @@ const RoomsPage = ({
             placeholder: "Oda ya da neden",
             columns: [
               {
-                key: "room",
+                key: "room_title",
+                readOnly: "page",
                 label: "Oda",
                 isAlwaysVisible: true,
                 render: (row) => row.room_title,
               },
               {
-                key: "from",
+                key: "starts_on",
                 label: "İlk gece",
                 render: (row) => formatDay(row.starts_on),
               },
               {
-                key: "to",
+                key: "ends_on",
                 label: "Yeniden açılış",
                 render: (row) => formatDay(row.ends_on),
               },
               {
-                key: "kind",
+                key: "block_kind",
                 label: "Tür",
                 render: (row) => labelIn(BLOCK_KINDS, row.block_kind) ?? "–",
               },
-              { key: "why", label: "Neden", render: (row) => row.reason },
+              { key: "reason", label: "Neden", render: (row) => row.reason },
               {
                 key: "state",
+                readOnly: "computed",
                 label: "Durum",
                 render: (row) =>
                   row.ends_on <= today ? (

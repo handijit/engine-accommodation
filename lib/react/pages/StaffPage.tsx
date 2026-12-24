@@ -38,7 +38,7 @@ const COLUMNS: readonly DataTableColumn<StaffRow>[] = [
     render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
   },
   {
-    key: "hired",
+    key: "hired_on",
     label: "İşe giriş",
     render: (row) => dayText(row.hired_on) ?? "–",
   },

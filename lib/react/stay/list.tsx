@@ -11,12 +11,14 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   ID_KINDS,
+  NATIONALITIES,
   nationalityName,
   NOTICE_KINDS,
   NOTICE_STATE_TONES,
   NOTICE_STATES,
   BOARDS,
 } from "@handijitcom/engine-accommodation";
+import type { GuestIdentity } from "@handijitcom/engine-accommodation";
 import {
   Button,
   FormGrid,
@@ -28,24 +30,29 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
+import { dateCell, searchCell, textCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AutoAssignDialog } from "../booking/room-dialogs";
 import { partyText } from "../booking/stay";
 import type { BookingRoomRow } from "../booking/types";
-import { dayText, labelIn, plusDays, TextField } from "../kit";
+import { dayText, labelIn, plusDays, saveCell, TextField } from "../kit";
 import { PostDialog } from "../money/line-dialogs";
 import { listTab, TabbedList } from "../parts/list";
 import type { OccupantsTab, Route } from "../routes";
 import { CheckOutDialog } from "./check-out";
+import { CorrectIdentityDialog } from "./correct";
+import { readOnlyAs } from "../parts/record-table";
 
 type OccupantRow = {
   readonly id: string;
   readonly name: string;
   readonly room_title: string;
   readonly nationality: string;
+  readonly id_kind: string | null;
   readonly id_no: string | null;
+  readonly birth_on: string | null;
   readonly booking: string;
   readonly entered_on: string;
   readonly left_on: string | null;
@@ -60,6 +67,8 @@ type BreakfastRow = {
 };
 type NoticeRow = {
   readonly id: string;
+  /** The guest of the stay it is of. */
+  readonly guest: string;
   readonly name: string;
   readonly room_title: string;
   readonly nationality: string;
@@ -129,6 +138,7 @@ const NoticeDialog = ({
 type Dialog =
   | { readonly kind: "out" | "post"; readonly room: BookingRoomRow }
   | { readonly kind: "assign" }
+  | { readonly kind: "correct"; readonly guest: string; readonly name: string }
   | { readonly kind: "notice"; readonly rows: readonly NoticeRow[] };
 
 /** Konaklayanlar: who comes, who is in, who leaves, and what the police are told. */
@@ -154,6 +164,47 @@ const OccupantsPage = ({
   );
   const openBooking = (id: string): void =>
     navigation.navigate({ view: "booking", id });
+  /** One word of a guest's identity, checked as the check-in checks it. */
+  const correct = (
+    guest: string,
+    patch: Partial<GuestIdentity>
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("stays.guest.change", { guest, ...patch });
+      changed();
+    });
+  /** The identity's cells, of a row that says whose it is; a child with a parent shows no paper. */
+  const identityCells = <Row extends OccupantRow | NoticeRow>(
+    guestOf: (row: Row) => string
+  ) => ({
+    idNo: textCell<Row>({
+      canEdit: ({ id_kind: kind }) => kind !== null,
+      maxLength: 30,
+      value: (row) => row.id_no ?? "",
+      onSave: (row, idNo) => correct(guestOf(row), { idNo }),
+    }),
+    nationality: searchCell<Row>({
+      options: [...NATIONALITIES],
+      labels: {
+        placeholder: "Seçin",
+        searchPlaceholder: "Ülke ara",
+        emptyMessage: "Bulunamadı.",
+      },
+      value: (row) => row.nationality,
+      valueLabel: (row) => nationalityName(row.nationality),
+      onSave: (row, nationality) =>
+        nationality === null
+          ? "Uyruğunu seçin."
+          : correct(guestOf(row), { nationality }),
+    }),
+    birthOn: dateCell<Row>({
+      max: today,
+      value: (row) => row.birth_on,
+      onSave: (row, birthOn) => correct(guestOf(row), { birthOn }),
+    }),
+  });
+  const ofNotice = identityCells<NoticeRow>(({ guest }) => guest);
+  const ofOccupant = identityCells<OccupantRow>(({ id }) => id);
   const button = (
     label: string,
     name: string,
@@ -186,62 +237,63 @@ const OccupantsPage = ({
   );
   const roomColumns = (
     actions: (row: BookingRoomRow) => ReactElement | null
-  ): readonly DataTableColumn<BookingRoomRow>[] => [
-    {
-      key: "room",
-      label: "Oda",
-      isAlwaysVisible: true,
-      render: (row) => row.room_title ?? "Atanmadı",
-    },
-    {
-      key: "name",
-      label: "Ad soyad",
-      isAlwaysVisible: true,
-      render: (row) => row.contact_name,
-    },
-    { key: "type", label: "Oda tipi", render: (row) => row.type_name },
-    {
-      key: "arrival",
-      label: "Giriş",
-      render: (row) =>
-        row.state === "active" && row.arrival_on < today ? (
-          <StatusBadge tone="danger">
-            {`${formatDay(row.arrival_on)} · gelmedi`}
-          </StatusBadge>
-        ) : (
-          formatDay(row.arrival_on)
-        ),
-    },
-    {
-      key: "departure",
-      label: "Çıkış",
-      render: (row) =>
-        row.state === "in_house" && row.departure_on < today ? (
-          <StatusBadge tone="danger">
-            {`${formatDay(row.departure_on)} · geçti`}
-          </StatusBadge>
-        ) : (
-          formatDay(row.departure_on)
-        ),
-    },
-    {
-      key: "party",
-      label: "Kişi",
-      render: (row) => partyText(row.adults, row.children),
-    },
-    {
-      key: "phone",
-      label: "Telefon",
-      render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
-    },
-    {
-      key: "actions",
-      srLabel: "İşlemler",
-      isAlwaysVisible: true,
-      isPrintHidden: true,
-      render: actions,
-    },
-  ];
+  ): readonly DataTableColumn<BookingRoomRow>[] =>
+    readOnlyAs("page", [
+      {
+        key: "room",
+        label: "Oda",
+        isAlwaysVisible: true,
+        render: (row) => row.room_title ?? "Atanmadı",
+      },
+      {
+        key: "name",
+        label: "Ad soyad",
+        isAlwaysVisible: true,
+        render: (row) => row.contact_name,
+      },
+      { key: "type", label: "Oda tipi", render: (row) => row.type_name },
+      {
+        key: "arrival",
+        label: "Giriş",
+        render: (row) =>
+          row.state === "active" && row.arrival_on < today ? (
+            <StatusBadge tone="danger">
+              {`${formatDay(row.arrival_on)} · gelmedi`}
+            </StatusBadge>
+          ) : (
+            formatDay(row.arrival_on)
+          ),
+      },
+      {
+        key: "departure",
+        label: "Çıkış",
+        render: (row) =>
+          row.state === "in_house" && row.departure_on < today ? (
+            <StatusBadge tone="danger">
+              {`${formatDay(row.departure_on)} · geçti`}
+            </StatusBadge>
+          ) : (
+            formatDay(row.departure_on)
+          ),
+      },
+      {
+        key: "party",
+        label: "Kişi",
+        render: (row) => partyText(row.adults, row.children),
+      },
+      {
+        key: "phone",
+        label: "Telefon",
+        render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
+      },
+      {
+        key: "actions",
+        srLabel: "İşlemler",
+        isAlwaysVisible: true,
+        isPrintHidden: true,
+        render: actions,
+      },
+    ]);
   const rooms = (
     id: "arriving" | "in" | "leaving",
     label: string,
@@ -356,11 +408,12 @@ const OccupantsPage = ({
             id: "breakfast",
             label: "Kahvaltı",
             channel: "stays.breakfast",
+            record: "booking_room",
             idOf: ({ id }) => id,
             noun: "oda",
             placeholder: "Ad ya da oda",
             hint: "Dün gece kalan ve pansiyon tipinde kahvaltı olan odalar.",
-            columns: [
+            columns: readOnlyAs("page", [
               {
                 key: "room",
                 label: "Oda",
@@ -383,7 +436,7 @@ const OccupantsPage = ({
                 label: "Pansiyon tipi",
                 render: (row) => labelIn(BOARDS, row.board),
               },
-            ],
+            ]),
             empty: {
               title: "Bu sabah kahvaltı verilecek oda yok.",
               description:
@@ -397,8 +450,10 @@ const OccupantsPage = ({
             filters: { open: true },
             noun: "bildirim",
             placeholder: "Ad, belge no ya da oda",
+            onOpen: ({ guest, name }) =>
+              setDialog({ kind: "correct", guest, name }),
             hint: "Program kolluğa bilgi göndermez; kendi bildirim ekranınızda girip burada işaretleyin.",
-            columns: [
+            columns: readOnlyAs("page", [
               {
                 key: "name",
                 label: "Ad soyad",
@@ -419,15 +474,18 @@ const OccupantsPage = ({
                   [labelIn(ID_KINDS, row.id_kind), row.id_no]
                     .filter(Boolean)
                     .join(" "),
+                edit: ofNotice.idNo,
               },
               {
                 key: "nationality",
                 label: "Uyruk",
+                edit: ofNotice.nationality,
                 render: (row) => nationalityName(row.nationality),
               },
               {
                 key: "birth",
                 label: "Doğum",
+                edit: ofNotice.birthOn,
                 render: (row) => dayText(row.birth_on) ?? "–",
               },
               {
@@ -454,7 +512,7 @@ const OccupantsPage = ({
                   </StatusBadge>
                 ),
               },
-            ],
+            ]),
             bulk: [
               {
                 label: "Elle bildirildi",
@@ -473,7 +531,7 @@ const OccupantsPage = ({
             channel: "stays.guest",
             noun: "konaklayan",
             placeholder: "Ad, belge no ya da oda",
-            columns: [
+            columns: readOnlyAs("page", [
               {
                 key: "name",
                 label: "Ad soyad",
@@ -484,12 +542,14 @@ const OccupantsPage = ({
               {
                 key: "nationality",
                 label: "Uyruk",
+                edit: ofOccupant.nationality,
                 render: (row) => nationalityName(row.nationality),
               },
               {
                 key: "id",
                 label: "Belge no",
                 render: (row) => row.id_no ?? "–",
+                edit: ofOccupant.idNo,
               },
               {
                 key: "in",
@@ -501,7 +561,16 @@ const OccupantsPage = ({
                 label: "Çıkış",
                 render: (row) => dayText(row.left_on) ?? "İçeride",
               },
-            ],
+              {
+                key: "actions",
+                srLabel: "İşlemler",
+                isPrintHidden: true,
+                render: ({ id, name }) =>
+                  button("Kimliği düzelt", name, () =>
+                    setDialog({ kind: "correct", guest: id, name })
+                  ),
+              },
+            ]),
             onOpen: (row) => openBooking(row.booking),
             empty: {
               title: "Henüz konaklayan yok.",
@@ -513,6 +582,13 @@ const OccupantsPage = ({
       />
       {dialog === null ? null : dialog.kind === "assign" ? (
         <AutoAssignDialog day={today} onClose={close} onSaved={changed} />
+      ) : dialog.kind === "correct" ? (
+        <CorrectIdentityDialog
+          guest={dialog.guest}
+          name={dialog.name}
+          onClose={close}
+          onSaved={changed}
+        />
       ) : dialog.kind === "notice" ? (
         <NoticeDialog rows={dialog.rows} onClose={close} onSaved={changed} />
       ) : dialog.kind === "post" ? (

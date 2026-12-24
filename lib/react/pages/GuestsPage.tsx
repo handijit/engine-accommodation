@@ -51,19 +51,15 @@ const COLUMNS: readonly DataTableColumn<GuestRow>[] = [
     render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
   },
   {
-    key: "last",
+    key: "last_stay",
     label: "Son konaklama",
     render: (row) => dayText(row.last_stay) ?? "–",
   },
   {
-    key: "status",
-    label: "Durum",
+    key: "blacklisted",
+    label: "Kara listede",
     render: (row) =>
-      row.blacklisted ? (
-        <StatusBadge tone="danger">Kara listede</StatusBadge>
-      ) : (
-        "–"
-      ),
+      row.blacklisted ? <StatusBadge tone="danger">Evet</StatusBadge> : "Hayır",
   },
   {
     key: "balance",

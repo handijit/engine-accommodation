@@ -1,8 +1,10 @@
 import { TableCard, WriteButton } from "@handijitcom/app-kit/react";
 import { ListCount, useMoreList } from "@handijitcom/app-kit/program-react";
-import { DataTable, UIVariant } from "@handijitcom/ui";
+import { UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
+
+import { RecordTable } from "./record-table";
 
 /** On a record's page: the other records that are of it (a guest's bookings), newest first. */
 const Related = <Row extends { readonly id: string }>({
@@ -10,6 +12,7 @@ const Related = <Row extends { readonly id: string }>({
   channel,
   filters,
   columns,
+  isClosed,
   noun,
   empty,
   onOpen,
@@ -21,6 +24,8 @@ const Related = <Row extends { readonly id: string }>({
   readonly channel: string;
   readonly filters: Readonly<Record<string, unknown>>;
   readonly columns: readonly DataTableColumn<Row>[];
+  /** The rows that no longer change: their cells are only read. */
+  readonly isClosed?: (row: Row, key: string) => boolean;
   readonly noun: string;
   readonly empty: string;
   readonly onOpen: (row: Row) => void;
@@ -55,12 +60,15 @@ const Related = <Row extends { readonly id: string }>({
             ),
           })}
     >
-      <DataTable<Row>
+      <RecordTable<Row>
+        record={channel}
+        isClosed={isClosed}
+        onChanged={list.reload}
         label={title}
         rows={data?.rows ?? []}
         getRowKey={(row) => row.id}
         onRowActivate={onOpen}
-        columns={[...columns]}
+        columns={columns}
         isLoading={list.isLoading && data === null}
         error={list.error}
         emptyMessage={empty}

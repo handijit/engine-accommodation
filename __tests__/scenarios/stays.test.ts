@@ -65,6 +65,41 @@ describe("a stay", () => {
     expect(list("stays.guest", { search: "101" }).total).toBe(3);
   });
 
+  it("puts a guest's identity right word by word, and keeps it whole", () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 0, 2)]);
+    house.checkIn(booking, house.rooms[0]);
+    const { id: guest } = house.list("stays.guest").rows[0] as Row;
+    const correct = (patch: object): unknown =>
+      house.call("stays.guest.change", { guest, ...patch });
+    correct({ idNo: tckn(77), lastName: "Yıldız" });
+    expect(house.get("stays.guest", guest)).toMatchObject({
+      id_no: tckn(77),
+      name: "Ayşe Yıldız",
+    });
+    // What is told to the police is read from the same row.
+    expect(house.list("stays.notice").rows).toMatchObject([
+      { guest, id_no: tckn(77) },
+    ]);
+    expect(
+      house.refusal("stays.guest.change", { guest, idKind: "passport" })
+    ).toBe("BLOCKED");
+    expect(house.refusal("stays.guest.change", { guest, idNo: "123" })).toBe(
+      "BLOCKED"
+    );
+    expect(
+      house.refusal("stays.guest.change", { guest: "yok", idNo: "123" })
+    ).toBe("NOT_FOUND");
+    correct({ nationality: "DE", idKind: "passport", idNo: "C01X00T47" });
+    correct({ isWithParent: true });
+    expect(house.call("stays.guest.identity", { guest })).toMatchObject({
+      firstName: "Ayşe",
+      nationality: "DE",
+      idNo: "",
+      isWithParent: true,
+    });
+  });
+
   it("knows a guest who comes again by their T.C. number", () => {
     const h = smallHotel();
     const first = h.person("Ayşe Yılmaz");

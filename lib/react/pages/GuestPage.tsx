@@ -35,7 +35,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { bookingColumns } from "../booking/columns";
+import { bookingColumns, isBookingClosed } from "../booking/columns";
 import { useHouse } from "../booking/house";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
@@ -49,6 +49,7 @@ import { Related } from "../parts/related";
 import type { Route } from "../routes";
 import { contractColumns } from "./contracts";
 import type { Contract } from "./contracts";
+import { readOnlyAs } from "../parts/record-table";
 
 type PreferenceField = keyof typeof PREFERENCE_FIELDS;
 type Guest = Readonly<Record<PreferenceField, string | null>> & {
@@ -326,6 +327,7 @@ const GuestPage = ({
                 sort={{ field: "arrival_on", direction: "desc" }}
                 filters={{ guest: [id] }}
                 columns={bookingColumns({ isOfGuest: true })}
+                isClosed={isBookingClosed}
                 noun="rezervasyon"
                 empty="Henüz rezervasyonu yok."
                 onOpen={(row) =>
@@ -364,6 +366,7 @@ const GuestPage = ({
               <AccountTab
                 key={round}
                 guest={id}
+                isSupplier={guest?.kind === "supplier"}
                 debts={load.data?.account.debts ?? []}
               />
             ),
@@ -447,9 +450,12 @@ const GuestPage = ({
 /** Hesap: the open debts, and every movement in a range with its document. */
 const AccountTab = ({
   guest,
+  isSupplier,
   debts,
 }: {
   readonly guest: string;
+  /** Their statement says what they were paid. */
+  readonly isSupplier: boolean;
   readonly debts: readonly Debt[];
 }): ReactElement => {
   const { call, print, excel } = useEngine();
@@ -471,6 +477,7 @@ const AccountTab = ({
     <>
       {debts.length > 0 && <DebtsCard debts={debts} />}
       <StatementTable
+        isSupplier={isSupplier}
         rows={(statement.data?.rows ?? []).map((line) => ({
           ...line,
           document: { label: line.label },
@@ -500,7 +507,7 @@ const DebtsCard = ({
       rows={debts}
       getRowKey={(row) => row.movement}
       emptyMessage="Açık borcu yok."
-      columns={[
+      columns={readOnlyAs("computed", [
         {
           key: "label",
           label: "Belge",
@@ -524,7 +531,7 @@ const DebtsCard = ({
           isMoney: true,
           render: (row) => formatMoney(row.open as never),
         },
-      ]}
+      ])}
     />
   </TableCard>
 );

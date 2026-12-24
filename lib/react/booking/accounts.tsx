@@ -17,6 +17,7 @@ import { CollectFor } from "../money/collect";
 import { PostDialog } from "../money/line-dialogs";
 import type { AccountOfBooking } from "../money/types";
 import type { Route } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 /** Hesap: the booking's accounts, and what is done to its own without leaving the page. */
 const BookingAccounts = ({
@@ -90,7 +91,7 @@ const BookingAccounts = ({
           onRowActivate={(row) =>
             navigation.navigate({ view: "account", id: row.id })
           }
-          columns={[
+          columns={readOnlyAs("computed", [
             {
               key: "title",
               label: "Hesap",
@@ -132,7 +133,7 @@ const BookingAccounts = ({
               isAlwaysVisible: true,
               render: (row) => moneyText(row.left),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {dialog === "collect" && (

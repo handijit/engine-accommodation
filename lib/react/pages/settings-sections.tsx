@@ -97,7 +97,7 @@ const ExtraSettings = (): ReactElement => {
             render: (row) => labelIn(EXTRA_PER, row.per) ?? "–",
           },
           {
-            key: "price",
+            key: "sale_price",
             label: "Fiyat",
             isMoney: true,
             render: (row) =>

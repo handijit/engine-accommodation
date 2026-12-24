@@ -18,6 +18,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   ACCOMMODATION_RECORD_TYPES,
+  BOARDS,
   BOOKING_ROOM_STATE_TONES,
   BOOKING_ROOM_STATES,
   BOOKING_STATE_TONES,
@@ -37,6 +38,12 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import {
+  dateCell,
+  numberCell,
+  selectCell,
+  textCell,
+} from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -49,6 +56,7 @@ import {
   Fact,
   labelIn,
   moneyText,
+  saveCell,
   useLanding,
   useOpen,
   wallText,
@@ -65,11 +73,14 @@ import {
 } from "./room-dialogs";
 import { AddSleeperDialog } from "../stay/add-sleeper";
 import { CheckOutDialog } from "../stay/check-out";
+import { CorrectIdentityDialog } from "../stay/correct";
 import { BookingAccounts } from "./accounts";
+import { OPEN_STATES } from "./columns";
 import { EndDialog } from "./end";
 import { useHouse } from "./house";
-import { partyText } from "./stay";
+import { agesOf } from "./stay";
 import type { Booking, BookingDetail, BookingRoom } from "./types";
+import { readOnlyAs } from "../parts/record-table";
 
 /** What is written to a guest about a booking. */
 const bookingMessage = (
@@ -118,9 +129,8 @@ type Dialog =
         "add" | "cancel" | "edit" | "message" | "noShow" | "remove";
     }
   | { readonly kind: "leave"; readonly rooms: readonly BookingRoom[] }
+  | { readonly kind: "correct"; readonly guest: string; readonly name: string }
   | { readonly kind: RoomAct; readonly room: BookingRoom };
-
-const OPEN = ["option", "expired", "confirmed", "in_house"];
 
 /** Rezervasyon: from the first call to the last key, its rooms and who sleeps in them. */
 const BookingPage = ({
@@ -153,7 +163,7 @@ const BookingPage = ({
     close();
     setRound((value) => value + 1);
   };
-  const isOpen = row !== null && OPEN.includes(row.state);
+  const isOpen = row !== null && OPEN_STATES.includes(row.state);
   const isBefore = isOpen && row.state !== "in_house";
   const comes = rooms.filter(({ state }) => state === "active");
   const inHouse = rooms.filter(({ state }) => state === "in_house");
@@ -370,6 +380,7 @@ const BookingPage = ({
             content: (
               <RoomsCard
                 rooms={rooms}
+                onChanged={changed}
                 isLast={comes.length + inHouse.length === 1}
                 onEnter={enter}
                 onAct={(kind, room) => setDialog({ kind, room })}
@@ -398,6 +409,9 @@ const BookingPage = ({
             content: (
               <SleepersCard
                 rooms={rooms}
+                onCorrect={({ id: guest, name }) =>
+                  setDialog({ kind: "correct", guest, name })
+                }
                 onPrint={(stay) =>
                   void print({ output: "registration-card", record: stay })
                 }
@@ -411,6 +425,13 @@ const BookingPage = ({
       />
       {row === null || dialog === null ? null : dialog.kind === "edit" ? (
         <HeadDialog row={row} onClose={close} onSaved={changed} />
+      ) : dialog.kind === "correct" ? (
+        <CorrectIdentityDialog
+          guest={dialog.guest}
+          name={dialog.name}
+          onClose={close}
+          onSaved={changed}
+        />
       ) : dialog.kind === "message" ? (
         <Message
           to={bookingMessage(
@@ -579,20 +600,83 @@ const HeadDialog = ({
   );
 };
 
+/** The free rooms of a type on the same nights are asked once. */
+const nightsKey = ({
+  arrival_on: from,
+  departure_on: to,
+  room_type: type,
+}: BookingRoom): string => [type, from, to].join("~");
+
 /** The booking's rooms, each with what is done to it now. */
 const RoomsCard = ({
   rooms,
+  onChanged,
   isLast,
   onEnter,
   onAct,
 }: {
   readonly rooms: readonly BookingRoom[];
+  readonly onChanged: () => void;
   /** The one room left is not taken out: the booking is cancelled. */
   readonly isLast: boolean;
   readonly onEnter: (room: BookingRoom) => void;
   readonly onAct: (kind: RoomAct, room: BookingRoom) => void;
 }): ReactElement => {
+  const { call } = useEngine();
   const today = todayIso();
+  const comes = rooms.filter(({ state }) => state === "active");
+  const free = useLoad(
+    async () =>
+      Object.fromEntries(
+        await Promise.all(
+          [...new Map(comes.map((room) => [nightsKey(room), room]))].map(
+            async ([key, room]) =>
+              [
+                key,
+                await call<readonly { id: string; title: string }[]>(
+                  "rooms.free",
+                  {
+                    roomType: room.room_type,
+                    arrivalOn: room.arrival_on,
+                    departureOn: room.departure_on,
+                  }
+                ),
+              ] as const
+          )
+        )
+      ),
+    [comes.map(nightsKey).join(), rooms]
+  );
+  /** One word of a room, written as "Değiştir" writes it: the nights agreed keep their price. */
+  const change = (
+    room: BookingRoom,
+    patch: Partial<{
+      arrivalOn: string;
+      departureOn: string;
+      adults: number;
+      childAges: readonly number[];
+      board: string;
+      room: string;
+    }>
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("bookings.changeRoom", {
+        bookingRoom: room.id,
+        version: room.version,
+        arrivalOn: room.arrival_on,
+        departureOn: room.departure_on,
+        adults: room.adults,
+        childAges: room.childAges,
+        roomType: room.room_type,
+        room: room.room,
+        board: room.board,
+        ...patch,
+      });
+      onChanged();
+    });
+  const isComing = ({ state }: BookingRoom): boolean => state === "active";
+  const isStanding = ({ state }: BookingRoom): boolean =>
+    state === "active" || state === "in_house";
   const actsOf = (
     room: BookingRoom
   ): readonly { readonly label: string; readonly run: () => void }[] => {
@@ -632,28 +716,104 @@ const RoomsCard = ({
             label: "Oda",
             isAlwaysVisible: true,
             render: (room) => room.room_title ?? "Atanmadı",
+            edit: selectCell<BookingRoom, string>({
+              // Who is in goes to another room with "Oda değiştir", which asks why.
+              canEdit: isComing,
+              options: (room) => [
+                ...(room.room === null
+                  ? []
+                  : [{ value: room.room, label: room.room_title ?? "" }]),
+                ...(free.data?.[nightsKey(room)] ?? [])
+                  .filter(({ id }) => id !== room.room)
+                  .map(({ id, title }) => ({ value: id, label: title })),
+              ],
+              value: (room) => room.room,
+              onSave: (room, to) =>
+                to === null ? "Odayı seçin." : change(room, { room: to }),
+            }),
           },
-          { key: "type", label: "Oda tipi", render: (room) => room.type_name },
           {
-            key: "days",
-            label: "Tarih",
-            render: (room) =>
-              `${formatDay(room.arrival_on)} – ${formatDay(room.departure_on)}`,
+            key: "type",
+            label: "Oda tipi",
+            readOnly: "page",
+            render: (room) => room.type_name,
           },
           {
-            key: "party",
-            label: "Kişi",
-            render: (room) => partyText(room.adults, room.children),
+            key: "arrival",
+            label: "Giriş",
+            render: (room) => formatDay(room.arrival_on),
+            edit: dateCell<BookingRoom>({
+              canEdit: isComing,
+              value: (room) => room.arrival_on,
+              onSave: (room, day) =>
+                day === null
+                  ? "Giriş gününü yazın."
+                  : change(room, { arrivalOn: day }),
+            }),
+          },
+          {
+            key: "departure",
+            label: "Çıkış",
+            render: (room) => formatDay(room.departure_on),
+            edit: dateCell<BookingRoom>({
+              canEdit: isStanding,
+              value: (room) => room.departure_on,
+              onSave: (room, day) =>
+                day === null
+                  ? "Çıkış gününü yazın."
+                  : change(room, { departureOn: day }),
+            }),
+          },
+          {
+            key: "adults",
+            label: "Yetişkin",
+            isNumeric: true,
+            render: (room) => room.adults,
+            edit: numberCell<BookingRoom>({
+              canEdit: isStanding,
+              min: 1,
+              max: 20,
+              value: (room) => room.adults,
+              onSave: (room, adults) =>
+                adults === null
+                  ? "Yetişkin sayısını yazın."
+                  : change(room, { adults }),
+            }),
+          },
+          {
+            key: "children",
+            label: "Çocuk yaşları",
+            render: (room) => room.childAges.join(", ") || "–",
+            edit: textCell<BookingRoom>({
+              canEdit: isStanding,
+              value: (room) => room.childAges.join(", "),
+              onSave: (room, text) => {
+                const childAges = agesOf(text);
+                return childAges === null
+                  ? "Yaşları virgülle yazın: 4, 9."
+                  : change(room, { childAges });
+              },
+            }),
           },
           {
             key: "board",
             label: "Pansiyon tipi",
             render: (room) => room.boardLabel,
+            edit: selectCell<BookingRoom, string>({
+              canEdit: isStanding,
+              options: [...BOARDS],
+              value: (room) => room.board,
+              onSave: (room, board) =>
+                board === null
+                  ? "Pansiyon tipini seçin."
+                  : change(room, { board }),
+            }),
           },
           {
             key: "total",
             label: "Tutar",
             isMoney: true,
+            readOnly: "computed",
             render: (room) => moneyText(room.total),
           },
           {
@@ -715,7 +875,7 @@ const NightsCard = ({
         }))
       )}
       getRowKey={(night) => night.id}
-      columns={[
+      columns={readOnlyAs("computed", [
         {
           key: "on",
           label: "Gece",
@@ -730,7 +890,7 @@ const NightsCard = ({
           isAlwaysVisible: true,
           render: (night) => moneyText(night.amount),
         },
-      ]}
+      ])}
     />
   </TableCard>
 );
@@ -738,9 +898,11 @@ const NightsCard = ({
 /** Who slept in which room, from which day to which. */
 const SleepersCard = ({
   rooms,
+  onCorrect,
   onPrint,
 }: {
   readonly rooms: readonly BookingRoom[];
+  readonly onCorrect: (guest: BookingRoom["guests"][number]) => void;
   /** Prints the registration card of a stay, for the guest to sign. */
   readonly onPrint: (stay: string) => void;
 }): ReactElement => (
@@ -750,7 +912,7 @@ const SleepersCard = ({
       rows={rooms.flatMap(({ guests }) => guests)}
       getRowKey={(guest) => guest.id}
       emptyMessage="Giriş yapılınca konaklayanlar burada görünür."
-      columns={[
+      columns={readOnlyAs("page", [
         {
           key: "name",
           label: "Ad soyad",
@@ -774,18 +936,29 @@ const SleepersCard = ({
           isAlwaysVisible: true,
           isPrintHidden: true,
           render: (guest) => (
-            <Button
-              type="button"
-              variant={UIVariant.SECONDARY}
-              size={UISize.XSMALL}
-              aria-label={`${guest.name}: Kayıt kartını yazdır`}
-              onClick={() => onPrint(guest.stay)}
-            >
-              Kayıt kartı
-            </Button>
+            <span className="accommodation-row-actions">
+              <WriteButton
+                type="button"
+                variant={UIVariant.SECONDARY}
+                size={UISize.XSMALL}
+                aria-label={`${guest.name}: Kimliği düzelt`}
+                onClick={() => onCorrect(guest)}
+              >
+                Kimliği düzelt
+              </WriteButton>
+              <Button
+                type="button"
+                variant={UIVariant.SECONDARY}
+                size={UISize.XSMALL}
+                aria-label={`${guest.name}: Kayıt kartını yazdır`}
+                onClick={() => onPrint(guest.stay)}
+              >
+                Kayıt kartı
+              </Button>
+            </span>
           ),
         },
-      ]}
+      ])}
     />
   </TableCard>
 );

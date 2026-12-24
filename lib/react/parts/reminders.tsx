@@ -1,27 +1,21 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
-  useEngine,
-  useFormSave,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
-import {
+  LeaveQuestion,
   TableCard,
   WriteButton,
-  WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
   DataTable,
-  FormGrid,
-  FormGridItem,
   StatusBadge,
   toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { dateCell, textCell, useDraftRows } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
-import { act, DayField, TextField } from "../kit";
+import { act, saveCell } from "../kit";
 
 /** What a reminder is about. */
 type About = { readonly booking: string } | { readonly guest: string };
@@ -57,91 +51,42 @@ const finishReminder = (
     });
   });
 
-/** Hatırlatma ekle, or one already written: what is to be done, and on which day. */
-const ReminderDialog = ({
-  of,
-  row,
-  onClose,
-  onSaved,
-}: {
-  readonly of: About;
-  readonly row: Reminder | null;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [title, setTitle] = useState(row?.title ?? "");
-  const [dueDate, setDueDate] = useState<string | null>(
-    row?.dueDate ?? todayIso()
-  );
-  const save = useFormSave(["title", "dueDate"]);
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={row === null ? "Hatırlatma ekle" : "Hatırlatmayı düzenle"}
-      description="Günü gelince Bugün ekranında görünür."
-      submitLabel={row === null ? "Ekle" : "Kaydet"}
-      isSubmitting={save.isSaving}
-      isDirty={
-        title !== (row?.title ?? "") || dueDate !== (row?.dueDate ?? todayIso())
-      }
-      error={save.error}
-      onSubmit={async () => {
-        const values = { title, dueDate: dueDate ?? "" };
-        const isDone = await save.run(() =>
-          row === null
-            ? call("messaging.task.add", { of, ...values })
-            : call("messaging.task.change", {
-                id: row.id,
-                version: row.version,
-                ...values,
-              })
-        );
-        if (!isDone) return;
-        toast.success(
-          row === null ? "Hatırlatma eklendi." : "Hatırlatma kaydedildi."
-        );
-        onSaved();
-      }}
-      size="compact"
-      testId="reminder-dialog"
-    >
-      <FormGrid>
-        <FormGridItem span={12}>
-          <TextField
-            label="Yapılacak iş"
-            isRequired
-            placeholder="Kapora dekontunu iste"
-            value={title}
-            onChange={setTitle}
-            error={save.fieldError("title")}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <DayField
-            label="Günü"
-            value={dueDate}
-            onChange={setDueDate}
-            error={save.fieldError("dueDate")}
-          />
-        </FormGridItem>
-      </FormGrid>
-    </WriteFormDialog>
-  );
-};
+const NEW_REMINDER = { id: "", version: 0, title: "" };
 
 /** Hatırlatmalar: what is still to be done about a booking or a guest, the nearest day first. */
 const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
   const { call } = useEngine();
-  const [asked, setAsked] = useState<Reminder | "new" | null>(null);
   const load = useLoad(
     () => call<readonly Reminder[]>("messaging.task.list", { of }),
     [JSON.stringify(of)]
   );
   const today = todayIso();
+  const change = (
+    { id, version, title, dueDate }: Reminder,
+    patch: Partial<Pick<Reminder, "dueDate" | "title">>
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("messaging.task.change", {
+        id,
+        version,
+        title,
+        dueDate,
+        ...patch,
+      });
+      load.reload();
+    });
+  const drafts = useDraftRows<Reminder>({
+    blank: () => ({ ...NEW_REMINDER, dueDate: today }),
+    missing: ({ title }) => (title === "" ? "Yapılacak işi yazın." : null),
+    onSave: ({ title, dueDate }) =>
+      saveCell(async () => {
+        await call("messaging.task.add", { of, title, dueDate });
+        load.reload();
+      }),
+  });
   return (
     <>
+      <LeaveQuestion isDirty={drafts.hasUnsaved} />
       <TableCard
         title="Hatırlatmalar"
         testId="reminders"
@@ -149,7 +94,7 @@ const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
           <WriteButton
             type="button"
             variant={UIVariant.SECONDARY}
-            onClick={() => setAsked("new")}
+            onClick={drafts.add}
           >
             Hatırlatma ekle
           </WriteButton>
@@ -161,6 +106,7 @@ const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
           getRowKey={(row) => row.id}
           isLoading={load.isLoading && load.data === null}
           error={load.error}
+          draftRows={drafts}
           emptyMessage="Bekleyen hatırlatma yok."
           columns={[
             {
@@ -168,6 +114,13 @@ const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
               label: "Yapılacak iş",
               isAlwaysVisible: true,
               render: (row) => row.title,
+              edit: textCell<Reminder>({
+                maxLength: 200,
+                placeholder: "Kapora dekontunu iste",
+                value: (row) => row.title,
+                onSave: (row, title) => change(row, { title }),
+                set: (row, title) => ({ ...row, title }),
+              }),
             },
             {
               key: "due",
@@ -181,6 +134,15 @@ const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
                 ) : (
                   formatDay(row.dueDate)
                 ),
+              edit: dateCell<Reminder>({
+                value: (row) => row.dueDate,
+                onSave: (row, dueDate) =>
+                  dueDate === null ? "Gününü yazın." : change(row, { dueDate }),
+                set: (row, dueDate) => ({
+                  ...row,
+                  dueDate: dueDate ?? row.dueDate,
+                }),
+              }),
             },
             {
               key: "actions",
@@ -198,32 +160,12 @@ const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
                   >
                     Yapıldı
                   </WriteButton>
-                  <WriteButton
-                    type="button"
-                    variant={UIVariant.SECONDARY}
-                    size={UISize.XSMALL}
-                    aria-label={`${row.title}: Düzenle`}
-                    onClick={() => setAsked(row)}
-                  >
-                    Düzenle
-                  </WriteButton>
                 </span>
               ),
             },
           ]}
         />
       </TableCard>
-      {asked !== null && (
-        <ReminderDialog
-          of={of}
-          row={asked === "new" ? null : asked}
-          onClose={() => setAsked(null)}
-          onSaved={() => {
-            setAsked(null);
-            load.reload();
-          }}
-        />
-      )}
     </>
   );
 };

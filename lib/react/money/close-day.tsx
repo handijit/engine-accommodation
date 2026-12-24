@@ -29,6 +29,7 @@ import { useState } from "react";
 import { ChoiceField, countText, LIST_LIMIT, moneyText } from "../kit";
 import type { Named, Page } from "../kit";
 import type { Route } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 type OpenRoom = {
   readonly id: string;
@@ -99,7 +100,7 @@ const OpenRooms = ({
       onRowActivate={(row) =>
         navigation.navigate({ view: "booking", id: row.booking, tab: "rooms" })
       }
-      columns={[
+      columns={readOnlyAs("page", [
         {
           key: "name",
           label: "Misafir",
@@ -109,7 +110,7 @@ const OpenRooms = ({
         { key: "code", label: "No", render: (row) => row.code },
         { key: "room", label: "Oda", render: (row) => row.room },
         { key: "day", label: "Gün", render: (row) => formatDay(day(row)) },
-      ]}
+      ])}
     />
   );
 };
@@ -381,7 +382,7 @@ const ClosedDaysPage = (): ReactElement => {
         onRowActivate={(row) =>
           void print({ output: "audit-report", record: row.id })
         }
-        columns={[
+        columns={readOnlyAs("final", [
           {
             key: "day",
             label: "Gün",
@@ -398,7 +399,7 @@ const ClosedDaysPage = (): ReactElement => {
             label: "Bekleyen kimlik bildirimi",
             render: (row) => String(row.pendingNotices),
           },
-        ]}
+        ])}
       />
     </ListPage>
   );

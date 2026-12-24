@@ -55,6 +55,7 @@ const contractColumns = ({
     : [
         {
           key: "agency",
+          readOnly: "page" as const,
           label: "Acenta",
           isAlwaysVisible: true,
           render: (row: Contract) => row.agency,
@@ -62,17 +63,35 @@ const contractColumns = ({
       ]),
   {
     key: "name",
+    readOnly: "page",
     label: "Kontrat",
     isAlwaysVisible: true,
     render: (row) => row.name,
   },
   {
-    key: "from",
+    key: "starts_on",
     label: "İlk gece",
     render: (row) => formatDay(row.starts_on),
   },
-  { key: "to", label: "Son gece", render: (row) => formatDay(row.ends_on) },
-  { key: "rate", label: "Fiyat türü", render: rateText },
+  {
+    key: "ends_on",
+    label: "Son gece",
+    render: (row) => formatDay(row.ends_on),
+  },
+  {
+    key: "rate_mode",
+    // With its share: one is not chosen without the other.
+    readOnly: "page",
+    label: "Fiyat türü",
+    render: (row) => labelIn(RATE_MODES, row.rate_mode) ?? "–",
+  },
+  {
+    key: "commission_pct",
+    label: "Komisyon",
+    isNumeric: true,
+    render: ({ commission_pct: share }) =>
+      share === null || share === 0 ? "–" : formatPct(share as never),
+  },
   {
     key: "state",
     label: "Durum",

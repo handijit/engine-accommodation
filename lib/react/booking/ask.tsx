@@ -17,6 +17,7 @@ import { useHouse } from "./house";
 import { askedOf, firstStay, StayFields, stayIssues } from "./stay";
 import type { StayDraft } from "./stay";
 import type { TypePlace } from "./types";
+import { readOnlyAs } from "../parts/record-table";
 
 /** Müsaitlik sor: what a caller asks on the phone, every type with its place and its prices. */
 const AskDialog = ({
@@ -96,7 +97,7 @@ const AskDialog = ({
                     ? "Tarihleri ve kişi sayısını yazın."
                     : "Henüz oda yok; Odalar'dan ekleyin."
                 }
-                columns={[
+                columns={readOnlyAs("computed", [
                   {
                     key: "name",
                     label: term(isByRoom ? "room" : "roomType"),
@@ -158,7 +159,7 @@ const AskDialog = ({
                         </WriteButton>
                       ),
                   },
-                ]}
+                ])}
               />
             </PatternState>
           </FormGridItem>
