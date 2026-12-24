@@ -440,6 +440,56 @@ it("takes the agency's share off its account, and none off a guest who pays", ()
   expect(linesOf(dropped)).toEqual([0, 80_004]);
 });
 
+it("counts of a guest who left early only the nights the agency owes", () => {
+  const house = agencyHouse();
+  house.setting("folio.lodgingTax", []);
+  const contract = house.inForce(1_000, {
+    rate_mode: "commission",
+    commission_pct: 1_000,
+  });
+  house.allot(contract, 2);
+  const book = () =>
+    house.book([house.want(house.standard, 0, 5)], { contract: contract.id });
+  const sales = () =>
+    house.report("agency-sales", { period: { from: on(0), to: on(10) } })
+      .rows[0];
+  const soldOn = (): number[] =>
+    house
+      .call<{ nights: { cells: { sold: number }[] }[] }>(
+        "agency.allotment.usage",
+        { contract: contract.id, from: on(0), days: 5 }
+      )
+      .nights.map(({ cells }) => cells[0]?.sold ?? 0);
+  const owed = (booking: Row): unknown =>
+    house.call<Row[]>("folio.ofBooking", { booking: booking.id })[1]?.[
+      "charged"
+    ];
+  // Gone on the day they came: the first night is charged, so it was sold.
+  const short = book();
+  house.checkOut([house.checkIn(short, house.rooms[0])]);
+  expect(owed(short)).toBe(tl(900));
+  expect(sales()).toMatchObject({ nights: 1, net: tl(900), used: 1 });
+  expect(soldOn()).toEqual([1, 0, 0, 0, 0]);
+
+  const early = book();
+  const stay = house.checkIn(early, house.rooms[1]);
+  expect(sales()).toMatchObject({ nights: 6, gross: tl(6_000) });
+  house.days(2);
+  house.checkOut([stay]);
+  expect(owed(early)).toBe(tl(1_800));
+  expect(sales()).toMatchObject({
+    bookings: 2,
+    nights: 3,
+    gross: tl(3_000),
+    commission: tl(300),
+    net: tl(2_700),
+    used: 3,
+  });
+  expect(soldOn()).toEqual([2, 1, 0, 0, 0]);
+  // The nights given back are the agency's to sell again.
+  expect(house.freeOf(2, 1, contract)).toMatchObject({ allotment: 2 });
+});
+
 it("moves a booking to another contract, priced again unless a price was agreed", () => {
   const house = agencyHouse();
   const [cheap, dear] = [house.inForce(2_000), house.inForce(2_500)];

@@ -11,8 +11,14 @@ type SoldRoom = {
   readonly departureOn: string;
 };
 
+/**
+ * The day a room's sold nights end: of a guest who left before their time, the first night that is
+ * not on the account. A night charged though nobody slept it stays sold.
+ */
+const SOLD_UNTIL = `CASE r.status WHEN 'checked_out' THEN COALESCE(r.posted_until, r.departure_on)
+  ELSE r.departure_on END`;
 const ROOM = `r.id AS id, b.contract_id AS contractId, r.room_type_id AS typeId,
-  r.arrival_on AS arrivalOn, r.departure_on AS departureOn`;
+  r.arrival_on AS arrivalOn, ${SOLD_UNTIL} AS departureOn`;
 /** What the contracts have sold of the nights still to come. */
 const COMING = `SELECT ${ROOM} FROM accommodation_booking_room r INDEXED BY accommodation_booking_room_live_idx
   JOIN accommodation_booking b ON b.id = r.booking_id
@@ -89,5 +95,5 @@ const allotmentLeft = (
   }));
 };
 
-export { allotmentLeft, countOn, EVER, holdsOf };
+export { allotmentLeft, countOn, EVER, holdsOf, SOLD_UNTIL };
 export type { SoldRoom };

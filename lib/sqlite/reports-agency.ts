@@ -1,10 +1,13 @@
 import type { FilterValues, ReportDefinition } from "@handijitcom/report";
 
+import { SOLD_UNTIL } from "./allotment";
+
 type Range = { readonly from: string | null; readonly to: string | null };
 
 /**
  * What each contract sold of the nights of a period: at the price agreed, the agency's share of
- * it, and how much of its allotment was used. A booking given up is not in it.
+ * it, and how much of its allotment was used. A booking given up is not in it, nor a night a guest
+ * who left early was not charged for.
  */
 const agencySales = (): ReportDefinition => ({
   id: "agency-sales",
@@ -31,6 +34,7 @@ const agencySales = (): ReportDefinition => ({
           WHERE b.contract_id IS NOT NULL AND b.deleted_at IS NULL AND r.deleted_at IS NULL
             AND b.arrival_on <= COALESCE(?2, '9999') AND b.departure_on > COALESCE(?1, '')
             AND r.status IN ('active','in_house','checked_out')
+            AND json_extract(n.value, '$.on') < ${SOLD_UNTIL}
             AND ${within("json_extract(n.value, '$.on')")}),
         sold AS (SELECT contract_id, COUNT(DISTINCT booking_id) AS bookings, COUNT(*) AS nights,
             SUM(amount) AS gross, SUM(CAST(ROUND(amount * share / 10000.0) AS INTEGER)) AS commission,
