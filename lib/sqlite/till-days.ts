@@ -1,4 +1,8 @@
 import type { CashSession, TreasuryApi } from "@handijitcom/domain-treasury";
+import { z } from "zod";
+
+import { id } from "./input";
+import type { AccommodationWorld } from "./world";
 
 /** The most sessions the till's owner answers at once. */
 const BATCH = 500;
@@ -27,4 +31,42 @@ const closedSessions = (
   return { rows: found.slice(offset, offset + limit), total: found.length };
 };
 
-export { closedSessions };
+/** What was counted in each till, and the card total its device tells. */
+const tillCounts = z.array(
+  z.object({
+    sessionId: id,
+    counted: z.number().int().min(0),
+    comparisons: z
+      .array(
+        z.object({
+          label: z.string(),
+          expected: z.number().int(),
+          reported: z.number().int(),
+        })
+      )
+      .default([]),
+    note: z.string().nullable().default(null),
+  })
+);
+
+/** Closes the tills counted, each with its paper kept as it stood. */
+const closeTills = (
+  {
+    clock,
+    outputs,
+    services: { treasury },
+  }: Pick<AccommodationWorld, "clock" | "outputs" | "services">,
+  counts: z.output<typeof tillCounts>
+): readonly { readonly id: string; readonly difference: number | null }[] => {
+  const closed = treasury.closeSessions(
+    counts.map((count) => ({ ...count, date: clock.today() })) as never
+  );
+  for (const session of closed)
+    outputs.render({ output: "cash-close", record: session.id });
+  return closed.map(({ id: session, difference }) => ({
+    id: session,
+    difference,
+  }));
+};
+
+export { closedSessions, closeTills, tillCounts };

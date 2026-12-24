@@ -89,17 +89,13 @@ test("an agency's contract", async () => {
     await button(page, "Yeni rezervasyon").first().click();
     await look(page, "acenta-rez-1");
     await expect(page.getByTestId("booking-new")).toContainText("Bahar");
-    await button(page, "İleri").click();
     await field(page, "Oda tipi").click();
     await look(page, "acenta-rez-2");
     await page.getByRole("option", { name: /^Deluxe/ }).click();
-    await button(page, "İleri").click();
     await field(page, "Ad soyad").fill("Ece Karaca");
     await look(page, "acenta-rez-3");
-    await button(page, "İleri").click();
-    await look(page, "acenta-rez-4");
-    await expect(page.getByTestId("booking-summary")).toContainText(
-      "Oda ücretini öder"
+    await expect(page.getByTestId("booking-new")).toContainText(
+      /Oda ücretini .+ öder/
     );
     await button(page, "Rezervasyonu kaydet").click();
     await expect(page.getByTestId("booking")).toContainText("Acenta öder");

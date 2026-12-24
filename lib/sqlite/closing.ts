@@ -209,7 +209,7 @@ const createClosing = (world: AccommodationWorld): Closing => {
           "nights"
         );
       if (state.openTill !== null)
-        refuse("Kasa sayılmadı; önce Gün sonu yapıp farkı görün.", "till");
+        refuse("Kasa sayılmadı; çekmecede sayılan tutarı yazın.", "till");
       const id = store.insert({
         business_date: day,
         closed_at: new Date(clock.now()).toISOString(),

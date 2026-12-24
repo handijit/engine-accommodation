@@ -28,7 +28,7 @@ import { amount, day, id, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
 import type { Payments, PayMethod } from "../payments";
-import { closedSessions } from "../till-days";
+import { closedSessions, closeTills, tillCounts } from "../till-days";
 import type { AccommodationWorld } from "../world";
 
 const method = z.enum(
@@ -512,38 +512,9 @@ const billingModule = (
         },
       }),
       "treasury.session.close": operation({
-        input: z.object({
-          counts: z
-            .array(
-              z.object({
-                sessionId: id,
-                counted: z.number().int().min(0),
-                comparisons: z
-                  .array(
-                    z.object({
-                      label: z.string(),
-                      expected: z.number().int(),
-                      reported: z.number().int(),
-                    })
-                  )
-                  .default([]),
-                note: z.string().nullable().default(null),
-              })
-            )
-            .min(1),
-        }),
+        input: z.object({ counts: tillCounts.min(1) }),
         write: true,
-        run: ({ counts }) => {
-          const closed = treasury.closeSessions(
-            counts.map((count) => ({ ...count, date: clock.today() })) as never
-          );
-          for (const session of closed)
-            outputs.render({ output: "cash-close", record: session.id });
-          return closed.map(({ id: session, difference }) => ({
-            id: session,
-            difference,
-          }));
-        },
+        run: ({ counts }) => closeTills(world, counts),
       }),
       "treasury.session.list": operation({
         input: z.object({

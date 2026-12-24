@@ -1,16 +1,10 @@
 import { formatDay } from "@handijitcom/app-kit";
-import {
-  EngineProvider,
-  ProgramFrame,
-} from "@handijitcom/app-kit/program-react";
-import { ALL_RECORDS } from "@handijitcom/engine-accommodation";
 import { ACCOMMODATION_SAMPLE } from "@handijitcom/engine-accommodation/sqlite";
 import { undeclaredCells } from "@handijitcom/qa";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -20,9 +14,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
 import type { Route } from "../../lib/react/routes";
-import { Screen } from "../../lib/react/screen";
 import { on, openHouse, smallHotel } from "../support/house";
-import type { House } from "../support/house";
+import { show } from "../support/window";
 
 // The frame around a program's screens: its updates and licence are other packages' screens.
 vi.mock("@handijitcom/electron/renderer", () => ({
@@ -39,64 +32,6 @@ vi.mock("@handijitcom/license/react", () => ({
   LicenseSettings: () => null,
   useLicense: () => ({ status: "active" }),
 }));
-
-/** A screen over the world's own channels, in the program's frame. */
-const show = (house: House, route: Route): void => {
-  const bridge = {
-    invoke: (
-      channel: string,
-      input: { channel: string; input: unknown }
-    ): Promise<unknown> => {
-      switch (channel) {
-        case "program:invoke":
-          return Promise.resolve(
-            house.world.answer(input.channel, input.input)
-          );
-        case "program:info":
-          return Promise.resolve({
-            name: "Program",
-            version: "1.0.0",
-            readOnly: false,
-          });
-        case "encryption:state":
-          return Promise.resolve({ status: "off" });
-        default:
-          return Promise.resolve([]);
-      }
-    },
-  } as never;
-  Object.assign(window, {
-    desktop: {
-      invoke: () => Promise.resolve(null),
-      on: () => () => undefined,
-      platform: "darwin",
-    },
-  });
-  render(
-    <ProgramFrame<Route>
-      name="Program"
-      glyph={"program-frame" as never}
-      bridge={bridge}
-      initial={route}
-      items={[]}
-      settings={
-        { id: "settings", route: { view: "settings" }, icon: null } as never
-      }
-      help={[]}
-      helpScreenOf={() => "today" as never}
-    >
-      {(now) => (
-        <EngineProvider
-          profile={PROGRAM}
-          terms={PROGRAM.lookup}
-          records={ALL_RECORDS}
-        >
-          <Screen route={now} bridge={bridge} hasClosing />
-        </EngineProvider>
-      )}
-    </ProgramFrame>
-  );
-};
 
 /** The cell of a row, found by the row's own text and the column's heading. */
 const cell = async (row: string, column: string): Promise<HTMLElement> => {

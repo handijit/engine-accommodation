@@ -70,7 +70,7 @@ const Screen = ({
     case "invoice":
       return <InvoicePage key={route.id} id={route.id} />;
     case "day-end":
-      return <DayEndPage {...omit(route, "view")} />;
+      return <DayEndPage />;
     case "day-ends":
       return <DayEndsPage />;
     case "close-day":

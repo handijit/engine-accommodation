@@ -140,10 +140,11 @@ const HELP: readonly HelpArticle<Route>[] = [
     summary: "Bugün > Günü kapat; gece yarısından sonra.",
     body: (
       <p>
-        Biten gün sırayla kapanır: gelmeyen ve çıkmayan misafirler, oda
-        ücretleri, kasa, özet. Kapanan güne kayıt yazılmaz; yanlış satırın
-        düzeltmesi bugüne yazılır. Gece yarısından sonra gelen misafirde Hangi
-        gece? sorulur; hesaba eklerken de Hizmet günü olarak dünü
+        Gelmeyen ya da çıkmayan misafir varsa önce onlar listelenir. Yoksa günün
+        geliri ve tahsilatı görünür; kasa sayılmadıysa aynı ekranda sayılan
+        tutarı yazıp günü kapatırsınız. Kapanan güne kayıt yazılmaz; yanlış
+        satırın düzeltmesi bugüne yazılır. Gece yarısından sonra gelen misafirde
+        Hangi gece? sorulur; hesaba eklerken de Hizmet günü olarak dünü
         seçebilirsiniz. Eski raporlar Hesaplar ve kasa &gt; Diğer işlemler &gt;
         Kapanan günler&apos;dedir.
       </p>

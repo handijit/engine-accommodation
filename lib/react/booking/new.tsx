@@ -1,4 +1,8 @@
-import { useNavigation, Wizard, useOnScreen } from "@handijitcom/app-kit/react";
+import {
+  NewRecordPage,
+  useNavigation,
+  useOnScreen,
+} from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { CHANNELS, SEGMENTS } from "@handijitcom/engine-accommodation";
@@ -10,7 +14,6 @@ import {
   FormGridItem,
   QuantityStepper,
   toast,
-  TotalsList,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -18,9 +21,7 @@ import { useState } from "react";
 import {
   act,
   ChoiceField,
-  dayText,
   GuestField,
-  labelIn,
   METHOD_OF,
   MoneyField,
   moneyText,
@@ -28,7 +29,6 @@ import {
   refusedFields,
   TextField,
   useLanding,
-  wallText,
 } from "../kit";
 import type { Named } from "../kit";
 import { useContracts } from "../pages/contracts";
@@ -46,7 +46,7 @@ import {
   WhenRead,
 } from "./room-form";
 import type { RoomDraft } from "./room-form";
-import { firstStay, partyText, agesOf, StayFields, stayIssues } from "./stay";
+import { askedOf, firstStay, StayFields, stayIssues } from "./stay";
 import type { Errors } from "./stay";
 
 type Draft = RoomDraft & {
@@ -78,33 +78,17 @@ type GuestFacts = {
   readonly email: string | null;
 };
 
-/** The last step, where the whole price is told. */
-const SUMMARY = 3;
-/** The step each refused field is on. */
-const STEP_OF: Readonly<Record<string, number>> = {
-  arrivalOn: 0,
-  departureOn: 0,
-  adults: 0,
-  childAges: 0,
-  contract: 0,
-  roomType: 1,
-  room: 1,
-  board: 1,
-  total: 1,
-  manualReason: 1,
-  overbookReason: 1,
-  contactName: 2,
-  phone: 2,
-  email: 2,
-  guest: 2,
-  channel: 2,
-  voucherNo: 2,
-  segment: 2,
-  groupName: 2,
-  optionUntil: 2,
-  note: 2,
-};
-/** A refusal's field as the wizard names it: `rooms.0.manual.reason` is the reason of the price. */
+/** The fields of the closed section: a problem of one opens it. */
+const MORE_FIELDS: ReadonlySet<string> = new Set([
+  "email",
+  "channel",
+  "voucherNo",
+  "segment",
+  "groupName",
+  "optionUntil",
+  "note",
+]);
+/** A refusal's field as the page names it: `rooms.0.manual.reason` is the reason of the price. */
 const ownField = (field: string): string => {
   const name = field.replace(/^rooms\.\d+\./, "");
   return name === "manual.reason"
@@ -154,7 +138,7 @@ const BookingForm = ({
   /** The guest whose page the booking was begun from. */
   readonly card: GuestFacts | null;
 }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const land = useLanding();
   const isHere = useOnScreen();
@@ -162,10 +146,6 @@ const BookingForm = ({
   const [initial] = useState(() => firstDraft(start, house, card));
   const [written, setDraft] = useState(initial);
   const [isBoardChosen, setBoardChosen] = useState(start?.board !== undefined);
-  // What "Müsaitlik sor" answered is not asked again: the wizard goes on with the guest.
-  const [index, setIndex] = useState(
-    start?.roomType !== undefined && start.adults !== undefined ? 2 : 0
-  );
   const [errors, setErrors] = useState<Errors>({});
   const set = (patch: Partial<Draft>): void => {
     if (patch.board !== undefined) setBoardChosen(true);
@@ -195,7 +175,7 @@ const BookingForm = ({
   const asked = requestOf(draft, price);
   const quote = useLoad(
     () =>
-      draft.roomType === null || each === 0 || index !== SUMMARY
+      draft.roomType === null || each === 0 || askedOf(draft) === null
         ? Promise.resolve(null)
         : call<{ lodgingTax: number }>("pricing.quote", {
             arrivalOn: asked["arrivalOn"],
@@ -208,7 +188,6 @@ const BookingForm = ({
             contract: draft.contract,
           }),
     [
-      index,
       draft.contract,
       draft.total,
       draft.roomType,
@@ -217,8 +196,24 @@ const BookingForm = ({
     ]
   );
   const tax = (quote.data?.lodgingTax ?? 0) * draft.count;
-  const ages = agesOf(draft.ages) ?? [];
-  const check = (found: Errors): string | null => {
+  const validate = (): string | null => {
+    // The price on the page is still the one of the days before the last change.
+    if (choices.isLoading) return "Fiyat yenileniyor; birazdan yeniden basın.";
+    const found: Errors = {
+      ...stayIssues(draft),
+      ...roomIssues(draft, house, price),
+      ...(type !== undefined &&
+      type.free < draft.count &&
+      draft.overbookReason.trim().length < 3
+        ? { overbookReason: "Nedenini yazın ya da başka oda seçin." }
+        : {}),
+      ...(draft.contactName.trim() === ""
+        ? { contactName: "Adını yazın." }
+        : {}),
+      ...(draft.isOption && draft.optionUntil === ""
+        ? { optionUntil: "Opsiyonun bitişini yazın." }
+        : {}),
+    };
     setErrors(found);
     return Object.keys(found).length === 0
       ? null
@@ -278,167 +273,46 @@ const BookingForm = ({
         );
       land({ view: "booking", id }, "replace");
     } catch (cause) {
-      const refused = Object.fromEntries(
-        Object.entries(refusedFields(cause) ?? {}).map(([field, message]) => [
-          ownField(field),
-          message,
-        ])
-      );
-      const at = Object.keys(refused)
-        .map((field) => STEP_OF[field])
-        .find((step) => step !== undefined);
-      if (at === undefined || !isHere()) throw cause;
-      setErrors(refused);
-      setIndex(at);
+      if (isHere())
+        setErrors(
+          Object.fromEntries(
+            Object.entries(refusedFields(cause) ?? {}).map(
+              ([field, message]) => [ownField(field), message]
+            )
+          )
+        );
+      throw cause;
     }
   };
 
-  const steps = [
-    {
-      id: "stay",
-      label: "Tarih ve kişi",
-      validate: () => check(stayIssues(draft)),
-      render: () => (
+  return (
+    <NewRecordPage
+      title="Yeni rezervasyon"
+      testId="booking-new"
+      isDirty={written !== initial}
+      onCancel={() => navigation.navigate({ view: "bookings" })}
+      validate={validate}
+      saveLabel="Rezervasyonu kaydet"
+      onSave={save}
+      hasMoreProblem={Object.keys(errors).some((field) =>
+        MORE_FIELDS.has(field)
+      )}
+      summary={
+        each === 0
+          ? undefined
+          : [
+              draft.count > 1 ? `${String(draft.count)} oda` : null,
+              isByContract
+                ? `Oda ücretini ${contracts.rows.find(({ id }) => id === draft.contract)?.agency ?? "acenta"} öder`
+                : null,
+              tax > 0 ? `Konaklama vergisi ${moneyText(tax) ?? ""}` : null,
+              `Toplam (KDV dahil) ${moneyText(each * draft.count + tax) ?? ""}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+      }
+      more={
         <FormGrid>
-          <StayFields stay={draft} errors={errors} onChange={set} />
-          {contracts.options.length > 0 && (
-            <FormGridItem span={12}>
-              <ChoiceField<string>
-                label="Acenta kontratı"
-                options={[
-                  { value: "", label: "Kontratsız, genel fiyat" },
-                  ...contracts.options,
-                ]}
-                value={draft.contract ?? ""}
-                error={errors["contract"]}
-                hint="Seçerseniz fiyat ve kontenjan kontrattan gelir; oda ücretini acenta öder."
-                onChange={(picked) =>
-                  set({
-                    contract: picked || null,
-                    channel: picked === "" ? "phone" : "agency",
-                    total: null,
-                    overbookReason: "",
-                  })
-                }
-              />
-            </FormGridItem>
-          )}
-        </FormGrid>
-      ),
-    },
-    {
-      id: "room",
-      label: "Oda ve fiyat",
-      validate: () =>
-        check({
-          ...roomIssues(draft, house, price),
-          ...(type !== undefined &&
-          type.free < draft.count &&
-          draft.overbookReason.trim().length < 3
-            ? { overbookReason: "Nedenini yazın ya da başka oda seçin." }
-            : {}),
-        }),
-      render: () => (
-        <WhenRead isReady={choices.data !== null} error={choices.error}>
-          {choices.data !== null && (
-            <>
-              <RoomFields
-                draft={draft}
-                house={house}
-                choices={choices.data}
-                price={price}
-                priceHint={
-                  price === null
-                    ? type === undefined
-                      ? isByContract
-                        ? "Oda tipini seçin; tutar kontrattan gelir."
-                        : "Oda tipini seçin; tutar fiyat listesinden gelir."
-                      : isByContract
-                        ? "Kontratta bu geceler için fiyat yok; anlaşılan tutarı yazın."
-                        : "Fiyat listesinde yok; anlaşılan tutarı yazın."
-                    : draft.count > 1
-                      ? "Bir odanın bütün gecelerinin toplamı."
-                      : isByContract
-                        ? "Bütün gecelerin toplamı, kontratın fiyatından."
-                        : "Bütün gecelerin toplamı, fiyat listesinden."
-                }
-                errors={errors}
-                isRoomAsked={draft.count === 1}
-                isFull={type !== undefined && type.free < draft.count}
-                isByContract={isByContract}
-                onChange={set}
-              />
-              {!house.isByRoom && (
-                <FormGrid>
-                  <FormGridItem span={6}>
-                    <Field label="Oda sayısı">
-                      {() => (
-                        <QuantityStepper
-                          label="Oda sayısı"
-                          min={1}
-                          max={100}
-                          value={draft.count}
-                          onChange={(count) => set({ count })}
-                        />
-                      )}
-                    </Field>
-                  </FormGridItem>
-                </FormGrid>
-              )}
-            </>
-          )}
-        </WhenRead>
-      ),
-    },
-    {
-      id: "guest",
-      label: term("guest"),
-      validate: () =>
-        check({
-          ...(draft.contactName.trim() === ""
-            ? { contactName: "Adını yazın." }
-            : {}),
-          ...(draft.isOption && draft.optionUntil === ""
-            ? { optionUntil: "Opsiyonun bitişini yazın." }
-            : {}),
-        }),
-      render: () => (
-        <FormGrid>
-          <FormGridItem span={6}>
-            <TextField
-              label="Ad soyad"
-              isRequired
-              value={draft.contactName}
-              error={errors["contactName"]}
-              onChange={(contactName) => set({ contactName })}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <TextField
-              label="Telefon"
-              value={draft.phone}
-              placeholder="0532 000 00 00"
-              error={errors["phone"]}
-              onChange={(phone) => set({ phone })}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <GuestField
-              label="Kayıtlı misafir ya da firma"
-              hint="Yoksa boş bırakın; kaydı girişte açılır."
-              value={draft.guest}
-              error={errors["guest"]}
-              onChange={pickGuest}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <TextField
-              label="E-posta"
-              value={draft.email}
-              error={errors["email"]}
-              onChange={(email) => set({ email })}
-            />
-          </FormGridItem>
           <FormGridItem span={6}>
             <Field label="Durum">
               {({ id }) => (
@@ -516,6 +390,14 @@ const BookingForm = ({
               onChange={(groupName) => set({ groupName })}
             />
           </FormGridItem>
+          <FormGridItem span={6}>
+            <TextField
+              label="E-posta"
+              value={draft.email}
+              error={errors["email"]}
+              onChange={(email) => set({ email })}
+            />
+          </FormGridItem>
           <FormGridItem span={12}>
             <TextField
               label="Not"
@@ -526,103 +408,130 @@ const BookingForm = ({
             />
           </FormGridItem>
         </FormGrid>
-      ),
-    },
-    {
-      id: "summary",
-      label: "Özet",
-      render: () => (
-        <>
-          <TotalsList
-            testId="booking-summary"
-            items={[
-              { term: term("guest"), description: draft.contactName },
-              ...(isByContract
-                ? [
-                    {
-                      term: "Oda ücretini öder",
-                      description:
-                        contracts.rows.find(({ id }) => id === draft.contract)
-                          ?.agency ?? "Acenta",
-                    },
-                  ]
-                : []),
-              {
-                term: "Tarih",
-                description: `${dayText(draft.arrivalOn) as string} – ${dayText(draft.departureOn) as string}`,
-              },
-              {
-                term: term("room"),
-                description: [
-                  draft.count > 1 ? `${String(draft.count)} oda` : null,
-                  type?.name,
-                  choices.data?.rooms.find(({ id }) => id === draft.room)
-                    ?.title,
-                  labelIn(house.boards, draft.board),
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-              },
-              {
-                term: "Kişi",
-                description: partyText(draft.adults ?? 0, ages.length),
-              },
-              {
-                term: "Durum",
-                description: draft.isOption
-                  ? `Opsiyonlu, ${wallText(draft.optionUntil)} saatine kadar`
-                  : "Kesin",
-              },
-              ...(tax > 0
-                ? [
-                    {
-                      term: "Oda ücreti (KDV dahil)",
-                      description: moneyText(each * draft.count),
-                    },
-                    { term: "Konaklama vergisi", description: moneyText(tax) },
-                  ]
-                : []),
-              {
-                term: "Toplam (KDV dahil)",
-                description: moneyText(each * draft.count + tax),
-                isTotal: true,
-              },
-            ]}
+      }
+    >
+      <FormGrid>
+        <StayFields stay={draft} errors={errors} onChange={set} />
+        {contracts.options.length > 0 && (
+          <FormGridItem span={12}>
+            <ChoiceField<string>
+              label="Acenta kontratı"
+              options={[
+                { value: "", label: "Kontratsız, genel fiyat" },
+                ...contracts.options,
+              ]}
+              value={draft.contract ?? ""}
+              error={errors["contract"]}
+              hint="Seçerseniz fiyat ve kontenjan kontrattan gelir; oda ücretini acenta öder."
+              onChange={(picked) =>
+                set({
+                  contract: picked || null,
+                  channel: picked === "" ? "phone" : "agency",
+                  total: null,
+                  overbookReason: "",
+                })
+              }
+            />
+          </FormGridItem>
+        )}
+      </FormGrid>
+      <WhenRead isReady={choices.data !== null} error={choices.error}>
+        {choices.data !== null && (
+          <>
+            <RoomFields
+              draft={draft}
+              house={house}
+              choices={choices.data}
+              price={price}
+              priceHint={
+                price === null
+                  ? type === undefined
+                    ? isByContract
+                      ? "Oda tipini seçin; tutar kontrattan gelir."
+                      : "Oda tipini seçin; tutar fiyat listesinden gelir."
+                    : isByContract
+                      ? "Kontratta bu geceler için fiyat yok; anlaşılan tutarı yazın."
+                      : "Fiyat listesinde yok; anlaşılan tutarı yazın."
+                  : draft.count > 1
+                    ? "Bir odanın bütün gecelerinin toplamı."
+                    : isByContract
+                      ? "Bütün gecelerin toplamı, kontratın fiyatından."
+                      : "Bütün gecelerin toplamı, fiyat listesinden."
+              }
+              errors={errors}
+              isRoomAsked={draft.count === 1}
+              isFull={type !== undefined && type.free < draft.count}
+              isByContract={isByContract}
+              onChange={set}
+            />
+            {!house.isByRoom && (
+              <FormGrid>
+                <FormGridItem span={6}>
+                  <Field label="Oda sayısı">
+                    {() => (
+                      <QuantityStepper
+                        label="Oda sayısı"
+                        min={1}
+                        max={100}
+                        value={draft.count}
+                        onChange={(count) => set({ count })}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+              </FormGrid>
+            )}
+          </>
+        )}
+      </WhenRead>
+      <FormGrid>
+        <FormGridItem span={6}>
+          <TextField
+            label="Ad soyad"
+            isRequired
+            value={draft.contactName}
+            error={errors["contactName"]}
+            onChange={(contactName) => set({ contactName })}
           />
-          {!isByContract && (
-            <FormGrid>
-              <FormGridItem span={6}>
-                <MoneyField
-                  label="Kapora"
-                  hint="Şimdi alınmıyorsa boş bırakın; sonra rezervasyonun Hesap sekmesinden alınır."
-                  value={draft.deposit}
-                  onChange={(deposit) => set({ deposit })}
-                />
-              </FormGridItem>
-              <FormGridItem span={6}>
-                <MethodField
-                  value={draft.method}
-                  onChange={(method) => set({ method })}
-                />
-              </FormGridItem>
-            </FormGrid>
-          )}
-        </>
-      ),
-    },
-  ];
-  return (
-    <Wizard
-      title="Yeni rezervasyon"
-      steps={steps}
-      stepIndex={index}
-      onStepChange={setIndex}
-      finishLabel="Rezervasyonu kaydet"
-      isDirty={written !== initial}
-      onFinish={save}
-      onCancel={() => navigation.navigate({ view: "bookings" })}
-      testId="booking-new"
-    />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <TextField
+            label="Telefon"
+            value={draft.phone}
+            placeholder="0532 000 00 00"
+            error={errors["phone"]}
+            onChange={(phone) => set({ phone })}
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <GuestField
+            label="Kayıtlı misafir ya da firma"
+            hint="Yoksa boş bırakın; kaydı girişte açılır."
+            value={draft.guest}
+            error={errors["guest"]}
+            onChange={pickGuest}
+          />
+        </FormGridItem>
+      </FormGrid>
+      {!isByContract && (
+        <FormGrid>
+          <FormGridItem span={6}>
+            <MoneyField
+              label="Kapora"
+              hint="Şimdi alınmıyorsa boş bırakın; sonra rezervasyonun Hesap sekmesinden alınır."
+              value={draft.deposit}
+              onChange={(deposit) => set({ deposit })}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <MethodField
+              value={draft.method}
+              onChange={(method) => set({ method })}
+            />
+          </FormGridItem>
+        </FormGrid>
+      )}
+    </NewRecordPage>
   );
 };
 

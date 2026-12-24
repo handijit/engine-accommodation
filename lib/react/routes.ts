@@ -68,11 +68,7 @@ type Route =
   | { readonly view: "accounts"; readonly tab?: AccountsTab }
   | { readonly view: "account"; readonly id: string }
   | { readonly view: "invoice"; readonly id: string }
-  | {
-      readonly view: "day-end";
-      /** Counted on the way to closing the day: it goes back there. */
-      readonly isClosing?: boolean;
-    }
+  | { readonly view: "day-end" }
   | { readonly view: "day-ends" }
   | { readonly view: "close-day" }
   | { readonly view: "closed-days" }

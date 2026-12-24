@@ -449,6 +449,48 @@ describe("Günü kapat", () => {
     ).toBe("NOT_FOUND");
   });
 
+  it("counts the till with the day: both are closed, or neither", () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 0, 3)]);
+    house.checkIn(booking, house.rooms[0]);
+    const late = house.book([house.want(house.standard, 0, 2)]);
+    house.call("billing.collect", {
+      booking: booking.id,
+      amount: tl(1_000),
+      method: "cash",
+    });
+    afterMidnight(house);
+    read(house);
+    const { tills } = house.call<{
+      tills: { summary: { session: { id: string } } }[];
+    }>("treasury.session.read");
+    const counts = tills.map(({ summary }) => ({
+      sessionId: summary.session.id,
+      counted: tl(1_000),
+    }));
+    const closedTills = () =>
+      house.call<{ total: number }>("treasury.session.list", { closed: true })
+        .total;
+    // Somebody never came: the count goes back with the day.
+    expect(
+      house.issue("nightaudit.close", { day: DAY, counts }).details["reason"]
+    ).toBe("arrivals");
+    expect(closedTills()).toBe(0);
+    expect(read(house)).toMatchObject({ day: DAY, openTill: DAY });
+    house.call("bookings.noShow", { booking: late.id, reason: "Gelmedi" });
+    // A difference nobody explained keeps both open.
+    expect(
+      house.issue("nightaudit.close", {
+        day: DAY,
+        counts: counts.map((each) => ({ ...each, counted: tl(900) })),
+      }).code
+    ).toBeTruthy();
+    expect(closedTills()).toBe(0);
+    const { id } = close(house, DAY, { counts });
+    expect(closedTills()).toBe(1);
+    expect(report(house, id)).toContain("fark <strong>0 TL</strong>");
+  });
+
   it("closes two forgotten days one after the other", () => {
     const house = smallHotel();
     const booking = house.book([house.want(house.standard, 0, 5)]);

@@ -1,8 +1,8 @@
 import { formatDay } from "@handijitcom/app-kit";
 import {
+  NewRecordPage,
   PatternState,
   useNavigation,
-  Wizard,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
@@ -23,7 +23,6 @@ import {
   FormGrid,
   FormGridItem,
   toast,
-  TotalsList,
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -102,7 +101,6 @@ const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
     ] as readonly Person[],
   }));
   const [draft, setDraft] = useState(first);
-  const [index, setIndex] = useState(0);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const { night, persons, room } = draft;
   const rooms = roomsFor(night);
@@ -118,7 +116,19 @@ const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
       ? [{ value: row.room, label: `${row.room_title ?? ""} · dolu` }]
       : []),
   ];
-  const check = (found: Readonly<Record<string, string>>): string | null => {
+  const validate = (): string | null => {
+    const found = {
+      ...(typeof chosen?.why === "string" ? { night: chosen.why } : {}),
+      ...(room === null ? { room: "Odayı seçin." } : {}),
+      ...Object.fromEntries(
+        persons.flatMap((person, at) =>
+          identityIssues(person).map(({ field, message }) => [
+            `guests.${String(at)}.${field}`,
+            message,
+          ])
+        )
+      ),
+    };
     setErrors(found);
     return Object.keys(found).length === 0
       ? null
@@ -146,230 +156,164 @@ const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
       });
       navigation.replace({ view: "booking", id: row.booking });
     } catch (cause) {
-      const refused = refusedFields(cause);
-      const step =
-        refused === null
-          ? undefined
-          : refused["room"] !== undefined || refused["night"] !== undefined
-            ? 0
-            : Object.keys(refused).some((field) => /^guests\.\d/.test(field))
-              ? 1
-              : undefined;
-      if (refused === null || step === undefined) throw cause;
-      setErrors(refused);
-      setIndex(step);
+      setErrors(refusedFields(cause) ?? {});
+      throw cause;
     }
   };
-  const steps = [
-    {
-      id: "room",
-      label: "Oda",
-      validate: () =>
-        check({
-          ...(typeof chosen?.why === "string" ? { night: chosen.why } : {}),
-          ...(room === null ? { room: "Odayı seçin." } : {}),
-        }),
-      render: () => (
-        <FormGrid>
-          {guest?.isBlacklisted === true && (
-            <FormGridItem span={12}>
-              <Alert tone="danger" title="Kara listede">
-                {`${guest.name} kara listede; sayfasındaki notuna bakın.`}
-              </Alert>
-            </FormGridItem>
-          )}
-          {read.nights.length > 1 && (
-            <FormGridItem span={12}>
-              <Field
-                label="Hangi gece?"
-                error={errors["night"]}
-                {...(chosen === undefined
-                  ? {}
-                  : {
-                      hint: `${formatDay(chosen.arrivalOn)} – ${formatDay(chosen.departureOn)}, ${String(nightCount(chosen))} gece${chosen.total === null ? "" : `, ${moneyText(chosen.total) ?? ""}`}. Giriş saati şimdi olarak yazılır.`,
-                    })}
-              >
-                {({ id }) => (
-                  <ChipGroup<Night>
-                    id={id}
-                    label="Hangi gece?"
-                    options={read.nights.map((each) => ({
-                      value: each.night,
-                      label:
-                        each.night === "previous" ? "Önceki gece" : "Bu gece",
-                    }))}
-                    value={night}
-                    onChange={(next) => {
-                      if (next === null) return;
-                      setDraft((kept) => ({
-                        ...kept,
-                        night: next,
-                        room: roomFor(next, kept.room),
-                      }));
-                      setErrors({});
-                    }}
-                  />
-                )}
-              </Field>
-            </FormGridItem>
-          )}
-          {read.nights.length === 1 &&
-            (chosen?.night === "previous" ||
-              (typeof read.whyNotPrevious === "string" &&
-                chosen !== undefined)) && (
-              <FormGridItem span={12}>
-                <Alert tone="info">
-                  {read.whyNotPrevious ??
-                    `Giriş ${formatDay(plusDays(departureOn, -1))} gecesine yazılır; misafir daha uzun kalacaksa önce çıkış tarihini değiştirin.`}
-                </Alert>
-              </FormGridItem>
-            )}
-          <FormGridItem span={6}>
-            <ChoiceField<string>
-              label="Oda"
-              isRequired
-              options={options}
-              value={room}
-              error={errors["room"]}
-              hint={
-                options.length === 0
-                  ? "Bu tipten boş oda yok; rezervasyondan başka tipten oda verin."
-                  : `${row.type_name}, ${formatDay(departureOn)} gününe kadar boş olanlar.`
-              }
-              onChange={(next) => {
-                setDraft((kept) => ({ ...kept, room: next }));
-                setErrors({});
-              }}
-            />
+  return (
+    <NewRecordPage
+      title={`Giriş yap · ${read.contactName}`}
+      testId="check-in"
+      isDirty={draft !== first}
+      onCancel={() => navigation.navigate({ view: "booking", id: row.booking })}
+      validate={validate}
+      saveLabel="Girişi tamamla"
+      onSave={save}
+      summary={[
+        options.find(({ value }) => value === room)?.label,
+        `${formatDay(chosen?.arrivalOn ?? row.arrival_on)} – ${formatDay(departureOn)}`,
+        `${String(persons.length)} konaklayan`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    >
+      <FormGrid>
+        {guest?.isBlacklisted === true && (
+          <FormGridItem span={12}>
+            <Alert tone="danger" title="Kara listede">
+              {`${guest.name} kara listede; sayfasındaki notuna bakın.`}
+            </Alert>
           </FormGridItem>
-          {stateOf(room) !== "" && (
-            <FormGridItem span={12}>
-              <Alert tone="warning">
-                Bu oda henüz hazır değil; temizlendikten sonra verin ya da başka
-                oda seçin.
-              </Alert>
-            </FormGridItem>
-          )}
-        </FormGrid>
-      ),
-    },
-    {
-      id: "guests",
-      label: "Konaklayanlar",
-      validate: () =>
-        check(
-          Object.fromEntries(
-            persons.flatMap((person, at) =>
-              identityIssues(person).map(({ field, message }) => [
-                `guests.${String(at)}.${field}`,
-                message,
-              ])
-            )
-          )
-        ),
-      render: () => (
-        <>
-          {persons.map((person, at) => (
-            <PersonFields
-              key={person.key}
-              person={person}
-              title={`${String(at + 1)}. konaklayan`}
-              canBeWithParent={at > 0}
-              errors={Object.fromEntries(
-                Object.entries(errors).flatMap(([field, message]) =>
-                  field.startsWith(`guests.${String(at)}.`)
-                    ? [[field.split(".")[2] as string, message]]
-                    : []
-                )
-              )}
-              onChange={(patch) => change(at, patch)}
-              {...(at === 0
+        )}
+        {read.nights.length > 1 && (
+          <FormGridItem span={12}>
+            <Field
+              label="Hangi gece?"
+              error={errors["night"]}
+              {...(chosen === undefined
                 ? {}
                 : {
-                    onRemove: () =>
-                      setDraft((kept) => ({
-                        ...kept,
-                        persons: kept.persons.filter(
-                          ({ key }) => key !== person.key
-                        ),
-                      })),
+                    hint: `${formatDay(chosen.arrivalOn)} – ${formatDay(chosen.departureOn)}, ${String(nightCount(chosen))} gece${chosen.total === null ? "" : `, ${moneyText(chosen.total) ?? ""}`}. Giriş saati şimdi olarak yazılır.`,
                   })}
-            />
-          ))}
-          {persons.length < people ? (
-            <div>
-              <WriteButton
-                type="button"
-                variant={UIVariant.SECONDARY}
-                onClick={() =>
+            >
+              {({ id }) => (
+                <ChipGroup<Night>
+                  id={id}
+                  label="Hangi gece?"
+                  options={read.nights.map((each) => ({
+                    value: each.night,
+                    label:
+                      each.night === "previous" ? "Önceki gece" : "Bu gece",
+                  }))}
+                  value={night}
+                  onChange={(next) => {
+                    if (next === null) return;
+                    setDraft((kept) => ({
+                      ...kept,
+                      night: next,
+                      room: roomFor(next, kept.room),
+                    }));
+                    setErrors({});
+                  }}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {read.nights.length === 1 &&
+          (chosen?.night === "previous" ||
+            (typeof read.whyNotPrevious === "string" &&
+              chosen !== undefined)) && (
+            <FormGridItem span={12}>
+              <Alert tone="info">
+                {read.whyNotPrevious ??
+                  `Giriş ${formatDay(plusDays(departureOn, -1))} gecesine yazılır; misafir daha uzun kalacaksa önce çıkış tarihini değiştirin.`}
+              </Alert>
+            </FormGridItem>
+          )}
+        <FormGridItem span={6}>
+          <ChoiceField<string>
+            label="Oda"
+            isRequired
+            options={options}
+            value={room}
+            error={errors["room"]}
+            hint={
+              options.length === 0
+                ? "Bu tipten boş oda yok; rezervasyondan başka tipten oda verin."
+                : `${row.type_name}, ${formatDay(departureOn)} gününe kadar boş olanlar.`
+            }
+            onChange={(next) => {
+              setDraft((kept) => ({ ...kept, room: next }));
+              setErrors({});
+            }}
+          />
+        </FormGridItem>
+        {stateOf(room) !== "" && (
+          <FormGridItem span={12}>
+            <Alert tone="warning">
+              Bu oda henüz hazır değil; temizlendikten sonra verin ya da başka
+              oda seçin.
+            </Alert>
+          </FormGridItem>
+        )}
+      </FormGrid>
+      {persons.map((person, at) => (
+        <PersonFields
+          key={person.key}
+          person={person}
+          title={`${String(at + 1)}. konaklayan`}
+          canBeWithParent={at > 0}
+          errors={Object.fromEntries(
+            Object.entries(errors).flatMap(([field, message]) =>
+              field.startsWith(`guests.${String(at)}.`)
+                ? [[field.split(".")[2] as string, message]]
+                : []
+            )
+          )}
+          onChange={(patch) => change(at, patch)}
+          {...(at === 0
+            ? {}
+            : {
+                onRemove: () =>
                   setDraft((kept) => ({
                     ...kept,
-                    persons: [
-                      ...kept.persons,
-                      newPerson({
-                        lastName: kept.persons[0]?.lastName ?? "",
-                      }),
-                    ],
-                  }))
-                }
-              >
-                Konaklayan ekle
-              </WriteButton>
-            </div>
-          ) : (
-            <p>
-              {`Rezervasyon ${String(people)} kişilik. Daha çok kişi kalacaksa önce rezervasyonda kişi sayısını değiştirin.`}
-            </p>
-          )}
-        </>
-      ),
-    },
-    {
-      id: "summary",
-      label: "Özet",
-      render: () => (
-        <>
-          {persons.length < people && (
-            <Alert tone="warning">
-              {`Rezervasyon ${String(people)} kişilik, ${String(persons.length)} kişi yazıldı. Sonradan gelen Konaklayanlar'dan eklenir.`}
-            </Alert>
-          )}
-          <TotalsList
-            testId="check-in-summary"
-            items={[
-              {
-                term: "Oda",
-                description:
-                  options.find(({ value }) => value === room)?.label ?? "–",
-              },
-              {
-                term: "Geceler",
-                description: `${formatDay(chosen?.arrivalOn ?? row.arrival_on)} – ${formatDay(departureOn)}`,
-              },
-              {
-                term: "Konaklayanlar",
-                description: persons
-                  .map(({ firstName, lastName }) => `${firstName} ${lastName}`)
-                  .join(", "),
-              },
-            ]}
-          />
-        </>
-      ),
-    },
-  ];
-  return (
-    <Wizard
-      title={`Giriş yap · ${read.contactName}`}
-      steps={steps}
-      stepIndex={index}
-      onStepChange={setIndex}
-      finishLabel="Girişi tamamla"
-      isDirty={draft !== first}
-      onFinish={save}
-      onCancel={() => navigation.navigate({ view: "booking", id: row.booking })}
-      testId="check-in"
-    />
+                    persons: kept.persons.filter(
+                      ({ key }) => key !== person.key
+                    ),
+                  })),
+              })}
+        />
+      ))}
+      {persons.length < people ? (
+        <div>
+          <p>
+            {`Rezervasyon ${String(people)} kişilik, ${String(persons.length)} kişi yazıldı. Sonradan gelen Konaklayanlar'dan eklenir.`}
+          </p>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() =>
+              setDraft((kept) => ({
+                ...kept,
+                persons: [
+                  ...kept.persons,
+                  newPerson({
+                    lastName: kept.persons[0]?.lastName ?? "",
+                  }),
+                ],
+              }))
+            }
+          >
+            Konaklayan ekle
+          </WriteButton>
+        </div>
+      ) : (
+        <p>
+          {`Rezervasyon ${String(people)} kişilik. Daha çok kişi kalacaksa önce rezervasyonda kişi sayısını değiştirin.`}
+        </p>
+      )}
+    </NewRecordPage>
   );
 };
 

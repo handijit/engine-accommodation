@@ -8,6 +8,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A new booking, the check-in and the close of a day are one page each (`NewRecordPage`); the till not
+  counted yet is counted on the page that closes the day, and `nightaudit.close` takes its `counts`:
+  both are closed, or neither.
 - An issued sales invoice is cancelled on its own (`billing.invoice.cancel`): the account, its debt and
   its payments stay, and it is invoiced again; a draft's recipient changes
   (`billing.invoice.recipient`).

@@ -132,12 +132,9 @@ test("the money of a day", async () => {
     await slow(app, "bookings.create", 1_500);
     await menu(page, "Rezervasyonlar");
     await button(page, "Yeni rezervasyon").first().click();
-    await button(page, "İleri").click();
     await choose(page, "Oda tipi", /[1-9] boş/);
     await expect(field(page, "Tutar (KDV dahil)")).not.toHaveValue("");
-    await button(page, "İleri").click();
     await field(page, "Ad soyad").fill("Nesrin Aksoy");
-    await button(page, "İleri").click();
     await field(page, "Kapora").fill("750");
     await button(page, "Rezervasyonu kaydet").click();
     await menu(page, "Odalar");

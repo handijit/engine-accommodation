@@ -38,7 +38,12 @@ const useRoomChoices = (
   draft: RoomDraft,
   soldBy: SoldBy,
   except?: string
-): { readonly data: Choices | null; readonly error: string | null } => {
+): {
+  readonly data: Choices | null;
+  readonly error: string | null;
+  /** What is shown is of the days before the last change. */
+  readonly isLoading: boolean;
+} => {
   const { call } = useEngine();
   const asked = askedOf(draft);
   const key = asked === null ? "" : JSON.stringify([asked, soldBy]);
@@ -70,6 +75,7 @@ const useRoomChoices = (
         ? null
         : { types: types.data, rooms: rooms.data ?? [] },
     error: types.error ?? rooms.error,
+    isLoading: types.isLoading,
   };
 };
 

@@ -74,7 +74,7 @@ test("the night of a hotel", async () => {
       .click();
     await expect(page.getByTestId("close-day")).toContainText("Gelmeyenler");
     await look(page, "gun-misafirler");
-    await button(page, "İleri").click();
+    await button(page, "Günü kapat").click();
     await expect(page.getByTestId("close-day")).toContainText(
       "sonuçlanmadan gün kapanmaz"
     );
@@ -116,34 +116,18 @@ test("the night of a hotel", async () => {
     await button(page, /Günü kapat/)
       .first()
       .click();
-    await button(page, "İleri").click();
+    await expect(page.getByTestId("day-money")).toBeVisible();
     await look(page, "gun-gelir-kasa");
-    // The till is counted on the way, and it comes back here.
-    const count = button(page, "Gün sonu yap");
-    if (await count.isVisible()) {
-      await count.click();
+    // The till is counted on the same page. Budget 3: Bugün's line, the amount, Günü kapat.
+    const counted = page.getByLabel(/^Sayılan tutar/);
+    if (await counted.isVisible()) {
       const { tills } = await ask<{
         tills: { summary: { expected: number } }[];
       }>(page, "treasury.session.read");
-      await page
-        .getByLabel(/Sayılan tutar/)
-        .first()
-        .fill(
-          String((tills[0]?.summary.expected ?? 0) / 100).replace(".", ",")
-        );
-      await button(page, "İleri").click();
-      await button(page, "Kasayı kapat").click();
-      await expect(page.getByTestId("close-day")).toBeVisible();
+      await counted.fill(
+        String((tills[0]?.summary.expected ?? 0) / 100).replace(".", ",")
+      );
     }
-    // Budget 6 with the till counted: Bugün's line, İleri, İleri, Günü kapat.
-    await menu(page, "Bugün");
-    await button(page, /Günü kapat/)
-      .first()
-      .click();
-    await button(page, "İleri").click();
-    await look(page, "gun-gelir-kasa-2");
-    await button(page, "İleri").click();
-    await look(page, "gun-ozet");
     await button(page, "Günü kapat").click();
     await expect(button(dialog(page), "Yazdır")).toBeEnabled();
     await look(page, "gun-rapor");

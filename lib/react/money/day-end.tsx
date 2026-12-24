@@ -18,17 +18,11 @@ import type { Route } from "../routes";
 import { readOnlyAs } from "../parts/record-table";
 
 /** The till counted once, the difference explained, the day closed. */
-const DayEndWizard = ({
-  isClosing = false,
-}: {
-  readonly isClosing?: boolean;
-}): ReactElement => {
+const DayEndWizard = (): ReactElement => {
   const { call, print, printMerged } = useEngine();
   const navigation = useNavigation<Route>();
   const leave = (): void =>
-    navigation.replace(
-      isClosing ? { view: "close-day" } : { view: "accounts", tab: "till" }
-    );
+    navigation.replace({ view: "accounts", tab: "till" });
   return (
     <CashCloseWizard
       port={{
@@ -137,7 +131,7 @@ const DayEndsPage = (): ReactElement => {
 };
 
 /** Gün sonu; asking for the till opens its day, so a read-only program shows the closed ones. */
-const DayEndPage = (props: { readonly isClosing?: boolean }): ReactElement =>
-  useReadOnly() === null ? <DayEndWizard {...props} /> : <DayEndsPage />;
+const DayEndPage = (): ReactElement =>
+  useReadOnly() === null ? <DayEndWizard /> : <DayEndsPage />;
 
 export { DayEndPage, DayEndsPage };
