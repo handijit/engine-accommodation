@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { expectWhole } from "../support/cut";
 import { DAY, on, smallHotel, tl } from "../support/house";
 import type { Values } from "../support/house";
 
@@ -307,5 +308,20 @@ describe("a booking with its deposit", () => {
     expect([count("bookings.booking"), count("billing.payment")]).toEqual([
       1, 1,
     ]);
+  });
+
+  it("leaves nothing of either when it is cut off at the money", () => {
+    const house = smallHotel();
+    const written = expectWhole(house, "treasury_movement", () =>
+      house.call("bookings.createWithDeposit", {
+        contactName: "Nesrin Aksoy",
+        channel: "phone",
+        rooms: [house.want(house.standard, 0, 2)],
+        deposit: { amount: tl(500), method: "cash" },
+      })
+    );
+    expect(written).toEqual(
+      expect.arrayContaining(["accommodation_booking", "treasury_movement"])
+    );
   });
 });

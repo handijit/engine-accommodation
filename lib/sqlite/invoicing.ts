@@ -43,6 +43,8 @@ type Invoicing = {
   readonly dropDraft: (folio: string) => void;
 };
 
+type Line = CommercialDocument["lines"][number];
+
 /** The invoices of the accounts: the account's paper, which writes no debt of its own. */
 const createInvoicing = (
   { clock, record, services: { documents, invoices } }: AccommodationWorld,
@@ -110,7 +112,8 @@ const createInvoicing = (
       const at = folios
         .invoiced(folioOf(document))
         .findIndex(({ isCardless }) => isCardless);
-      return at === -1 ? null : (document.lines[at]?.vatRate ?? 0);
+      // A draft has the account's lines, in their order: a reopened account drops its draft.
+      return at === -1 ? null : (document.lines[at] as Line).vatRate;
     },
     setCardlessRate: (document, seen, rate) => {
       const { id, version } = documents.updateDraft(document.id, seen, {

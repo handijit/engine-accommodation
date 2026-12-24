@@ -243,6 +243,16 @@ describe("the data process", () => {
     expect(() => createTestWorld({ sector: { modules: [broken] } })).toThrow();
   });
 
+  it("works the same without its watch, as a measured run asks for", () => {
+    const world = open({ isWatched: false });
+    world.call("core.settings.save", { key: "a", value: 1 });
+    expect(
+      world.call<Record<string, { value: unknown }>>("core.settings.get", {
+        keys: ["a"],
+      })["a"]?.value
+    ).toBe(1);
+  });
+
   it("throws a fault with its code", () => {
     const world = open();
     expect(() => world.call("no.such.operation")).toThrow();

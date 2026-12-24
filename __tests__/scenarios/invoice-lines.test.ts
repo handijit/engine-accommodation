@@ -230,6 +230,13 @@ it("an invoice of the wrong one is cancelled alone and made out to the right one
     "billing.invoice.draft",
     { folio }
   );
+  expect(
+    house.refusal("billing.invoice.recipient", {
+      invoice: second.id,
+      version: second.version,
+      guest: "yok",
+    })
+  ).toBe("NOT_FOUND");
   const moved = house.call<{ id: string; version: number }>(
     "billing.invoice.recipient",
     { invoice: second.id, version: second.version, guest: other.id }

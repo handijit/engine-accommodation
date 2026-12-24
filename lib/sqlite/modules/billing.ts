@@ -427,17 +427,16 @@ const billingModule = (
         input: z.object({ invoice: id }),
         write: true,
         run: ({ invoice }) => {
-          const { date, finalizedAt, type } = needInvoice(invoice);
+          const { finalizedAt, type } = needInvoice(invoice);
           if (type !== SALES_INVOICE || finalizedAt === null)
             throw accommodationError(
               "WRONG_STATUS",
               "Yalnız kesilmiş satış faturası iptal edilir."
             );
-          const today = clock.today();
           const { number } = documents.cancel(invoice, {
             reason: "Yanlış kesildi",
-            // An invoice dated ahead is taken back on its own day.
-            date: date > today ? date : today,
+            // Never before the invoice: a draft is of its day, and the file's clock never goes back.
+            date: clock.today(),
           });
           return { id: invoice, number };
         },
