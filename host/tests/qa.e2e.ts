@@ -330,6 +330,8 @@ const ROUTES = [
   ...[
     "Firma",
     "Mesaj metinleri",
+    "Belge seçenekleri",
+    "Görünüm",
     "İçe ve dışa aktarma",
     "Yedekleme",
     "Örnek veri",

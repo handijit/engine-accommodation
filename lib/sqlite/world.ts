@@ -33,6 +33,7 @@ import type {
 
 import { createDays } from "./days";
 import type { Days } from "./days";
+import { DOCUMENT_RULES } from "./document-rules";
 import { createHouse } from "./house";
 import type { House } from "./house";
 import { SETTING_TABLE } from "./schema";
@@ -108,6 +109,12 @@ const createWorld = (
     return `${date}T${time.slice(0, 5)}`;
   };
   const wallNow = (): string => wallTime(clock.now());
+  const outputs = createOutputs({
+    data,
+    store: createDocTemplateStore(data),
+    company: () => companyLetterhead(data),
+    stylesheet,
+  });
   return {
     ...engine,
     program,
@@ -127,12 +134,14 @@ const createWorld = (
     }),
     settings,
     setting,
-    outputs: createOutputs({
-      data,
-      store: createDocTemplateStore(data),
-      company: () => companyLetterhead(data),
-      stylesheet,
-    }),
+    outputs: {
+      ...outputs,
+      register: (provider) =>
+        outputs.register({
+          ...provider,
+          choices: DOCUMENT_RULES[provider.code] ?? {},
+        }),
+    },
     services: createServices(context, clock),
     house: createHouse(data, clock),
     bridge: (definition, service) => {

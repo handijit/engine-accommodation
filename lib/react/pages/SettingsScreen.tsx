@@ -6,6 +6,7 @@ import {
   LICENSE_SECTION,
   LicenseSettingsSection,
   SampleSettings,
+  useDocumentChoiceSettings,
   useCompanySettings,
   useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
@@ -38,6 +39,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   section = "company",
 }) => {
   const navigation = useNavigation<Route>();
+  const documents = useDocumentChoiceSettings();
   const company = useCompanySettings();
   const messages = useMessageTextSettings({
     texts: MESSAGE_TEXTS,
@@ -55,6 +57,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
                 ...messages,
               },
             ]),
+        { id: "documents", ...documents },
         {
           id: "transfer",
           content: (

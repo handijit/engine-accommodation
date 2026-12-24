@@ -17,6 +17,8 @@ const ACCOMMODATION_OUTPUT_CHANNELS = Object.freeze([
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
+    "core.document.choices": "read",
+    "core.document.choices.save": "write",
     "core.businessType.apply": "write",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",

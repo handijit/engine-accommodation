@@ -271,6 +271,22 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "housekeeping" },
   },
   {
+    id: "document-choices",
+    title: "Belgede ne görüneceğini seçmek",
+    summary:
+      "Ayarlar > Belge seçenekleri: logo, telefon, imza yeri ve alt not.",
+    body: (
+      <p>
+        Seçtikleriniz bundan sonra kesilen belgelerde geçerlidir; kesilmiş belge
+        olduğu gibi kalır. Konaklama kayıt kartında ve teslim tutanağında imza
+        yeri, faturada KDV hep basılır.
+      </p>
+    ),
+    keywords: ["logo", "imza", "kaşe", "not", "belge", "telefon"],
+    screens: ["settings"],
+    route: { view: "settings", section: "documents" },
+  },
+  {
     id: "backup",
     title: "Yedek almak ve geri yüklemek",
     summary: "Ayarlar > Yedekleme: otomatik yedek, şimdi yedek al, geri yükle.",
