@@ -461,8 +461,10 @@ const TABLES = {
       reverses_id: optionalRef("accommodation_folio_line"),
       reason: text,
     },
-    index: [["folio_id", "business_date"], ["source_id"], ["business_date"]],
+    index: [["folio_id", "business_date"], ["source_id"]],
     raw: [
+      // Raporlar adds a period up from the index alone, two million lines or not.
+      "CREATE INDEX $_day_idx ON $ (business_date, about, amount, kind, reverses_id, folio_id)",
       "CREATE UNIQUE INDEX $_reverses_idx ON $ (reverses_id) WHERE reverses_id IS NOT NULL",
       // A night is written once: taken back, its right amount is a correction.
       "CREATE UNIQUE INDEX $_night_idx ON $ (source_id, night_on) WHERE kind = 'room' AND reverses_id IS NULL",

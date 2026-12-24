@@ -40,10 +40,10 @@ const income = (): ReportDefinition => ({
     const [key, label] =
       by === "day" || by === "month"
         ? [
-            `substr(l.business_date, 1, ${by === "day" ? "10" : "7"})`,
+            `substr(l.day, 1, ${by === "day" ? "10" : "7"})`,
             by === "day"
-              ? "strftime('%d.%m.%Y', l.business_date)"
-              : "substr(l.business_date, 6, 2) || '.' || substr(l.business_date, 1, 4)",
+              ? "strftime('%d.%m.%Y', l.day)"
+              : "substr(l.day, 6, 2) || '.' || substr(l.day, 1, 4)",
           ]
         : by === "channel"
           ? [
@@ -53,17 +53,27 @@ const income = (): ReportDefinition => ({
           : by === "payer"
             ? ["f.kind", words("f.kind", FOLIO_KINDS)]
             : ["l.about", words("l.about", ABOUT)];
+    // The lines are added up from their index before an account or a booking is read: by the day,
+    // or by the account where the account is asked about.
+    const isByAccount = by === "channel" || by === "payer";
+    const unit = isByAccount ? "folio_id" : "business_date";
     const sum = (about: string): string =>
       `SUM(CASE WHEN l.about IN (${about}) THEN l.amount ELSE 0 END)`;
     return {
-      sql: `SELECT ${key} AS id, ${label} AS name, ${sum("'room','room_discount'")} AS room,
+      sql: `WITH added AS MATERIALIZED (SELECT ${unit} AS ${isByAccount ? "folio_id" : "day"}, about, SUM(amount) AS amount
+          FROM accommodation_folio_line WHERE about <> 'money'
+            AND business_date >= COALESCE(?1, '') AND business_date <= COALESCE(?2, '9999')
+          GROUP BY ${unit}, about)
+        SELECT ${key} AS id, ${label} AS name, ${sum("'room','room_discount'")} AS room,
           ${sum("'extra','extra_discount'")} AS extra, ${sum("'lodging_tax'")} AS tax,
           ${sum("'fee'")} AS fee, SUM(l.amount) AS total
-        FROM accommodation_folio_line l JOIN accommodation_folio f ON f.id = l.folio_id
+        FROM added l ${
+          isByAccount
+            ? `JOIN accommodation_folio f ON f.id = l.folio_id
         LEFT JOIN accommodation_booking b ON b.id = f.booking_id
-        LEFT JOIN accommodation_channel s ON s.id = b.channel_id
-        WHERE l.about <> 'money' AND l.business_date >= COALESCE(?1, '')
-          AND l.business_date <= COALESCE(?2, '9999') GROUP BY ${key}`,
+        LEFT JOIN accommodation_channel s ON s.id = b.channel_id`
+            : ""
+        } GROUP BY ${key}`,
       params: [from, to],
     };
   },
@@ -221,13 +231,14 @@ const seasons = ({
       sql: `WITH days AS (SELECT json_extract(value, '$[0]') AS day, json_extract(value, '$[1]') AS season
             FROM json_each(?1)),
           moved AS (
-            SELECT d.season AS season, l.kind = 'room' AND l.reverses_id IS NULL AS nights,
-              l.amount AS income, 0 AS expense
-            FROM days d JOIN accommodation_folio_line l ON l.business_date = d.day AND l.about <> 'money'
+            SELECT d.season AS season, SUM(l.kind = 'room' AND l.reverses_id IS NULL) AS nights,
+              SUM(l.amount) AS income, 0 AS expense
+            FROM days d CROSS JOIN accommodation_folio_line l
+            WHERE l.business_date = d.day AND l.about <> 'money' GROUP BY d.day
             UNION ALL
             SELECT d.season, 0, CASE WHEN m.kind = 'income' THEN m.amount ELSE 0 END,
               CASE WHEN m.kind = 'expense' THEN -m.amount ELSE 0 END
-            FROM days d JOIN treasury_movement m ON m.date = d.day AND m.kind IN ('income','expense')
+            FROM days d CROSS JOIN treasury_movement m WHERE m.date = d.day AND m.kind IN ('income','expense')
               AND m.deleted_at IS NULL AND m.reversal_of IS NULL AND m.reversed_by IS NULL)
         SELECT season AS id, season, SUM(nights) AS nights, SUM(income) AS income,
           SUM(expense) AS expense, SUM(income) - SUM(expense) AS net FROM moved GROUP BY season`,
