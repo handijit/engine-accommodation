@@ -89,6 +89,12 @@ describe("money that comes in and goes back", () => {
     house.call("folio.postNights");
     const paper = collect(house, { booking: booking.id, amount: tl(1_000) });
     expect(paper.output).toBe("payment");
+    expect(
+      house.read(
+        "SELECT description FROM accommodation_folio_line WHERE source_id = ?",
+        paper.id
+      )
+    ).toEqual([{ description: "Tahsilat, nakit" }]);
     const reverse = { movement: paper.id, reason: REASON };
     house.call("billing.collect.reverse", reverse);
     expect(folioOf(house, booking)).toMatchObject({

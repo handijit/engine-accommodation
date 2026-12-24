@@ -1,11 +1,8 @@
 import type { Kurus } from "@handijitcom/decimal";
 import type { AccountId } from "@handijitcom/domain-party";
 import type { MovementId } from "@handijitcom/domain-treasury";
-import {
-  accommodationError,
-  GUEST,
-  PAYMENT_WAYS,
-} from "@handijitcom/engine-accommodation";
+import type { PAYMENT_WAYS } from "@handijitcom/engine-accommodation";
+import { accommodationError, GUEST } from "@handijitcom/engine-accommodation";
 
 import { balanceOf, FOLIO } from "./folios";
 import type { FolioLineRow, FolioRow, Folios } from "./folios";
@@ -53,8 +50,12 @@ type Payments = {
 
 /** The columns a line of the money names its movement by. */
 const MOVEMENT = "treasury.movement";
-const wayOf = (how: PayMethod): string =>
-  (PAYMENT_WAYS.find(({ value }) => value === how) as { label: string }).label;
+/** How the money came or went, as an account's line says it: "Kapora, kartla". */
+const PAID_WITH: Readonly<Record<PayMethod, string>> = {
+  cash: "nakit",
+  card: "kartla",
+  wire_transfer: "havaleyle",
+};
 
 /** The money of the accounts (engine document section 3.5): treasury writes it, the account shows it. */
 const createPayments = (
@@ -162,7 +163,7 @@ const createPayments = (
           paymentLine(
             movement,
             amount,
-            `${debt === undefined ? "Kapora" : "Tahsilat"}, ${wayOf(how).toLocaleLowerCase("tr")}`
+            `${debt === undefined ? "Kapora" : "Tahsilat"}, ${PAID_WITH[how]}`
           ),
         ]);
       return paperOf(movement);
@@ -194,11 +195,7 @@ const createPayments = (
         const folio = folios.need(movement.sourceId as string);
         if (folio.status === "open")
           folios.write(folio.id, [
-            paymentLine(
-              cash.sourceId,
-              part,
-              `Tahsilat, ${wayOf(how).toLocaleLowerCase("tr")}`
-            ),
+            paymentLine(cash.sourceId, part, `Tahsilat, ${PAID_WITH[how]}`),
           ]);
       }
       return paperOf(cash.sourceId);
@@ -227,7 +224,7 @@ const createPayments = (
         {
           kind: "refund",
           about: "money",
-          description: `İade, ${wayOf(how).toLocaleLowerCase("tr")}`,
+          description: `İade, ${PAID_WITH[how]}`,
           amount,
           source_type: MOVEMENT,
           source_id: cash.sourceId,
