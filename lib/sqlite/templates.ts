@@ -134,6 +134,7 @@ const REGISTRATION_CARD: TemplateDefinition = {
   name: "Kayıt kartı",
   kind: "report",
   paper: "A5",
+  css: ".hd-table{margin-bottom:2mm}",
   source: `{{> letterhead}}
 <p><strong>Oda {{room}}</strong> · {{from | day}} – {{to | day}}</p>
 <table class="hd-table">
