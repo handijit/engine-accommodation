@@ -396,7 +396,6 @@ it.runIf(process.env["VOLUME"] === "1")(
           );
     }
     db.exec("COMMIT");
-    db.exec("ANALYZE");
     const lines = db
       .prepare("SELECT COUNT(*) AS count FROM accommodation_folio_line")
       .get() as { count: number };
