@@ -2,7 +2,7 @@
 // period, its Excel, the day's own paper and the account's statement answer what they did.
 import { expect, it } from "vitest";
 
-import { DAY, on, smallHotel, tl } from "../support/house";
+import { DAY, on, openHouse, smallHotel, tl } from "../support/house";
 import type { Row, Values } from "../support/house";
 
 const PERIOD = { from: DAY, to: on(2) };
@@ -309,4 +309,141 @@ it("leaves a counted day's money on it, and gives it back on the day it went", (
       ["Diğer gelir", -tl(60)],
     ])
   );
+});
+
+/** A guest of three nights at 1.000 each, and what an account owed at the end of a day. */
+const threeNights = () => {
+  const house = openHouse();
+  const { call } = house;
+  const standard = house.type("Standart");
+  house.setting("folio.lodgingTax", []);
+  house.prices([{ roomTypeId: standard.id, price: tl(1_000) }]);
+  const room = house.room(standard, "101");
+  const booking = house.book([house.want(standard, 0, 3)]);
+  house.checkIn(booking, room);
+  const { id: folio } = call<Row>("folio.open", { booking: booking.id });
+  const [{ account_id: guest }] = house.read<{ account_id: string }>(
+    "SELECT account_id FROM accommodation_folio WHERE id = ?",
+    folio
+  ) as [{ account_id: string }];
+  /** The line of a kind that stands on an account, the first of them. */
+  const line = (of: string, about: string): string =>
+    (
+      call<{ lines: { about: string; id: string; isStanding: boolean }[] }>(
+        "folio.detail",
+        { folio: of }
+      ).lines.find((one) => one.about === about && one.isStanding) as {
+        id: string;
+      }
+    ).id;
+  const extra = (of: string, amount: number): void => {
+    call("folio.post", {
+      folio: of,
+      description: "Transfer",
+      unitPrice: amount * 100,
+    });
+  };
+  const statement = (guest: string, to = on(60)) =>
+    house.call<{
+      closing: number;
+      rows: { date: string; debit: number; credit: number }[];
+    }>("party.account.statement", { guest, to });
+  const owedOn = (guest: string, many: number): readonly number[] =>
+    Array.from({ length: many }, (_, day) => statement(guest, on(day)).closing);
+  return { ...house, extra, folio, guest, line, owedOn, statement };
+};
+
+it("owes for each night on its own day, one debt with the age of the first", () => {
+  const { call, days, guest, owedOn, statement } = threeNights();
+  const seen: number[][] = [];
+  for (let night = 0; night < 3; night += 1) {
+    days(1);
+    call("folio.postNights");
+    seen.push([...owedOn(guest, night + 1)]);
+  }
+  expect(seen).toEqual([
+    [tl(1_000)],
+    [tl(1_000), tl(2_000)],
+    [tl(1_000), tl(2_000), tl(3_000)],
+  ]);
+  expect(statement(guest).rows.map(({ date }) => date)).toEqual([
+    DAY,
+    on(1),
+    on(2),
+  ]);
+  expect(call("party.account.state", { guest })).toMatchObject({
+    debts: [{ date: DAY, open: tl(3_000) }],
+  });
+});
+
+it("writes the nights of the days nobody opened the program on their own days too", () => {
+  const { call, days, guest, owedOn, statement } = threeNights();
+  days(3);
+  call("folio.postNights");
+  expect(owedOn(guest, 3)).toEqual([tl(1_000), tl(2_000), tl(3_000)]);
+  expect(statement(guest).rows).toHaveLength(3);
+});
+
+it("keeps what was owed on a past day when a line is added, taken back or moved to another card", () => {
+  const { add, call, days, extra, folio, guest, line, owedOn, statement } =
+    threeNights();
+  days(3);
+  call("folio.postNights");
+  // Two extras of one day are one row of the statement.
+  for (const amount of [tl(100), tl(50)]) extra(folio, amount);
+  expect(
+    statement(guest)
+      .rows.filter(({ date }) => date === on(3))
+      .map(({ debit }) => debit)
+  ).toEqual([tl(150)]);
+  const was = owedOn(guest, 4);
+  days(1);
+  const agency = add("party.account", {
+    name: "Örnek Tur",
+    kind: "agency",
+    phone: null,
+  });
+  // A night goes to the agency's account: its own grows today, the guest's falls today.
+  const { id: other } = call<{ id: string }>("folio.split", {
+    folio,
+    lines: [line(folio, "room")],
+    guest: agency.id,
+    title: "Örnek Tur",
+  });
+  expect(owedOn(guest, 5)).toEqual([...was, tl(2_150)]);
+  expect(owedOn(agency.id, 5)).toEqual([0, 0, 0, 0, tl(1_000)]);
+  days(1);
+  // All of it is taken back, and something is written again days later.
+  call("folio.correct", {
+    line: line(other, "room"),
+    reason: "Yanlış",
+  });
+  expect(owedOn(agency.id, 6)).toEqual([0, 0, 0, 0, tl(1_000), 0]);
+  days(2);
+  extra(other, tl(70));
+  expect(owedOn(agency.id, 8)).toEqual([0, 0, 0, 0, tl(1_000), 0, 0, tl(70)]);
+  expect(owedOn(guest, 5)).toEqual([...was, tl(2_150)]);
+});
+
+it("goes on night by night on the card an account's own is merged into", () => {
+  const { add, call, days, extra, folio, get, guest, owedOn } = threeNights();
+  days(2);
+  call("folio.postNights");
+  const was = owedOn(guest, 2);
+  const kept = add("party.account", {
+    name: "Ayşe Yılmaz",
+    kind: "guest",
+    phone: null,
+  });
+  call("party.duplicates.merge", {
+    keep: kept.id,
+    merge: guest,
+    version: get("party.account", guest).version,
+  });
+  expect(owedOn(kept.id, 2)).toEqual(was);
+  days(1);
+  call("folio.postNights");
+  days(1);
+  extra(folio, tl(50));
+  expect(owedOn(kept.id, 5)).toEqual([...was, tl(3_000), tl(3_000), tl(3_050)]);
 });

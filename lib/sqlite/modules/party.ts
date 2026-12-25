@@ -249,7 +249,8 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
             .map(({ movement, dueOn, overdue }) => ({
               movement: movement.id,
               label: movement.reference === "" ? "Devir" : movement.reference,
-              date: movement.date,
+              // A night added to an account leaves its debt the age of the first.
+              date: movement.countsFrom ?? movement.date,
               open: movement.openAmount,
               dueOn,
               isOverdue: overdue,

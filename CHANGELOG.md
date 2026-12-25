@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-25
+
+### Fixed
+
+- A guest's account owes for each night on its own day. The whole debt was written on the first night's, so
+  the statement of a past day changed with every night after it. A line taken back, discounted or moved to
+  another account is now written on the day it is done; the debt keeps the age of its first day.
+
 ## [1.0.2] - 2026-12-25
 
 ### Fixed

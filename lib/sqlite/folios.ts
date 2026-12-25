@@ -107,8 +107,12 @@ type Folios = {
   readonly linesOf: (folio: string) => readonly FolioLineRow[];
   /** The lines that stand: neither taken back nor moved, the money among them. */
   readonly standing: (folio: string) => readonly FolioLineRow[];
-  /** Writes lines on an open account and its debt with them; answers their ids. */
-  readonly write: (folio: string, lines: readonly NewLine[]) => string[];
+  /** Writes lines of a day (default today) on an open account and its debt with them; answers their ids. */
+  readonly write: (
+    folio: string,
+    lines: readonly NewLine[],
+    day?: string
+  ) => string[];
   /** Writes something sold on the account its kind goes to. */
   readonly postExtra: (
     folio: string,
@@ -328,8 +332,12 @@ const createFolios = (
     return need(main.id);
   };
 
-  /** What an account comes to after its lines: its own sums and its debt on the ledger. */
-  const settle = (folio: string): void => {
+  /**
+   * What an account comes to after its lines: its own sums and its debt on the ledger. The debt
+   * changes on the day it is given, so the days before keep what was owed on them: a night's is its
+   * own, a line taken back or moved to another account is today's.
+   */
+  const settle = (folio: string, day = clock.today()): void => {
     const row = need(folio);
     const all = linesOf(folio);
     const sum = (isPaid: boolean): number =>
@@ -346,14 +354,14 @@ const createFolios = (
         "Hesaptaki indirim, kalan ücreti aşıyor; önce indirimi geri alın.",
         "amount"
       );
-    const first = all.find(({ about }) => about !== "money");
-    const chargedOn = row.charged_on ?? first?.business_date ?? null;
+    const on = days.openOr(day);
+    // An account that owes nothing yet, or no more, begins to owe on this day.
+    const chargedOn = row.charged === 0 ? on : (row.charged_on as string);
     folios.update(folio, row.version, {
       charged,
       paid: 0 - sum(true),
       charged_on: chargedOn,
     });
-    if (chargedOn === null) return;
     ledger.setSourceDebt({
       accountId: row.account_id as AccountId,
       sourceType: FOLIO,
@@ -361,6 +369,7 @@ const createFolios = (
       amount: charged as Kurus,
       date: chargedOn,
       reference: row.code,
+      reversedOn: on,
     });
     // Money taken before the debt was there closes it now.
     ledger.settle(row.account_id as AccountId);
@@ -372,10 +381,10 @@ const createFolios = (
       qty: ONE,
       ...line,
     })["id"] as string;
-  const write: Folios["write"] = (folio, added) => {
+  const write: Folios["write"] = (folio, added, day) => {
     needOpen(folio);
     const ids = added.map((line) => insert(folio, line));
-    settle(folio);
+    settle(folio, day);
     return ids;
   };
 
@@ -459,7 +468,7 @@ const createFolios = (
       share === 0
         ? ""
         : `, %${(share / 100).toLocaleString("tr-TR")} komisyon düşülmüş`;
-    for (const { on, amount } of nights)
+    for (const { on, amount } of nights) {
       withTax(
         target,
         {
@@ -476,7 +485,8 @@ const createFolios = (
         },
         on
       );
-    settle(target);
+      settle(target, on);
+    }
     bookings.updateRoom(bookings.needRoom(row.id), {
       posted_until: addDays(last.on, 1),
     });
@@ -607,19 +617,23 @@ const createFolios = (
       const amount = Math.round(
         (extra.unitPrice * extra.quantity) / (ONE * PRICE_OF_KURUS)
       );
-      const [line] = write(target.id, [
-        {
-          kind: "extra",
-          about: "extra",
-          description: extra.description,
-          amount,
-          business_date: extra.on,
-          product_id: extra.product,
-          qty: extra.quantity,
-          unit_price: extra.unitPrice,
-          vat_rate: extra.vatRate,
-        },
-      ]) as [string];
+      const [line] = write(
+        target.id,
+        [
+          {
+            kind: "extra",
+            about: "extra",
+            description: extra.description,
+            amount,
+            business_date: extra.on,
+            product_id: extra.product,
+            qty: extra.quantity,
+            unit_price: extra.unitPrice,
+            vat_rate: extra.vatRate,
+          },
+        ],
+        extra.on
+      ) as [string];
       return { folio: target.id, line };
     },
     discount: (folio, line, amount, reason) => {
