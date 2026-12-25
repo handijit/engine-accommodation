@@ -43,6 +43,24 @@ describe("the migration chain", () => {
       )
     ).toBe(true);
   });
+
+  it("brings a file of 1.0.0 forward with its rooms", () => {
+    const db = new DatabaseSync(":memory:");
+    const first = ACCOMMODATION_MIGRATION_CHAIN.map((module) =>
+      module.name === "accommodation"
+        ? { ...module, steps: module.steps.slice(0, 1) }
+        : module
+    );
+    migrateModules(db, first);
+    const columns = (): string[] =>
+      db
+        .prepare("SELECT name FROM pragma_table_info('accommodation_room')")
+        .all()
+        .map((row) => String(row["name"]));
+    expect(columns()).not.toContain("off_sale_json");
+    migrateModules(db, ACCOMMODATION_MIGRATION_CHAIN);
+    expect(columns()).toContain("off_sale_json");
+  });
 });
 
 describe("the data process", () => {

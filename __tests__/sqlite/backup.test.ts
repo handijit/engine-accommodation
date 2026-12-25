@@ -29,6 +29,40 @@ describe("a backup", () => {
     expect(company().name).toBe("Demir Ticaret");
   });
 
+  it("of 1.0.0 opens, as its file does, with the rooms that were off sale", async () => {
+    const world = open();
+    const type = world.call<{ id: string }>("rooms.room-type:save", {
+      code: "STD",
+      name: "Standart",
+      max_adults: 2,
+    });
+    for (const [code, sellable] of [
+      ["101", true],
+      ["102", false],
+    ])
+      world.call("rooms.room:save", { code, room_type: type.id, sellable });
+    // The file as 1.0.0 left it: the schema's first step, and no day on the room.
+    const db = new DatabaseSync(join(world.directory, "data", "data.sqlite"));
+    db.exec(`ALTER TABLE accommodation_room DROP COLUMN off_sale_json;
+      UPDATE accommodation_room SET updated_at = '2026-11-05T09:00:00.000Z';
+      UPDATE accommodation_schema SET version = 1`);
+    db.close();
+    const taken = await world.backups.create("manual");
+    const rooms = () =>
+      world.read(
+        "SELECT code, off_sale_json FROM accommodation_room ORDER BY 1"
+      );
+    const brought = [
+      { code: "101", off_sale_json: "[]" },
+      { code: "102", off_sale_json: '[{"from":"2026-11-05","to":null}]' },
+    ];
+    world.restart();
+    expect(rooms()).toEqual(brought);
+    world.call("rooms.room:save", { code: "103", room_type: type.id });
+    await world.backups.restore(taken.path);
+    expect(rooms()).toEqual(brought);
+  });
+
   it.runIf(keepsFiles)("brings attached files of every kind back", async () => {
     const world = open();
     const folder = world.attachmentDirectory;

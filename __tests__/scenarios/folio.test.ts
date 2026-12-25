@@ -380,6 +380,15 @@ describe("the lines of an account", () => {
       reason: "Uzun kalan",
     });
     expect(accountOf(house, folio).folio.charged).toBe(tl(1_500));
+    // What was taken off before is not there to be taken off again.
+    expect(
+      house.issue("folio.discount", {
+        folio,
+        line,
+        amount: tl(1_501),
+        reason: "Uzun kalan",
+      }).message
+    ).toBe("İndirim, hareketlerin tutarını aşıyor.");
     const { id: other } = house.call<{ id: string }>("folio.split", {
       folio,
       lines: [line],

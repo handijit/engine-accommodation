@@ -10,7 +10,7 @@ import type { Season } from "@handijitcom/engine-accommodation";
 import type { FilterValues, ReportDefinition } from "@handijitcom/report";
 
 import { LEFT } from "./modules/folio";
-import { choices, words } from "./report-parts";
+import { choices, MOVED, words } from "./report-parts";
 import type { AccommodationWorld } from "./world";
 
 type Range = { readonly from: string | null; readonly to: string | null };
@@ -111,7 +111,7 @@ const collections = (): ReportDefinition => ({
   group: "billing",
   title: "Tahsilat ve kasa",
   description:
-    "Alınan ve ödenen para; gününe, türüne ve ödeme şekline göre. Geri alınan hareket sayılmaz.",
+    "Alınan ve ödenen para; gününe, türüne ve ödeme şekline göre. Aynı gün geri alınan hareket sayılmaz; sonra geri alınan, geri alındığı gün düşer.",
   keywords: "tahsilat kasa nakit kart havale ödeme gider iade",
   source: (values) => {
     const { from, to } = periodOf(values);
@@ -121,7 +121,7 @@ const collections = (): ReportDefinition => ({
           COUNT(*) AS count, SUM(MAX(m.amount, 0)) AS income, SUM(MAX(-m.amount, 0)) AS expense,
           SUM(m.amount) AS net
         FROM treasury_movement m
-        WHERE m.deleted_at IS NULL AND m.reversal_of IS NULL AND m.reversed_by IS NULL
+        WHERE ${MOVED}
           AND m.kind IN (${MOVEMENT_KINDS.map(({ value }) => `'${value}'`).join(",")})
           AND m.date >= COALESCE(?1, '') AND m.date <= COALESCE(?2, '9999')
         GROUP BY m.date, m.kind, m.method`,
@@ -239,7 +239,7 @@ const seasons = ({
             SELECT d.season, 0, CASE WHEN m.kind = 'income' THEN m.amount ELSE 0 END,
               CASE WHEN m.kind = 'expense' THEN -m.amount ELSE 0 END
             FROM days d CROSS JOIN treasury_movement m WHERE m.date = d.day AND m.kind IN ('income','expense')
-              AND m.deleted_at IS NULL AND m.reversal_of IS NULL AND m.reversed_by IS NULL)
+              AND ${MOVED})
         SELECT season AS id, season, SUM(nights) AS nights, SUM(income) AS income,
           SUM(expense) AS expense, SUM(income) - SUM(expense) AS net FROM moved GROUP BY season`,
       params: [JSON.stringify(days)],

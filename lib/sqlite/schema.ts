@@ -482,20 +482,37 @@ const TABLES = {
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 
+/** The engine's first tables, as they were published: this step never changes. */
+const { sql: ACCOMMODATION_SCHEMA_V1_SQL } = defineSchema(
+  ENGINE.prefix,
+  TABLES
+);
+
 /**
- * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
- * published this step may change; once a program has shipped, every change is a new step.
+ * The days a room was off sale, `[{ from, to }]`, `to` null while it is: on the others it was one of
+ * the house's rooms. A room version 1 had off sale did not say since when: it takes the day its
+ * record was last changed.
  */
-const {
-  sql: ACCOMMODATION_SCHEMA_V1_SQL,
-  table: ACCOMMODATION_TABLE,
-  tables: ACCOMMODATION_TABLES,
-} = defineSchema(ENGINE.prefix, TABLES);
+const off_sale_json = list;
+const ACCOMMODATION_SCHEMA_V2_SQL = `ALTER TABLE ${ENGINE.prefix}room ADD COLUMN off_sale_json ${off_sale_json.sql.replaceAll("$", "off_sale_json")};
+UPDATE ${ENGINE.prefix}room SET off_sale_json = json_array(json_object('from', date(updated_at, '+3 hours'), 'to', NULL))
+  WHERE sellable = 0;`;
+
+/** The tables (engine document section 3.1) as every step has left them. */
+const { table: ACCOMMODATION_TABLE, tables: ACCOMMODATION_TABLES } =
+  defineSchema(ENGINE.prefix, {
+    ...TABLES,
+    room: {
+      ...TABLES.room,
+      columns: { ...TABLES.room.columns, off_sale_json },
+    },
+  });
 
 const SETTING_TABLE = ACCOMMODATION_TABLE.setting;
 
 export {
   ACCOMMODATION_SCHEMA_V1_SQL,
+  ACCOMMODATION_SCHEMA_V2_SQL,
   ACCOMMODATION_TABLE,
   ACCOMMODATION_TABLES,
   ENGINE,

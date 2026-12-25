@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
+### Fixed
+
+- Doluluk of a past period stays as it was when the house changes. A room taken off sale took its nights and
+  their price out of the days behind when it was the last of its type on sale, and a room added counted
+  among the rooms of the days before it. A room is now counted from the day it was written, but for the
+  days it was off sale (`accommodation_room.off_sale_json`, the schema's second step), and a night sold
+  always. A room that 1.0.0 had off sale did not say since when: it takes the day its record was last
+  changed.
+- Tahsilat ve kasa, Sezon özeti and the income and expense book leave money taken back later on the day it
+  came and take it off the day it went back: a closed day's figures no longer change. What is taken
+  back on its own day counts as none, as before.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added

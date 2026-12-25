@@ -19,6 +19,7 @@ import { REPORT_MODULE } from "@handijitcom/report/sqlite";
 import {
   ENGINE,
   ACCOMMODATION_SCHEMA_V1_SQL,
+  ACCOMMODATION_SCHEMA_V2_SQL,
   ACCOMMODATION_TABLES,
 } from "./schema";
 
@@ -43,7 +44,7 @@ const ACCOMMODATION_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: ACCOMMODATION_TABLES,
-  steps: [ACCOMMODATION_SCHEMA_V1_SQL],
+  steps: [ACCOMMODATION_SCHEMA_V1_SQL, ACCOMMODATION_SCHEMA_V2_SQL],
 });
 
 /** The migration chain (engine document section 3.3): it only ever grows. */

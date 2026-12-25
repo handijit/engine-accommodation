@@ -33,6 +33,9 @@ import { ACCOMMODATION_TABLE } from "../schema";
 import { roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
 
+/** Days a room was not one of the rooms on sale; `to` is the day it was opened again. */
+type OffSale = { readonly from: string; readonly to: string | null };
+
 /** The most days the calendar shows at once. */
 const MAX_CALENDAR_DAYS = 62;
 /** A room as people say it: its number, and its name when it has one. */
@@ -131,6 +134,30 @@ const roomRecord = (world: AccommodationWorld): RecordService => {
     types.update(kept, (types.get(kept) as { version: number }).version, row);
     return kept;
   };
+  /** The days it was off sale, with today's change: the days behind stay as they were. */
+  const offSale = (
+    room: string | undefined,
+    isSellable: boolean
+  ): OffSale[] => {
+    const kept = data.db
+      .prepare(
+        "SELECT off_sale_json AS days FROM accommodation_room WHERE id = ?"
+      )
+      .get(room ?? "") as { days: string } | undefined;
+    const spans = JSON.parse(kept?.days ?? "[]") as OffSale[];
+    const last = spans.at(-1);
+    const isOff = last?.to === null;
+    if (isOff !== isSellable) return spans;
+    const today = world.clock.today();
+    if (!isSellable) return [...spans, { from: today, to: null }];
+    return [
+      ...spans.slice(0, -1),
+      // Closed and opened on one day, it was on sale.
+      ...(last === undefined || last.from >= today
+        ? []
+        : [{ from: last.from, to: today }]),
+    ];
+  };
   return tableRecord(data, {
     table: ACCOMMODATION_TABLE.room,
     joins: "JOIN accommodation_room_type y ON y.id = t.room_type_id",
@@ -173,6 +200,9 @@ const roomRecord = (world: AccommodationWorld): RecordService => {
         floor: value("floor") ?? "",
         features: value("features") ?? "",
         sellable: value("sellable"),
+        off_sale_json: JSON.stringify(
+          offSale(previous?.id, value("sellable") as boolean)
+        ),
       };
     },
     canRemove: (row) => {

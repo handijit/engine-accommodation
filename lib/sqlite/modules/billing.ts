@@ -27,6 +27,7 @@ import { amount, day, id, method, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
 import type { Payments } from "../payments";
+import { MOVED } from "../report-parts";
 import { closedSessions, closeTills, tillCounts } from "../till-days";
 import type { AccommodationWorld } from "../world";
 
@@ -316,13 +317,12 @@ const billingModule = (
           const rows = data.db
             .prepare(
               `SELECT CASE WHEN m.amount > 0 THEN 'in' ELSE 'out' END AS way,
-                 CASE WHEN m.kind IN ('collection','down_payment') THEN 'Tahsilat'
-                   WHEN m.kind = 'refund' THEN 'Tahsilat iadesi' WHEN m.kind = 'payment' THEN 'Ödeme'
+                 CASE WHEN m.kind IN ('collection','down_payment') AND m.amount > 0 THEN 'Tahsilat'
+                   WHEN m.kind IN ('collection','down_payment','refund') THEN 'Tahsilat iadesi' WHEN m.kind = 'payment' THEN 'Ödeme'
                    ELSE COALESCE(c.name, 'Diğer') END AS name,
                  SUM(m.amount) AS total, COUNT(*) AS count
                FROM treasury_movement m LEFT JOIN treasury_category c ON c.id = m.category_id
-               WHERE m.date BETWEEN ? AND ? AND m.deleted_at IS NULL AND m.reversal_of IS NULL
-                 AND m.reversed_by IS NULL
+               WHERE m.date BETWEEN ? AND ? AND ${MOVED}
                  AND m.kind IN (${MOVEMENT_KINDS.map(() => "?").join(",")})
                GROUP BY way, name ORDER BY way, ABS(SUM(m.amount)) DESC`
             )

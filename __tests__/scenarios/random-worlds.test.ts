@@ -27,6 +27,8 @@ type World = {
   /** Two sites: at one the guest pays at the house, the other pays the rooms less its share. */
   readonly channels: readonly string[];
   readonly staff: readonly string[];
+  /** What the reports said of each day when it was closed. */
+  readonly closed: Map<string, string>;
 };
 type Id = { readonly id: string };
 
@@ -141,6 +143,7 @@ const setup = (): World => {
     company,
     channels,
     contracts,
+    closed: new Map(),
   };
 };
 
@@ -357,6 +360,30 @@ const STEPS: Readonly<Record<string, Step>> = {
       ends_on: dayAt(world, from + random.int(1, 2)),
       block_kind: "maintenance",
       reason: "Boya",
+    });
+  },
+  // A room more, or one that is taken off sale and put back on: the days behind stay as they were.
+  "rooms.room:save": (world, random) => {
+    if (random.chance(0.3)) {
+      attempt(world, "rooms.room:save", {
+        code: String(random.int(300, 399)),
+        room_type: random.pick(world.types),
+      });
+      return;
+    }
+    const id = random.pick(world.rooms);
+    const row = world.host.call<{
+      version: number;
+      code: string;
+      room_type: string;
+      sellable: boolean;
+    }>("rooms.room:get", id);
+    attempt(world, "rooms.room:save", {
+      id,
+      version: row.version,
+      code: row.code,
+      room_type: row.room_type,
+      sellable: !row.sellable,
     });
   },
   "stays.checkIn": (world, random) => {
@@ -610,13 +637,23 @@ const STEPS: Readonly<Record<string, Step>> = {
       });
     attempt(world, "nightaudit.close", { day: read.day });
   },
-  undo: ({ engine }) => {
+  undo: (world) => {
+    const house = (): string =>
+      JSON.stringify(
+        readAll(
+          world,
+          "SELECT id, off_sale_json FROM accommodation_room WHERE deleted_at IS NULL ORDER BY 1"
+        )
+      );
+    const was = house();
     try {
-      engine.undo.undo();
+      world.engine.undo.undo();
       done.add("undo");
     } catch {
       // Nothing to take back, or a later change stands on it.
     }
+    // A room's change taken back never was, on the days that were closed since either.
+    if (house() !== was) world.closed.clear();
   },
 };
 
@@ -625,6 +662,29 @@ const rangeOf = (world: World) => ({
   arrivalOn: dayAt(world, 0),
   departureOn: dayAt(world, 20),
 });
+
+/** Everything the reports say of a day. */
+const reportsOf = ({ host }: World, day: string): string => {
+  const period = { from: day, to: day };
+  const report = (id: string, by?: string): unknown => {
+    const { rows, totals } = host.call<{
+      rows: { values: unknown }[];
+      totals: unknown;
+    }>("dashboard.report.page", {
+      id,
+      request: { filters: { period, ...(by === undefined ? {} : { by }) } },
+    });
+    return [rows.map(({ values }) => values), totals];
+  };
+  return JSON.stringify([
+    report("occupancy", "day"),
+    report("occupancy", "type"),
+    report("income", "kind"),
+    report("collections"),
+    report("seasons"),
+    host.call("billing.book.read", period),
+  ]);
+};
 
 /** What must hold, each failing as a test does. */
 const INVARIANTS: readonly {
@@ -636,7 +696,8 @@ const INVARIANTS: readonly {
     name: "a closed day is whole, and nothing is written on it after",
     check: (world) => {
       const through = world.engine.days.closedThrough();
-      if (through === null) return;
+      // Before its first day there was no house: the rooms written on that day fill it.
+      if (through === null || through < DAY) return;
       expect(
         readAll(
           world,
@@ -652,6 +713,22 @@ const INVARIANTS: readonly {
              AND COALESCE(posted_until, arrival_on) <= '${through}'`
         )
       ).toEqual([]);
+    },
+  },
+  {
+    name: "what is written later leaves a closed day's reports as they were",
+    check: (world) => {
+      const through = world.engine.days.closedThrough();
+      // Before its first day there was no house: the rooms written on that day fill it.
+      if (through === null || through < DAY) return;
+      if (!world.closed.has(through))
+        world.closed.set(through, reportsOf(world, through));
+      // One of the closed days in every state, each in its turn.
+      const days = [...world.closed];
+      const [day, said] = days[
+        Math.floor(world.clock.now / 7) % days.length
+      ] as [string, string];
+      expect(`${day} ${reportsOf(world, day)}`).toBe(`${day} ${said}`);
     },
   },
   {
@@ -692,7 +769,12 @@ const INVARIANTS: readonly {
           if (
             free < 0 &&
             on > plan.today &&
-            !plan.takes.some(({ kind }) => kind === "block")
+            !plan.takes.some(({ kind }) => kind === "block") &&
+            // As a room closed, one taken off sale leaves the bookings short of it.
+            readAll(
+              world,
+              "SELECT id FROM accommodation_room WHERE sellable = 0"
+            ).length === 0
           )
             expect(reasons.length, `${type} ${on}`).toBeGreaterThan(0);
     },
@@ -980,6 +1062,7 @@ it("keeps every random house whole", () => {
     "housekeeping.setStatus",
     "nightaudit.close",
     "rooms.block:save",
+    "rooms.room:save",
     "stays.checkIn",
     "stays.checkOut",
     "stays.checkOut.reverse",
