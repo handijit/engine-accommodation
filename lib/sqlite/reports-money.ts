@@ -10,7 +10,7 @@ import type { Season } from "@handijitcom/engine-accommodation";
 import type { FilterValues, ReportDefinition } from "@handijitcom/report";
 
 import { LEFT } from "./modules/folio";
-import { choices, MOVED, words } from "./report-parts";
+import { choices, MOVED, MOVED_KIND, wayOf, words } from "./report-parts";
 import type { AccommodationWorld } from "./world";
 
 type Range = { readonly from: string | null; readonly to: string | null };
@@ -116,15 +116,17 @@ const collections = (): ReportDefinition => ({
   source: (values) => {
     const { from, to } = periodOf(values);
     return {
-      sql: `SELECT m.date || m.kind || COALESCE(m.method, '') AS id, m.date AS date,
-          ${words("m.kind", MOVEMENT_KINDS)} AS kind, ${words("m.method", PAYMENT_WAYS)} AS method,
-          COUNT(*) AS count, SUM(MAX(m.amount, 0)) AS income, SUM(MAX(-m.amount, 0)) AS expense,
-          SUM(m.amount) AS net
-        FROM treasury_movement m
-        WHERE ${MOVED}
-          AND m.kind IN (${MOVEMENT_KINDS.map(({ value }) => `'${value}'`).join(",")})
-          AND m.date >= COALESCE(?1, '') AND m.date <= COALESCE(?2, '9999')
-        GROUP BY m.date, m.kind, m.method`,
+      sql: `SELECT date || kind || COALESCE(method, '') AS id, date,
+          ${words("kind", MOVEMENT_KINDS)} AS kind, ${words("method", PAYMENT_WAYS)} AS method,
+          COUNT(*) AS count, SUM(CASE way WHEN 'in' THEN amount ELSE 0 END) AS income,
+          SUM(CASE way WHEN 'out' THEN -amount ELSE 0 END) AS expense, SUM(amount) AS net
+        FROM (SELECT m.date AS date, ${MOVED_KIND} AS kind, m.method AS method, m.amount AS amount,
+              ${wayOf(MOVED_KIND)} AS way
+            FROM treasury_movement m
+            WHERE ${MOVED}
+              AND m.kind IN (${MOVEMENT_KINDS.map(({ value }) => `'${value}'`).join(",")})
+              AND m.date >= COALESCE(?1, '') AND m.date <= COALESCE(?2, '9999')) x
+        GROUP BY x.date, x.kind, x.method`,
       params: [from, to],
     };
   },
@@ -236,10 +238,10 @@ const seasons = ({
             FROM days d CROSS JOIN accommodation_folio_line l
             WHERE l.business_date = d.day AND l.about <> 'money' GROUP BY d.day
             UNION ALL
-            SELECT d.season, 0, CASE WHEN m.kind = 'income' THEN m.amount ELSE 0 END,
-              CASE WHEN m.kind = 'expense' THEN -m.amount ELSE 0 END
-            FROM days d CROSS JOIN treasury_movement m WHERE m.date = d.day AND m.kind IN ('income','expense')
-              AND ${MOVED})
+            SELECT d.season, 0, CASE WHEN ${MOVED_KIND} = 'income' THEN m.amount ELSE 0 END,
+              CASE WHEN ${MOVED_KIND} = 'expense' THEN -m.amount ELSE 0 END
+            FROM days d CROSS JOIN treasury_movement m WHERE m.date = d.day
+              AND m.kind IN ('income','expense','adjustment') AND ${MOVED})
         SELECT season AS id, season, SUM(nights) AS nights, SUM(income) AS income,
           SUM(expense) AS expense, SUM(income) - SUM(expense) AS net FROM moved GROUP BY season`,
       params: [JSON.stringify(days)],

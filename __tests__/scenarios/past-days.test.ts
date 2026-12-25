@@ -235,3 +235,78 @@ it("leaves money taken back later on the day it came, and takes it off the day i
   const whole = read({ period: { from: DAY, to: on(1) } });
   expect([whole.collections, whole.book.net]).toEqual([0, 0]);
 });
+
+it("leaves a counted day's money on it, and gives it back on the day it went", () => {
+  const house = smallHotel();
+  const { call, days, report } = house;
+  const booking = house.book([house.want(house.standard, 0, 2)]);
+  house.checkIn(booking, house.rooms[0]);
+  const paid = call<{ id: string }>("billing.collect", {
+    booking: booking.id,
+    amount: tl(1_000),
+    method: "cash",
+  });
+  const add = (kind: string, category: string, amount: number) =>
+    call<{ id: string }>("billing.book.add", {
+      kind,
+      category,
+      amount,
+      method: "cash",
+      note: "",
+    });
+  const spent = add("expense", "Personel", tl(40));
+  const earned = add("income", "Diğer gelir", tl(60));
+  const { summary } = call<{
+    tills: [{ summary: { expected: number; session: { id: string } } }];
+  }>("treasury.session.read").tills[0];
+  call("treasury.session.close", {
+    counts: [{ sessionId: summary.session.id, counted: summary.expected }],
+  });
+  const read = (from: string, to: string) => {
+    const period = { from, to };
+    const book = call<{
+      rows: { name: string; total: number }[];
+      income: number;
+      expense: number;
+    }>("billing.book.read", period);
+    return {
+      collections: report("collections", { period }).rows.map((row) => [
+        row["kind"],
+        row["income"],
+        row["expense"],
+      ]),
+      seasons: report("seasons", { period }).totals["expense"],
+      book: [book.income, book.expense],
+      names: book.rows.map(({ name, total }) => [name, total]),
+    };
+  };
+  const was = read(DAY, DAY);
+  expect(was).toMatchObject({
+    seasons: tl(40),
+    book: [tl(1_060), tl(40)],
+  });
+  days(1);
+  for (const { id } of [paid, spent, earned])
+    call("billing.collect.reverse", { movement: id, reason: "Yanlış kayıt" });
+  expect(read(DAY, DAY)).toEqual(was);
+  // What was collected goes out; what was spent or earned is less of its own kind.
+  const next = read(on(1), on(1));
+  expect(next).toMatchObject({
+    seasons: -tl(40),
+    book: [-tl(60), tl(1_000) - tl(40)],
+  });
+  expect(next.collections).toEqual(
+    expect.arrayContaining([
+      ["Tahsilat iadesi", 0, tl(1_000)],
+      ["Gider", 0, -tl(40)],
+      ["Gelir", -tl(60), 0],
+    ])
+  );
+  expect(next.names).toEqual(
+    expect.arrayContaining([
+      ["Tahsilat iadesi", -tl(1_000)],
+      ["Personel", tl(40)],
+      ["Diğer gelir", -tl(60)],
+    ])
+  );
+});

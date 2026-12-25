@@ -27,7 +27,7 @@ import { amount, day, id, method, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
 import type { Payments } from "../payments";
-import { MOVED } from "../report-parts";
+import { MOVED, MOVED_KIND, wayOf } from "../report-parts";
 import { closedSessions, closeTills, tillCounts } from "../till-days";
 import type { AccommodationWorld } from "../world";
 
@@ -316,9 +316,9 @@ const billingModule = (
         run: ({ from, to }) => {
           const rows = data.db
             .prepare(
-              `SELECT CASE WHEN m.amount > 0 THEN 'in' ELSE 'out' END AS way,
+              `SELECT ${wayOf(MOVED_KIND)} AS way,
                  CASE WHEN m.kind IN ('collection','down_payment') AND m.amount > 0 THEN 'Tahsilat'
-                   WHEN m.kind IN ('collection','down_payment','refund') THEN 'Tahsilat iadesi' WHEN m.kind = 'payment' THEN 'Ödeme'
+                   WHEN m.kind IN ('collection','down_payment','refund') THEN 'Tahsilat iadesi' WHEN ${MOVED_KIND} = 'payment' THEN 'Ödeme'
                    ELSE COALESCE(c.name, 'Diğer') END AS name,
                  SUM(m.amount) AS total, COUNT(*) AS count
                FROM treasury_movement m LEFT JOIN treasury_category c ON c.id = m.category_id

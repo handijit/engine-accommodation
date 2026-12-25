@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-25
+
+### Fixed
+
+- Tahsilat ve kasa, Sezon özeti and the income and expense book take the money of a counted day that is
+  given back later off the day it went back, whether it was collected, spent or earned. An expense taken
+  back is a smaller expense of that day; it was counted as money that came in, or not at all.
+
 ## [1.0.1] - 2026-12-25
 
 ### Fixed
