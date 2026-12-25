@@ -109,6 +109,8 @@ test("an agency's contract", async () => {
     await page.keyboard.press("Escape");
     await closed(page);
     await more(page, "Düzenle");
+    // It opens once the contracts are read: a key before that goes to nobody.
+    await expect(field(dialog(page), "Ad soyad")).toBeVisible();
     await look(page, "acenta-rez-duzenle");
     await page.keyboard.press("Escape");
     await closed(page);

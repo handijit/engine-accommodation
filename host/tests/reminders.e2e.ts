@@ -32,7 +32,7 @@ test("what the desk is to do", async () => {
   await button(page, "Hatırlatma ekle").click();
   const card = page.getByTestId("reminders");
   const line = card.getByRole("row").last();
-  await line.locator("[data-ui-cell-stop]").first().click();
+  // A new row stands open at its first field.
   await line.getByRole("textbox").first().fill("Doğum günü pastasını sor");
   await look(page, "hatirlatma-satir");
   await page.keyboard.press("Enter");

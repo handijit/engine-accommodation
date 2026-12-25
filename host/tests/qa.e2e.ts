@@ -410,7 +410,8 @@ test("QA gates", async () => {
     routes: ROUTES,
   });
   const report = await runQa(page, qa, {
-    out: REPORTS_FOLDER,
+    // A folder of its own, as every run: the screen list reads the reports from those.
+    out: join(REPORTS_FOLDER, "gates"),
     checks: ["tour"],
   });
   await app.close();
