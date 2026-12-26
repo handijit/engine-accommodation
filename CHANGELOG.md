@@ -6,7 +6,7 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.4] - 2026-12-26
+## [1.0.4] - 2026-12-27
 
 ### Fixed
 
@@ -20,6 +20,9 @@ All notable changes to this package are documented here. The format follows
   hold, and not from every payment there ever was.
 - "Sezon özeti" of every day there is adds each day up by itself, more than three times as fast; "Doluluk" asks only
   the rooms that were ever off sale about their days.
+- "Faturalar" answers at once by every filter and order among tens of thousands.
+- "Gelir" by its channel and by who pays adds each account up once and reads the bookings only where the channel is
+  asked about.
 - Everything that waits on Bugün can be seen: past the tenth line "Daha fazla göster" brings the rest. The list
   was cut at ten and the button never came. When more waits than is read, the heading says how much.
 - A debt late in part is one badge in "Hesap durumu", its late part in red beside it.

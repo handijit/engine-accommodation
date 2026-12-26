@@ -57,27 +57,28 @@ const income = (): ReportDefinition => ({
           : by === "payer"
             ? ["f.kind", words("f.kind", FOLIO_KINDS)]
             : ["l.about", words("l.about", ABOUT)];
-    // The lines are added up from their index before an account or a booking is read: by the day,
-    // or by the account where the account is asked about.
-    const isByAccount = by === "channel" || by === "payer";
-    const unit = isByAccount ? "folio_id" : "business_date";
     const sum = (about: string): string =>
       `SUM(CASE WHEN l.about IN (${about}) THEN l.amount ELSE 0 END)`;
+    const sums = `${sum("'room','room_discount'")} AS room, ${sum("'extra','extra_discount'")} AS extra,
+          ${sum("'lodging_tax'")} AS tax, ${sum("'fee'")} AS fee, SUM(l.amount) AS total`;
+    const lines = `accommodation_folio_line l WHERE l.about <> 'money' AND ${within("l.business_date")}`;
+    // The lines are added up from their index before an account or a booking is read: by the day, or
+    // whole by the account where the account is asked about.
     return {
-      sql: `WITH added AS MATERIALIZED (SELECT ${unit} AS ${isByAccount ? "folio_id" : "day"}, about, SUM(amount) AS amount
-          FROM accommodation_folio_line WHERE about <> 'money'
-            AND ${within("business_date")}
-          GROUP BY ${unit}, about)
-        SELECT ${key} AS id, ${label} AS name, ${sum("'room','room_discount'")} AS room,
-          ${sum("'extra','extra_discount'")} AS extra, ${sum("'lodging_tax'")} AS tax,
-          ${sum("'fee'")} AS fee, SUM(l.amount) AS total
-        FROM added l ${
-          isByAccount
-            ? `JOIN accommodation_folio f ON f.id = l.folio_id
-        LEFT JOIN accommodation_booking b ON b.id = f.booking_id
+      sql:
+        by === "channel" || by === "payer"
+          ? `WITH added AS MATERIALIZED (SELECT l.folio_id, ${sums} FROM ${lines} GROUP BY l.folio_id)
+        SELECT ${key} AS id, ${label} AS name, SUM(l.room) AS room, SUM(l.extra) AS extra,
+          SUM(l.tax) AS tax, SUM(l.fee) AS fee, SUM(l.total) AS total
+        FROM added l JOIN accommodation_folio f ON f.id = l.folio_id ${
+          by === "payer"
+            ? ""
+            : `LEFT JOIN accommodation_booking b ON b.id = f.booking_id
         LEFT JOIN accommodation_channel s ON s.id = b.channel_id`
-            : ""
-        } GROUP BY ${key}`,
+        } GROUP BY ${key}`
+          : `WITH added AS MATERIALIZED (SELECT l.business_date AS day, l.about, SUM(l.amount) AS amount
+          FROM ${lines} GROUP BY l.business_date, l.about)
+        SELECT ${key} AS id, ${label} AS name, ${sums} FROM added l GROUP BY ${key}`,
       params: [from, to],
     };
   },

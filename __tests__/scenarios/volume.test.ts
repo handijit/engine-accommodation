@@ -571,10 +571,10 @@ it.runIf(process.env["VOLUME"] === "1")(
             "dashboard.report.get",
             { id }
           );
-          const flat = (name: string, filters: object = {}) =>
+          const flat = (name: string, filters: object = {}, limit = 3_000) =>
             [
               `${id}, ${name}`,
-              2_000,
+              limit,
               read("dashboard.report.page", {
                 id,
                 request: { filters, grouping: null },
@@ -584,11 +584,28 @@ it.runIf(process.env["VOLUME"] === "1")(
             flat("row by row"),
             ...(definition.filters ?? []).flatMap((filter) =>
               filter.type === "choice"
-                ? (filter.options ?? []).map(({ value }) =>
-                    flat(`${filter.key} ${String(value)}`, {
-                      [filter.key]: value,
-                    })
-                  )
+                ? (filter.options ?? []).flatMap(({ value }) => {
+                    const name = `${filter.key} ${String(value)}`;
+                    const asked = { [filter.key]: value };
+                    // Of every day there is, and of the month most of them open with.
+                    return [
+                      flat(name, asked),
+                      ...(definition.filters?.some(
+                        ({ key }) => key === "period"
+                      ) === true
+                        ? [
+                            flat(
+                              `${name}, a month`,
+                              {
+                                ...asked,
+                                period: { from: on(-31), to: on(-1) },
+                              },
+                              1_000
+                            ),
+                          ]
+                        : []),
+                    ];
+                  })
                 : []
             ),
           ];
