@@ -63,7 +63,7 @@ const ExtraSettings = (): ReactElement => {
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               onClick={() =>
-                void act(async () => {
+                act(async () => {
                   await call("pricing.setup");
                   toast.success("Hazır ek hizmetler eklendi.");
                   setRound((value) => value + 1);

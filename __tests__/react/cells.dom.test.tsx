@@ -44,9 +44,13 @@ const cell = async (row: string, column: string): Promise<HTMLElement> => {
   return line.children[at] as HTMLElement;
 };
 const type = async (place: HTMLElement, value: string): Promise<void> => {
-  const button = place.querySelector<HTMLElement>("[data-ui-cell-stop]");
+  const button = await waitFor(() => {
+    const found = place.querySelector<HTMLElement>("[data-ui-cell-stop]");
+    expect(found).not.toBeNull();
+    return found as HTMLElement;
+  });
   await act(async () => {
-    fireEvent.click(button as HTMLElement);
+    fireEvent.click(button);
     await Promise.resolve();
   });
   const field = place.querySelector("input") as HTMLInputElement;

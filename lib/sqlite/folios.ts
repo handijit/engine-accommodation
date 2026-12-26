@@ -27,6 +27,7 @@ import { foldTurkish } from "@handijitcom/tr";
 
 import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
 import { refuseClosed } from "./days";
+import { ONE, PRICE_OF_KURUS, shownDay } from "./money";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
 
@@ -161,13 +162,10 @@ type Folios = {
 };
 
 const FOLIO = ACCOMMODATION_RECORD_TYPES.folio;
-const ONE = 10_000;
-const PRICE_OF_KURUS = 100;
 
 const balanceOf = ({ charged, paid }: FolioRow): number => charged - paid;
 const nightsOfRow = (row: BookingRoomRow): readonly AgreedNight[] =>
   JSON.parse(row.nights_json) as AgreedNight[];
-const shownDay = (day: string): string => day.split("-").reverse().join(".");
 
 /**
  * The accounts of the bookings (engine document sections 3.4 and 3.5): the one place that writes
@@ -337,7 +335,7 @@ const createFolios = (
    * changes on the day it is given, so the days before keep what was owed on them: a night's is its
    * own, a line taken back or moved to another account is today's.
    */
-  const settle = (folio: string, day = clock.today()): void => {
+  const settle = (folio: string, on = clock.today()): void => {
     const row = need(folio);
     const all = linesOf(folio);
     const sum = (isPaid: boolean): number =>
@@ -354,7 +352,6 @@ const createFolios = (
         "Hesaptaki indirim, kalan ücreti aşıyor; önce indirimi geri alın.",
         "amount"
       );
-    const on = days.openOr(day);
     // An account that owes nothing yet, or no more, begins to owe on this day.
     const chargedOn = row.charged === 0 ? on : (row.charged_on as string);
     folios.update(folio, row.version, {
@@ -524,8 +521,7 @@ const createFolios = (
     about: line.about,
     description,
     amount: -line.amount,
-    // It leaves the day it was on, unless that day is closed: then it is today's.
-    business_date: days.openOr(line.business_date),
+    // Taken off today: the day behind stays as it was.
     product_id: line.product_id,
     qty: line.qty,
     unit_price: line.unit_price,
@@ -567,7 +563,6 @@ const createFolios = (
           about: one.about,
           description: one.description,
           amount: one.amount,
-          business_date: days.openOr(one.business_date),
           product_id: one.product_id,
           qty: one.qty,
           unit_price: one.unit_price,
@@ -710,7 +705,6 @@ const createFolios = (
           about: line.about,
           description: line.description,
           amount,
-          business_date: days.openOr(line.business_date),
           product_id: line.product_id,
           vat_rate: line.vat_rate,
           source_type: line.source_type,

@@ -133,7 +133,8 @@ const RoomsPage = ({
     Row extends { readonly id: string; readonly version: number },
   >(
     of: Kind,
-    nameOf: (row: Row) => string
+    nameOf: (row: Row) => string,
+    isOver: (row: Row) => boolean = () => false
   ): DataTableColumn<Row> => ({
     key: "actions",
     srLabel: "İşlemler",
@@ -143,6 +144,7 @@ const RoomsPage = ({
         type="button"
         variant={UIVariant.SECONDARY}
         size={UISize.XSMALL}
+        disabled={isOver(row)}
         aria-label={`${nameOf(row)}: sil`}
         onClick={(event) => {
           event.stopPropagation();
@@ -307,7 +309,13 @@ const RoomsPage = ({
                     <StatusBadge tone="info">Gelecek</StatusBadge>
                   ),
               },
-              remove<BlockRow>("block", ({ room_title: title }) => title),
+              // One whose nights are over stays in the days behind.
+              remove<BlockRow>(
+                "block",
+                ({ room_title: title }) => title,
+                ({ ends_on: to, starts_on: from }) =>
+                  from < today && to <= today
+              ),
             ],
             onOpen: (row) => setDialog({ kind: "block", row }),
             empty: {
@@ -347,7 +355,7 @@ const RoomsPage = ({
           title={`${removing.name} silinsin mi?`}
           description={
             removing.kind === "block"
-              ? "Oda o gecelerde yeniden satılır."
+              ? "Oda bugünden sonraki gecelerde yeniden satılır; geçen geceler satış dışı kalır."
               : "Rezervasyonda kullanılmışsa silinmez; satışa ya da kullanıma kapatabilirsiniz."
           }
           confirmLabel="Sil"

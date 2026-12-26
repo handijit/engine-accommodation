@@ -12,6 +12,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { HomeTile } from "@handijitcom/app-kit/react";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
+import { formatNumber } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import type { Page } from "../kit";
@@ -39,9 +40,6 @@ type Today = {
   /** How many wait in all: `items` may hold fewer. */
   readonly waiting: number;
 };
-
-/** How many waiting lines Bugün draws; the most pressing stand first. */
-const WAITING = 10;
 
 const BADGES = {
   danger: { label: "Gecikti", tone: "danger" },
@@ -133,7 +131,7 @@ const TodayPage = (): ReactElement => {
           view: "calendar",
         }),
       ]}
-      nextUp={items.slice(0, WAITING).map((item) => ({
+      nextUp={items.map((item) => ({
         id: item.id,
         title: item.title,
         meta: item.text,
@@ -164,7 +162,7 @@ const TodayPage = (): ReactElement => {
                 label: "Yapıldı",
                 isWrite: true,
                 onClick: () =>
-                  void finishReminder(
+                  finishReminder(
                     call,
                     { id: item.id, version: item.version as number },
                     load.reload
@@ -173,8 +171,9 @@ const TodayPage = (): ReactElement => {
             }),
       }))}
       nextUpTitle={
-        waiting > WAITING
-          ? `Bekleyenler (${String(waiting)}, ilk ${String(WAITING)})`
+        // The list says how many lines it holds; what was not read is said here.
+        waiting > items.length
+          ? `Bekleyenler: ${formatNumber(waiting)} işten ilk ${formatNumber(items.length)} satır`
           : "Bekleyenler"
       }
       emptyNextUp={{

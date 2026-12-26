@@ -17,7 +17,6 @@ import type {
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
-  hasWord,
   operation,
   operationTable,
   tableView,
@@ -50,7 +49,14 @@ import { boardLabel } from "../quote";
 import type { Payments } from "../payments";
 import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { between, bookingHas, roomHas, searchIn } from "../search";
+import {
+  between,
+  bookedRoomHas,
+  bookingHas,
+  inText,
+  roomHas,
+  searchIn,
+} from "../search";
 import type { AccommodationWorld } from "../world";
 import { AGENCY_NAME, contractTitle } from "./agency";
 import { roomTitle } from "./rooms";
@@ -78,10 +84,7 @@ const oneOf =
     params: value as string[],
   });
 /** The bookings with the word in their own text, or a room of theirs in its number. */
-const BOOKING_SEARCH = [
-  hasWord("t.search"),
-  `t.id IN (SELECT r.booking_id FROM accommodation_booking_room r WHERE r.deleted_at IS NULL AND ${roomHas("r.room_id")})`,
-];
+const BOOKING_SEARCH = [inText("t.search"), bookedRoomHas("t.id")];
 
 /** The fields of the record that belong to its room: changed on the booking's page. */
 const ROOM_FIELDS = [

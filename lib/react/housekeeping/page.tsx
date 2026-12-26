@@ -17,7 +17,6 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { RoomState } from "@handijitcom/engine-accommodation";
 import {
-  Button,
   ChipGroup,
   StatusBadge,
   toast,
@@ -178,13 +177,13 @@ const HousekeepingPage = ({
   };
   const board = (): Promise<Page<BoardRoom>> =>
     call<Page<BoardRoom>>("housekeeping.board", {});
-  const share = (): void =>
-    void act(async () => {
+  const share = (): Promise<void> =>
+    act(async () => {
       const { rows } = await board();
       setDialog({ kind: "share", rooms: rows });
     });
-  const printSheets = (): void =>
-    void act(async () => {
+  const printSheets = (): Promise<void> =>
+    act(async () => {
       const { rows } = await board();
       const sheets = [
         ...new Set(
@@ -391,18 +390,19 @@ const HousekeepingPage = ({
                 isPrintHidden: true,
                 render: (row) =>
                   row.state === "returned" ? (
-                    <Button
+                    <WriteButton
+                      isWrite={false}
                       type="button"
                       variant={UIVariant.SECONDARY}
                       size={UISize.XSMALL}
                       aria-label={`${row.description}: tutanağı yazdır`}
                       onClick={(event) => {
                         event.stopPropagation();
-                        void print({ output: "lost-item", record: row.id });
+                        return print({ output: "lost-item", record: row.id });
                       }}
                     >
                       Tutanağı yazdır
-                    </Button>
+                    </WriteButton>
                   ) : null,
               },
             ],

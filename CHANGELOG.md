@@ -6,6 +6,43 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-26
+
+### Fixed
+
+- A phone or a booking number typed in a search is found at once among a hundred thousand bookings.
+- A button that does its work by the press alone says it is at work until the answer and takes no second press:
+  "Kesinleştir", "Fatura hazırla", "Faturayı kes", "Kontratı yürürlüğe koy", "Bugünü dağıt", "Yapıldı", every
+  "Yazdır" and "Dosya seç". On a slow computer nothing said that the press was taken. An action chosen in a menu
+  and a paper opened from its row say it as well: "Temizlik listesini yazdır", "Yazdır" and "Excel" of a guest's
+  statement, "Kapanan günler" and "Geçmiş gün sonları".
+- "Gün sonu" of a house that never counted its till opens at once: the cards' sum comes from what their accounts
+  hold, and not from every payment there ever was.
+- "Sezon özeti" of every day there is adds each day up by itself, more than three times as fast; "Doluluk" asks only
+  the rooms that were ever off sale about their days.
+- Everything that waits on Bugün can be seen: past the tenth line "Daha fazla göster" brings the rest. The list
+  was cut at ten and the button never came. When more waits than is read, the heading says how much.
+- A debt late in part is one badge in "Hesap durumu", its late part in red beside it.
+- The statement on the screen starts with what was owed before its first day, "Önceki dönemden devreden", as the
+  printed one does; the first movement's balance had no beginning.
+- A day that is over keeps its figures whatever is done later:
+  - A line of an account taken back, put right or moved to another account is written on the day it is done, also
+    when the house does not close its days. It was written on the line's own day and changed that day's income.
+  - "İptal ve gelmedi" shows what was kept on the day of the cancellation; a fee taken back later no longer empties
+    it, and a cancelled booking deleted later stays on its day.
+  - Doluluk counts a deleted room until the day it was deleted. A "satış dışı" record that has begun ends today
+    when it is deleted, keeps its room, and one whose nights are over is not deleted.
+  - The rooms kept for an agency on the nights behind do not change, and "Acenta satışları" shows a contract
+    deleted since by its name.
+
+### Changed
+
+- Gün sonu is one screen (domain-treasury 3.18): the count, the difference as it is typed, a reason only where
+  something differs, one button.
+- "Ülkeye göre misafir" counts the nights slept in the period by everyone who was in the house, and a guest on the
+  day they came. It counted the whole stay of who came in the period, so a month went on growing after it was
+  over; now the months add up. Its columns are "Giriş yapan" and "Dönemde kalınan gece".
+
 ## [1.0.3] - 2026-12-25
 
 ### Fixed

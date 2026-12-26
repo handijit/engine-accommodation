@@ -13,6 +13,7 @@ import {
 } from "@handijitcom/engine-accommodation";
 import { formatPhoneInput } from "@handijitcom/tr";
 
+import { shownDay } from "../money";
 import type { AccommodationWorld } from "../world";
 
 /** A choice's value in the user's words. */
@@ -21,9 +22,6 @@ const labelOf = (
   value: unknown
 ): string =>
   (options.find((option) => option.value === value) as { label: string }).label;
-
-/** A day as it is written: `22.12.2026`. */
-const shownDay = (day: string): string => day.split("-").reverse().join(".");
 
 /** `shell`: the first start and the search in the top bar. */
 const shellModule = (world: AccommodationWorld): OperationTable => {

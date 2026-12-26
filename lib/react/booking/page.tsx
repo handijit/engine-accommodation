@@ -29,7 +29,6 @@ import {
 } from "@handijitcom/engine-accommodation";
 import {
   Alert,
-  Button,
   DataTable,
   FormGrid,
   Select,
@@ -169,8 +168,8 @@ const BookingPage = ({
   const inHouse = rooms.filter(({ state }) => state === "in_house");
   const enter = (room: BookingRoom): void =>
     navigation.navigate({ view: "check-in", id: room.id });
-  const confirm = (): void =>
-    void act(async () => {
+  const confirm = (): Promise<void> =>
+    act(async () => {
       await call("bookings.confirm", { booking: id });
       toast.success("Rezervasyon kesinleşti.");
       changed();
@@ -190,7 +189,10 @@ const BookingPage = ({
   });
 
   /** The one thing that comes next, by where the booking stands. */
-  const nextStep = (): { label: string; onClick: () => void } | null => {
+  const nextStep = (): {
+    label: string;
+    onClick: () => void | Promise<void>;
+  } | null => {
     if (row === null || !isOpen) return null;
     if (row.state === "option" || row.state === "expired")
       return { label: "Kesinleştir", onClick: confirm };
@@ -247,8 +249,7 @@ const BookingPage = ({
                 {
                   id: "print",
                   label: "Teyidi yazdır",
-                  onSelect: () =>
-                    void print({ output: "confirmation", record: id }),
+                  onSelect: () => print({ output: "confirmation", record: id }),
                 },
               ]),
           ...(isOpen ? [write("add", "Oda ekle")] : []),
@@ -413,7 +414,7 @@ const BookingPage = ({
                   setDialog({ kind: "correct", guest, name })
                 }
                 onPrint={(stay) =>
-                  void print({ output: "registration-card", record: stay })
+                  print({ output: "registration-card", record: stay })
                 }
               />
             ),
@@ -904,7 +905,7 @@ const SleepersCard = ({
   readonly rooms: readonly BookingRoom[];
   readonly onCorrect: (guest: BookingRoom["guests"][number]) => void;
   /** Prints the registration card of a stay, for the guest to sign. */
-  readonly onPrint: (stay: string) => void;
+  readonly onPrint: (stay: string) => Promise<void>;
 }): ReactElement => (
   <TableCard title="Konaklayanlar">
     <DataTable<BookingRoom["guests"][number]>
@@ -946,7 +947,8 @@ const SleepersCard = ({
               >
                 Kimliği düzelt
               </WriteButton>
-              <Button
+              <WriteButton
+                isWrite={false}
                 type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.XSMALL}
@@ -954,7 +956,7 @@ const SleepersCard = ({
                 onClick={() => onPrint(guest.stay)}
               >
                 Kayıt kartı
-              </Button>
+              </WriteButton>
             </span>
           ),
         },

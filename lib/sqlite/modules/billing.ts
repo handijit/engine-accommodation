@@ -183,22 +183,34 @@ const billingModule = (
   // --- The day end -----------------------------------------------------------------------------
   /**
    * What the POS took since the till was last counted: a day left open overnight is counted with
-   * its evening, one opened again without what was counted already.
+   * its evening, one opened again without what was counted already. While the till was never
+   * counted that is all the POS ever took: what its accounts hold, and no movement is read.
    */
-  const cardSince = (till: string): number =>
-    (
-      data.db
-        .prepare(
-          `WITH counted AS (SELECT COALESCE(MAX(closed_at), '') AS at,
-              COALESCE(MAX(closing_date), '') AS day
-             FROM treasury_session WHERE account_id = ? AND deleted_at IS NULL)
-           SELECT COALESCE(SUM(m.amount), 0) AS total
-           FROM counted c JOIN treasury_account a ON a.kind = 'pos'
-           JOIN treasury_movement m ON m.account_id = a.id
-             AND m.date >= c.day AND m.created_at > c.at`
-        )
-        .get(till) as { total: number }
-    ).total;
+  const cardSince = (till: string): number => {
+    const { day, last } = data.db
+      .prepare(
+        `SELECT MAX(closed_at) AS last, COALESCE(MAX(closing_date), '') AS day
+          FROM treasury_session WHERE account_id = ? AND deleted_at IS NULL`
+      )
+      .get(till) as { last: string | null; day: string };
+    const taken = (
+      last === null
+        ? data.db
+            .prepare(
+              `SELECT COALESCE(SUM(b.balance), 0) AS total FROM treasury_account a
+                JOIN treasury_balance b ON b.account_id = a.id WHERE a.kind = 'pos'`
+            )
+            .get()
+        : data.db
+            .prepare(
+              `SELECT COALESCE(SUM(m.amount), 0) AS total
+                FROM treasury_account a JOIN treasury_movement m ON m.account_id = a.id
+                WHERE a.kind = 'pos' AND m.date >= ? AND m.created_at > ?`
+            )
+            .get(day, last)
+    ) as { total: number };
+    return taken.total;
+  };
 
   return {
     ...bridge(PAYMENT, paymentRecord(world)),

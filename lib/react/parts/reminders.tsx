@@ -156,7 +156,7 @@ const RemindersCard = ({ of }: { readonly of: About }): ReactElement => {
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     aria-label={`${row.title}: Yapıldı`}
-                    onClick={() => void finishReminder(call, row, load.reload)}
+                    onClick={() => finishReminder(call, row, load.reload)}
                   >
                     Yapıldı
                   </WriteButton>

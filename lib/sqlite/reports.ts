@@ -14,12 +14,10 @@ import type {
 import { SLEEPS, sleptAfter } from "./calendar";
 import { nightsSql } from "./modules/bookings";
 import { roomTitle } from "./modules/rooms";
-import { choices, words } from "./report-parts";
+import { choices, periodOf, within, words } from "./report-parts";
 import { agencySales } from "./reports-agency";
 import { collections, income, openAccounts, seasons } from "./reports-money";
 import type { AccommodationWorld } from "./world";
-
-type Range = { readonly from: string | null; readonly to: string | null };
 
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
@@ -44,7 +42,7 @@ const occupancy = (today: () => string): ReportDefinition => ({
   keywords: "doluluk oda gece adr revpar ortalama fiyat",
   source: (values: FilterValues) => {
     const now = today();
-    const period = (values["period"] ?? { from: null, to: null }) as Range;
+    const period = periodOf(values);
     const by = values["by"];
     const [key, label] =
       by === "month"
@@ -82,19 +80,26 @@ const occupancy = (today: () => string): ReportDefinition => ({
           FROM days d CROSS JOIN accommodation_room_type y
           LEFT JOIN changes c ON c.day = d.day AND c.type_id = y.id
           LEFT JOIN amounts a ON a.day = d.day AND a.type_id = y.id),
-        -- A room is the house's from the day it was written, the first ones from the start, but
-        -- for the days it was off sale: what changes today leaves the days behind as they were.
+        -- A room is the house's from the day it was written, the first ones from the start, to the
+        -- day it was deleted, but for the days it was off sale: what changes today leaves the days
+        -- behind as they were. One deleted on the day it was written never was.
         opened AS (SELECT m.id AS id, m.room_type_id AS type_id, m.off_sale_json AS off_sale,
             CASE report_day(m.created_at) WHEN MIN(report_day(m.created_at)) OVER () THEN ''
-              ELSE report_day(m.created_at) END AS from_on
-          FROM accommodation_room m WHERE m.deleted_at IS NULL),
+              ELSE report_day(m.created_at) END AS from_on,
+            COALESCE(report_day(m.deleted_at), '9999') AS gone_on
+          FROM accommodation_room m
+          WHERE m.deleted_at IS NULL OR report_day(m.deleted_at) > report_day(m.created_at)),
         house AS (SELECT d.day AS day, m.type_id AS type_id, COUNT(*) AS rooms
           FROM days d CROSS JOIN opened m
-          WHERE m.from_on <= d.day AND NOT EXISTS (
-            SELECT 1 FROM json_each(m.off_sale) o WHERE o.value ->> 'from' <= d.day
-              AND COALESCE(o.value ->> 'to', '9999') > d.day) AND NOT EXISTS (
-            SELECT 1 FROM accommodation_room_block b WHERE b.room_id = m.id AND b.deleted_at IS NULL
-              AND b.starts_on <= d.day AND b.ends_on > d.day) GROUP BY 1, 2),
+          WHERE m.from_on <= d.day AND m.gone_on > d.day
+            -- Most rooms were never off sale nor blocked: they are not asked about day by day.
+            AND (m.off_sale = '[]' OR NOT EXISTS (
+              SELECT 1 FROM json_each(m.off_sale) o WHERE o.value ->> 'from' <= d.day
+                AND COALESCE(o.value ->> 'to', '9999') > d.day))
+            AND (m.id NOT IN (SELECT room_id FROM accommodation_room_block WHERE deleted_at IS NULL)
+              OR NOT EXISTS (
+                SELECT 1 FROM accommodation_room_block b WHERE b.room_id = m.id AND b.deleted_at IS NULL
+                  AND b.starts_on <= d.day AND b.ends_on > d.day)) GROUP BY 1, 2),
         -- A night sold is counted though its type has no room on sale.
         filled AS (SELECT s.day AS day, s.type_id AS type_id, s.rooms AS sold, s.amount AS amount,
             MAX(COALESCE(h.rooms, 0), s.rooms) AS rooms
@@ -192,7 +197,10 @@ const upcoming = (): ReportDefinition => ({
   sort: { key: "arrival_on", direction: "asc" },
 });
 
-/** What did not come: who, why and what it was sold for. */
+/**
+ * What did not come: who, why and what it was sold for, with what was kept on that day. One whose
+ * booking was deleted on a later day stays on its own.
+ */
 const cancellations = (): ReportDefinition => ({
   id: "cancellations",
   group: "bookings",
@@ -204,8 +212,9 @@ const cancellations = (): ReportDefinition => ({
       CASE b.status WHEN 'no_show' THEN 'Gelmedi' ELSE 'İptal' END AS state,
       b.cancel_reason AS reason, ${nightsSql("b")} AS nights, b.total AS amount,
       (SELECT COALESCE(SUM(l.amount), 0) FROM accommodation_folio f JOIN accommodation_folio_line l ON l.folio_id = f.id
-        WHERE f.booking_id = b.id AND l.about = 'fee') AS fee
-    FROM accommodation_booking b WHERE b.deleted_at IS NULL AND b.status IN ('cancelled','no_show')`,
+        WHERE f.booking_id = b.id AND l.about = 'fee' AND l.business_date = b.cancelled_on) AS fee
+    FROM accommodation_booking b WHERE b.status IN ('cancelled','no_show')
+      AND (b.deleted_at IS NULL OR report_day(b.deleted_at) > b.cancelled_on)`,
   rowKey: "id",
   columns: [
     { key: "cancelled_on", label: "Tarih", kind: "date", sort: true },
@@ -238,25 +247,43 @@ const cancellations = (): ReportDefinition => ({
   sort: { key: "cancelled_on", direction: "desc" },
 });
 
-/** Where the guests come from: each guest once a stay, whatever rooms they changed. */
+/**
+ * Where the guests come from. A guest is counted on the day they came, once whatever rooms they
+ * changed; the nights are those slept in the period by everyone who was in the house. So a month
+ * that is over stays as it was, and the months add up to the year.
+ */
 const nationalities = (today: () => string): ReportDefinition => ({
   id: "nationalities",
   group: "stays",
   title: "Ülkeye göre misafir",
   description:
-    "Dönemde giriş yapan konaklayanlar ve kaldıkları gece, uyruğa göre.",
+    "Dönemde giriş yapan konaklayanlar ve dönemde kalınan geceler, uyruğa göre. Önceden girip dönemde kalanın geceleri de sayılır.",
   keywords: "ülke uyruk yabancı misafir sayısı",
   source: (values: FilterValues) => {
-    const period = (values["period"] ?? { from: null, to: null }) as Range;
-    const now = today();
+    const period = periodOf(values);
     return {
-      sql: `SELECT g.nationality AS id, ${words("g.nationality", NATIONALITIES)} AS country,
-          SUM(s.moved_from_id IS NULL) AS guests,
-          SUM(CAST(julianday(COALESCE(s.left_on, '${addDays(now, 1)}')) - julianday(s.night_from) AS INTEGER)) AS nights
-        FROM accommodation_stay_guest g JOIN accommodation_stay s ON s.id = g.stay_id
-        WHERE g.deleted_at IS NULL AND s.deleted_at IS NULL AND s.entered_on >= COALESCE(?1, '')
-          AND s.entered_on <= COALESCE(?2, '9999') GROUP BY g.nationality`,
-      params: [period.from, period.to],
+      sql: `WITH joined AS (SELECT g.id AS id, g.nationality AS nationality, s.entered_on AS entered_on,
+            s.night_from AS night_from, COALESCE(s.left_on, ?3) AS to_on,
+            -- Who joined a stay later came on that day; who came with it was written in its hour.
+            CASE WHEN substr(g.created_at, 1, 13) > substr(s.created_at, 1, 13)
+              THEN report_day(g.created_at) ELSE '' END AS joined_on
+          FROM accommodation_stay s CROSS JOIN accommodation_stay_guest g ON g.stay_id = s.id
+          WHERE g.deleted_at IS NULL AND s.deleted_at IS NULL AND s.night_from <= COALESCE(?2, '9999')
+            AND COALESCE(s.left_on, '9999') >= COALESCE(?1, '')),
+        slept AS (SELECT nationality, to_on, MAX(entered_on, joined_on) AS came_on,
+            CASE WHEN joined_on > entered_on THEN joined_on ELSE night_from END AS from_on,
+            EXISTS (SELECT 1 FROM accommodation_guest_notice n WHERE n.stay_guest_id = j.id
+              AND n.kind = 'room_change' AND n.deleted_at IS NULL) AS is_moved
+          FROM joined j),
+        counted AS (SELECT nationality,
+            is_moved = 0 AND ${within("came_on")} AS guests,
+            MAX(0, CAST(julianday(MIN(to_on, COALESCE(date(?2, '+1 day'), '9999')))
+              - julianday(MAX(from_on, COALESCE(?1, ''))) AS INTEGER)) AS nights
+          FROM slept)
+        SELECT nationality AS id, ${words("nationality", NATIONALITIES)} AS country,
+          SUM(guests) AS guests, SUM(nights) AS nights
+        FROM counted GROUP BY nationality HAVING SUM(guests) > 0 OR SUM(nights) > 0`,
+      params: [period.from, period.to, addDays(today(), 1)],
     };
   },
   rowKey: "id",
@@ -264,15 +291,20 @@ const nationalities = (today: () => string): ReportDefinition => ({
     { key: "country", label: "Ülke", kind: "text" },
     {
       key: "guests",
-      label: "Konaklayan",
+      label: "Giriş yapan",
       kind: "integer",
       total: "sum",
       sort: true,
     },
-    { key: "nights", label: "Kişi gecesi", kind: "integer", total: "sum" },
+    {
+      key: "nights",
+      label: "Dönemde kalınan gece",
+      kind: "integer",
+      total: "sum",
+    },
   ],
   filters: [
-    { key: "period", label: "Giriş", type: "dateRange", default: "month" },
+    { key: "period", label: "Dönem", type: "dateRange", default: "month" },
   ],
   sort: { key: "guests", direction: "desc" },
 });

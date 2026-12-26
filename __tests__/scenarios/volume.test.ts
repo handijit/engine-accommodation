@@ -4,6 +4,7 @@
 import { performance } from "node:perf_hooks";
 
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
+import type { OpenedReport } from "@handijitcom/report";
 import { expect, it } from "vitest";
 
 import { on, openHouse, tl } from "../support/house";
@@ -547,6 +548,51 @@ it.runIf(process.env["VOLUME"] === "1")(
         report("cancellations", { cancelled_on: year.period }),
       ],
       ["nationalities, a year", 2_000, report("nationalities", year)],
+      // The period can be cleared: every one that has it is asked of all there is too.
+      ...[
+        "agency-sales",
+        "income",
+        "collections",
+        "seasons",
+        "occupancy",
+        "cancellations",
+        "nationalities",
+      ].map((id): [string, number, () => unknown] => [
+        `${id}, every day`,
+        2_000,
+        report(id),
+      ]),
+      // Row by row, and by each choice: one of few rows must not walk through every day for them.
+      ...house
+        .call<{ reports: { id: string }[] }[]>("dashboard.report.list")
+        .flatMap(({ reports }) => reports)
+        .flatMap(({ id }): [string, number, () => unknown][] => {
+          const { definition } = house.call<OpenedReport>(
+            "dashboard.report.get",
+            { id }
+          );
+          const flat = (name: string, filters: object = {}) =>
+            [
+              `${id}, ${name}`,
+              2_000,
+              read("dashboard.report.page", {
+                id,
+                request: { filters, grouping: null },
+              }),
+            ] satisfies [string, number, () => unknown];
+          return [
+            flat("row by row"),
+            ...(definition.filters ?? []).flatMap((filter) =>
+              filter.type === "choice"
+                ? (filter.options ?? []).map(({ value }) =>
+                    flat(`${filter.key} ${String(value)}`, {
+                      [filter.key]: value,
+                    })
+                  )
+                : []
+            ),
+          ];
+        }),
     ];
     const over: string[] = [];
     for (const [name, limit, run] of limits) {

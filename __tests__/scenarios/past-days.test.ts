@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 
 import { DAY, on, openHouse, smallHotel, tl } from "../support/house";
 import type { Row, Values } from "../support/house";
+import { restAfterNinetyDays } from "../support/rest";
 
 const PERIOD = { from: DAY, to: on(2) };
 const HOUR = 3_600_000;
@@ -446,4 +447,272 @@ it("goes on night by night on the card an account's own is merged into", () => {
   days(1);
   extra(folio, tl(50));
   expect(owedOn(kept.id, 5)).toEqual([...was, tl(3_000), tl(3_000), tl(3_050)]);
+});
+
+/** A house with something of every kind on its first day, read on the third. */
+const everyKind = () => {
+  const house = smallHotel();
+  const { add, book, call, checkIn, days, rooms, standard, want } = house;
+  const never = house.room(standard, "104");
+  const shut = house.room(standard, "105");
+  const free = house.room(standard, "106");
+  const agency = add("party.account", {
+    name: "Örnek Tur",
+    kind: "agency",
+    phone: null,
+  });
+  const firm = add("party.account", {
+    name: "Firma",
+    kind: "company",
+    phone: null,
+  });
+  const contract = add("agency.contract", {
+    account: agency.id,
+    name: "Boş",
+    starts_on: DAY,
+    ends_on: on(60),
+  });
+  const allot = (rooms: number | null, to = on(20)): number =>
+    call<{ nights: number }>("agency.allotment.setRange", {
+      contract: contract.id,
+      roomType: standard.id,
+      from: DAY,
+      to,
+      rooms,
+    }).nights;
+  allot(2);
+  const closed = (room: Row, from: number, to: number): Row =>
+    add("rooms.block", {
+      room: room.id,
+      starts_on: on(from),
+      ends_on: on(to),
+      block_kind: "maintenance",
+      reason: "Boya",
+    });
+  const block = closed(shut, 0, 30);
+  const over = closed(free, 0, 1);
+  const booking = book([want(standard, 0, 6)]);
+  const stay = checkIn(booking, rooms[0]);
+  const given = book([want(standard, 1, 2)]);
+  call("bookings.cancelWithFee", {
+    booking: given.id,
+    reason: "Vazgeçti",
+    fee: tl(500),
+  });
+  const dropped = book([want(standard, 1, 2)]);
+  call("bookings.cancel", { booking: dropped.id, reason: "Vazgeçti" });
+  const accountOf = ({ id }: Row): string =>
+    call<Row>("folio.open", { booking: id }).id;
+  const folio = accountOf(booking);
+  const feeFolio = accountOf(given);
+  for (const name of ["Transfer", "Yıkama"])
+    call("folio.post", {
+      folio,
+      description: name,
+      unitPrice: tl(300) * 100,
+    });
+  days(2);
+  call("folio.postNights");
+  /** The first line of a kind that still stands on an account. */
+  const line = (of: string, about: string): string =>
+    (
+      call<{ lines: { about: string; id: string; isStanding: boolean }[] }>(
+        "folio.detail",
+        { folio: of }
+      ).lines.find((one) => one.about === about && one.isStanding) as {
+        id: string;
+      }
+    ).id;
+  return {
+    ...house,
+    agency,
+    allot,
+    block,
+    contract,
+    dropped,
+    feeFolio,
+    firm,
+    folio,
+    free,
+    line,
+    never,
+    over,
+    stay,
+  };
+};
+
+it("takes back, moves and deletes today, and leaves the day behind as it was read", () => {
+  const house = everyKind();
+  const { call, get, issue, line, report } = house;
+  const read = (day: number): Record<string, unknown> => {
+    const period = { from: on(day), to: on(day) };
+    const of = (id: string, filters: Values): unknown => {
+      const { rows, totals } = report(id, filters);
+      return { rows, totals };
+    };
+    return {
+      ...Object.fromEntries(
+        ["day", "type"].map((by) => [
+          `occupancy ${by}`,
+          of("occupancy", { period, by }),
+        ])
+      ),
+      ...Object.fromEntries(
+        ["kind", "payer"].map((by) => [
+          `income ${by}`,
+          of("income", { period, by }),
+        ])
+      ),
+      seasons: of("seasons", { period }),
+      nationalities: of("nationalities", { period }),
+      "agency-sales": of("agency-sales", { period }),
+      cancellations: of("cancellations", { cancelled_on: period }),
+    };
+  };
+  const was = read(0);
+  expect(was).toMatchObject({
+    "occupancy day": { totals: { rooms: 5, sold: 1 } },
+    "agency-sales": { rows: [{ contract: "Boş", allotted: 2 }] },
+    cancellations: { totals: { fee: tl(500) } },
+    nationalities: { rows: [{ guests: 1, nights: 1 }] },
+  });
+  const income = (day: number) =>
+    report("income", { period: { from: on(day), to: on(day) } }).totals;
+  const { room: night } = income(0) as { room: number };
+  const remove = (channel: string, { id }: Row) => ({
+    id,
+    version: get(channel, id).version,
+  });
+  const done = (channel: string, input: Values): void => {
+    call(channel, input);
+    expect([channel, read(0)]).toEqual([channel, was]);
+  };
+  const correct = (folio: string, about: string, amount?: number): void => {
+    done("folio.correct", {
+      line: line(folio, about),
+      reason: "Yanlış",
+      ...(amount === undefined ? {} : { amount }),
+    });
+  };
+  // A line is taken off, put right and moved on the day it is done.
+  correct(house.folio, "room", tl(100));
+  correct(house.folio, "extra");
+  correct(house.feeFolio, "fee");
+  expect(income(2)).toMatchObject({
+    room: tl(100) - night,
+    extra: -tl(300),
+    fee: -tl(500),
+  });
+  // Put right again on that day, only what is left of it counts.
+  correct(house.folio, "room", tl(200));
+  done("folio.split", {
+    folio: house.folio,
+    lines: [line(house.folio, "extra")],
+    guest: house.firm.id,
+    title: "Firma",
+  });
+  expect(
+    report("income", { period: { from: on(2), to: on(2) }, by: "payer" }).totals
+  ).toMatchObject({ extra: -tl(300) });
+
+  // A guest who joins later came today, and slept no night before it.
+  done("stays.addGuest", {
+    stay: house.stay,
+    guest: house.person("Anna Weber", {
+      nationality: "DE",
+      idKind: "passport",
+      idNo: "C01X00T47",
+    }),
+  });
+  done("stays.moveRoom", {
+    stay: house.stay,
+    room: house.free.id,
+    reason: "Gürültü",
+  });
+  done("rooms.room:remove", remove("rooms.room", house.never));
+  done("bookings.booking:remove", remove("bookings.booking", house.dropped));
+
+  // What a room was closed for stays closed behind; from today it is sold again.
+  done("rooms.block:remove", remove("rooms.block", house.block));
+  expect(get("rooms.block", house.block.id)["ends_on"]).toBe(on(2));
+  expect(
+    issue("rooms.block:remove", remove("rooms.block", house.over))
+  ).toMatchObject({ code: "WRONG_STATUS" });
+  expect(
+    issue("rooms.block:save", {
+      ...remove("rooms.block", house.over),
+      room: house.never.id,
+    })
+  ).toMatchObject({ code: "WRONG_STATUS", fields: [{ field: "room" }] });
+
+  // The nights behind keep the rooms that were kept on them.
+  expect(house.allot(1)).toBe(19);
+  expect(read(0)).toEqual(was);
+  expect(
+    issue("agency.allotment.setRange", {
+      contract: house.contract.id,
+      roomType: house.standard.id,
+      from: DAY,
+      to: on(1),
+      rooms: null,
+    })
+  ).toMatchObject({
+    message: "Geçmiş gecelerin kontenjanı değişmez.",
+    fields: [{ field: "to" }],
+  });
+  done("agency.contract:remove", remove("agency.contract", house.contract));
+  expect(
+    report("agency-sales", { period: { from: on(2), to: on(20) } }).rows
+  ).toEqual([]);
+  // Nor does the journal's old part going into blocks change it.
+  restAfterNinetyDays(house.engine(), () => house.days(91));
+  expect(read(0)).toEqual(was);
+});
+
+it("never had what was written and deleted on one day", () => {
+  const house = smallHotel();
+  const { add, call, get, report, standard } = house;
+  house.days(1);
+  const block = add("rooms.block", {
+    room: house.rooms[0].id,
+    starts_on: on(1),
+    ends_on: on(5),
+    block_kind: "maintenance",
+    reason: "Boya",
+  });
+  call("rooms.block:remove", { id: block.id, version: block.version });
+  expect(house.list("rooms.block").total).toBe(0);
+  const room = house.room(standard, "104");
+  call("rooms.room:remove", {
+    id: room.id,
+    version: get("rooms.room", room.id).version,
+  });
+  house.days(1);
+  expect(
+    report("occupancy", { period: { from: DAY, to: on(1) }, by: "day" }).totals
+  ).toMatchObject({ rooms: 8 });
+});
+
+it("counts the nights slept in a month, whenever the guest came, and the months add up", () => {
+  const house = smallHotel();
+  const { book, checkIn, checkOut, days, report, rooms, standard, want } =
+    house;
+  // From 22 December to 5 January.
+  const stay = checkIn(book([want(standard, 0, 14)]), rooms[0]);
+  days(10);
+  const of = (from: string, to: string) => {
+    const { guests, nights } = report("nationalities", {
+      period: { from, to },
+    }).totals as { guests: number; nights: number };
+    return [guests, nights];
+  };
+  const december = ["2026-12-01", "2026-12-31"] as const;
+  const january = ["2027-01-01", "2027-01-31"] as const;
+  expect(of(...december)).toEqual([1, 10]);
+  days(4);
+  checkOut([stay]);
+  days(1);
+  expect(of(...december)).toEqual([1, 10]);
+  expect(of(...january)).toEqual([0, 4]);
+  expect(of(december[0], january[1])).toEqual([1, 14]);
 });

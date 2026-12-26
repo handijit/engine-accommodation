@@ -34,6 +34,29 @@ const write = (name: RegExp, value: string): void => {
 describe("one page", { timeout: 60_000 }, () => {
   afterEach(cleanup);
 
+  it("says a press is taken and takes no second one until its answer", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const booking = house.book([house.want(house.standard, 0, 2)], {
+      optionUntil: `${on(1)}T18:00`,
+    });
+    const waiting: (() => void)[] = [];
+    show(house, { view: "booking", id: booking.id }, (channel) =>
+      channel === "bookings.confirm"
+        ? new Promise((resolve) => {
+            waiting.push(resolve);
+          })
+        : undefined
+    );
+    const confirm = await screen.findByRole("button", { name: "Kesinleştir" });
+    fireEvent.click(confirm);
+    expect(confirm.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(confirm);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    waiting[0]?.();
+    await screen.findByText("Rezervasyon kesinleşti.");
+    expect(waiting).toHaveLength(1);
+  });
+
   it("writes a booking with its deposit, the seldom asked closed", async () => {
     const house = smallHotel({ program: PROGRAM });
     show(house, {
@@ -137,4 +160,48 @@ describe("one page", { timeout: 60_000 }, () => {
     });
     expect(house.list("party.account").total).toBe(2);
   });
+
+  it("starts the statement with what was owed before its first day", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const { id } = house.add("party.account", {
+      name: "Mehmet Kaya",
+      opening_balance: tl(500),
+    });
+    show(house, { view: "guest", id });
+    fireEvent.click(await screen.findByRole("tab", { name: /^Hesap/ }));
+    await screen.findByLabelText("Başlangıç");
+    expect(screen.queryByText("Önceki dönemden devreden")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Bitiş"), {
+      target: { value: "2027-02-28" },
+    });
+    fireEvent.change(screen.getByLabelText("Başlangıç"), {
+      target: { value: "2027-02-01" },
+    });
+    const carried = await screen.findByText("Önceki dönemden devreden");
+    expect(carried.closest("tr")?.textContent).toMatch(/500,00.TL borçlu/);
+  });
+
+  it.each([
+    [15, "Bekleyenler", 15],
+    // Of a kind fifty are read: the heading says that more wait.
+    [51, "Bekleyenler: 51 işten ilk 50 satır", 50],
+  ])(
+    "lists ten of %i that wait and brings the rest when asked",
+    async (many, heading, read) => {
+      const house = smallHotel({ program: PROGRAM });
+      const { id } = house.add("party.account", { name: "Mehmet Kaya" });
+      for (let index = 1; index <= many; index += 1)
+        house.call("messaging.task.add", {
+          of: { guest: id },
+          title: `Ara ${String(index)}`,
+          dueDate: DAY,
+        });
+      show(house, { view: "today" });
+      await screen.findByRole("heading", { name: heading });
+      const done = () => screen.getAllByRole("button", { name: "Yapıldı" });
+      expect(done()).toHaveLength(10);
+      press("Daha fazla göster");
+      expect(done()).toHaveLength(read);
+    }
+  );
 });

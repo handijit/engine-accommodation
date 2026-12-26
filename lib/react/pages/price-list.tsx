@@ -264,8 +264,8 @@ const PriceForm = ({
     }
   };
   /** Begins a contract's list with the house's own prices. */
-  const copyHouse = (): void =>
-    void act(async () => {
+  const copyHouse = (): Promise<void> =>
+    act(async () => {
       const own = await call<Tariff>("pricing.tariff.read");
       if (own.current === null) {
         toast.error("Genel fiyat listesi boş; önce Fiyatlar'dan yazın.");

@@ -1,6 +1,15 @@
 import { countedMovementSql, takesBackSql } from "@handijitcom/domain-treasury";
+import type { FilterValues } from "@handijitcom/report";
 
+type Range = { readonly from: string | null; readonly to: string | null };
 type Option = { readonly value: string; readonly label: string };
+
+/** The period a report is asked for; an open end is null. */
+const periodOf = (values: FilterValues): Range =>
+  (values["period"] ?? { from: null, to: null }) as Range;
+/** A day of the period, its ends given as `?1` and `?2`. */
+const within = (day: string): string =>
+  `${day} >= COALESCE(?1, '') AND ${day} <= COALESCE(?2, '9999')`;
 
 /** A choice column in the user's words. */
 const words = (column: string, options: readonly Option[]): string =>
@@ -34,4 +43,4 @@ const wayOf = (kind: string): string =>
     WHEN m.amount > 0 THEN 'in' ELSE 'out' END`;
 
 export type { Option };
-export { choices, MOVED, MOVED_KIND, wayOf, words };
+export { choices, MOVED, MOVED_KIND, periodOf, wayOf, within, words };

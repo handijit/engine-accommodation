@@ -72,6 +72,35 @@ it("refuses a rule that does not hold", () => {
   call("core.settings.save", save("sample.note", "x"));
 });
 
+it("finds a booking by its number and by its phone, however they are typed", () => {
+  const { book, call, standard, want } = smallHotel();
+  book([want(standard, 0, 1)], {
+    contactName: "Deniz Kaya",
+    phone: "0532 111 22 33",
+  });
+  const found = (text: string): number =>
+    call<{ rows: unknown[] }>("bookings.booking:list", { search: text }).rows
+      .length;
+  for (const text of [
+    "0532 111 22 33",
+    "05321112233",
+    "0090 532 111 22 33",
+    "+90 532 111 22 33",
+    "905321112233",
+    "532 111",
+    "0532",
+    "111 22 33",
+    "2233",
+    "RZ-000001",
+    "000001",
+    "deniz 2233",
+    "2233 deniz",
+  ])
+    expect({ text, found: found(text) }).toEqual({ text, found: 1 });
+  for (const text of ["0533 111 22 33", "2234", "RZ-000002", "deniz 2234"])
+    expect({ text, found: found(text) }).toEqual({ text, found: 0 });
+});
+
 it("finds a room, a guest and a booking from the top bar", () => {
   const { add, book, call, standard, want } = smallHotel();
   add("party.account", { name: "Deniz Kaya", phone: "0532 111 22 33" });

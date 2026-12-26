@@ -20,7 +20,6 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { GuestIdentity } from "@handijitcom/engine-accommodation";
 import {
-  Button,
   FormGrid,
   FormGridItem,
   formatPhone,
@@ -227,13 +226,14 @@ const OccupantsPage = ({
     label: string,
     item: { readonly output: string; readonly record: string }
   ): ReactElement => (
-    <Button
+    <WriteButton
+      isWrite={false}
       type="button"
       variant={UIVariant.SECONDARY}
-      onClick={() => void print(item)}
+      onClick={() => print(item)}
     >
       {label}
-    </Button>
+    </WriteButton>
   );
   const roomColumns = (
     actions: (row: BookingRoomRow) => ReactElement | null

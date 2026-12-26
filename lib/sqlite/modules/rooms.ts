@@ -16,7 +16,6 @@ import type { BoardCode, Take } from "@handijitcom/engine-accommodation";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
-  hasWord,
   operation,
   operationTable,
   tableRecord,
@@ -30,7 +29,7 @@ import { day, id, isStay, party, stayDays } from "../input";
 import { quoteStay } from "../quote";
 import type { QuoteRequest } from "../quote";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { roomHas, searchIn } from "../search";
+import { inText, roomHas, searchIn } from "../search";
 import type { AccommodationWorld } from "../world";
 
 /** Days a room was not one of the rooms on sale; `to` is the day it was opened again. */
@@ -240,8 +239,10 @@ const refuseTaken = (takes: readonly Take[], field: string): void => {
 };
 
 const blockRecord = (world: AccommodationWorld): RecordService => {
-  const text = searchIn([roomHas("t.room_id"), hasWord("t.search")]);
-  const service = tableRecord(world.data, {
+  const { clock, data, house } = world;
+  const blocks = createStore(data, ACCOMMODATION_TABLE.room_block);
+  const text = searchIn([roomHas("t.room_id"), inText("t.search")]);
+  const service = tableRecord(data, {
     table: ACCOMMODATION_TABLE.room_block,
     joins: "JOIN accommodation_room m ON m.id = t.room_id",
     select: `t.room_id AS room, t.starts_on AS starts_on, t.ends_on AS ends_on,
@@ -251,6 +252,16 @@ const blockRecord = (world: AccommodationWorld): RecordService => {
     filters: { ...text.filter, kind: "t.kind", room: "t.room_id" },
     write: ({ value, previous }) => {
       const room = value("room") as string;
+      if (
+        previous !== null &&
+        previous["room"] !== room &&
+        (previous["starts_on"] as string) < clock.today()
+      )
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Başlamış kaydın odası değişmez; bu kaydı silin, öteki oda için yenisini açın.",
+          "room"
+        );
       const days = {
         arrivalOn: value("starts_on") as string,
         departureOn: value("ends_on") as string,
@@ -259,7 +270,7 @@ const blockRecord = (world: AccommodationWorld): RecordService => {
         roomConflicts(
           room,
           { ...days, ...(previous === null ? {} : { except: previous.id }) },
-          world.house.planOf(days)
+          house.planOf(days)
         ),
         "room"
       );
@@ -272,7 +283,23 @@ const blockRecord = (world: AccommodationWorld): RecordService => {
       };
     },
   });
-  return { ...service, list: text.list(service.list) };
+  return {
+    ...service,
+    list: text.list(service.list),
+    // One that has begun ends today instead: the nights behind stay off sale.
+    remove: ({ id: block, version }, previous) => {
+      const today = clock.today();
+      if ((previous["starts_on"] as string) >= today)
+        service.remove({ id: block, version }, previous);
+      else if ((previous["ends_on"] as string) > today)
+        blocks.update(block, version, { ends_on: today });
+      else
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Bu kaydın geceleri geçti; geçmiş günlerde satış dışı olarak kalır."
+        );
+    },
+  };
 };
 
 /** What a stay costs with each board on sale; one without a price is left out. */

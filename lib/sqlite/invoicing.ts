@@ -10,6 +10,7 @@ import type { RecordServiceRow } from "@handijitcom/engine-kit";
 
 import { FOLIO } from "./folios";
 import type { Folios } from "./folios";
+import { ONE, PRICE_OF_KURUS } from "./money";
 import type { AccommodationWorld } from "./world";
 
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
@@ -17,8 +18,6 @@ const [SALES_INVOICE] = SALES_INVOICE_TYPES;
 const LODGING_TAX_CODE = "0059";
 /** GİB's code of a line sold without VAT that is no exemption. */
 const NO_VAT_REASON = "351";
-const ONE = 10_000;
-const PRICE_OF_KURUS = 100;
 
 type Drafted = { readonly id: string; readonly version: number };
 type Invoicing = {

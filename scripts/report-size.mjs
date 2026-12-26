@@ -5,11 +5,12 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // unminified with their comments (the consumer's bundler minifies). These are a whole engine's
 // sizes, each a little above what it measures, so it
 // catches another entry bundled in by a relative import or a peer copied into the build.
-// Measured 25.12.2026: index 27.2, sqlite 106.0, react 97.9 kB (merges taken back, booking with its
-// deposit, forms closed while read-only); 2 % is left for the gzip of the release machine.
+// Measured 26.12.2026: index 27.3, sqlite 108.2, react 98.0 kB (the reports of a past day stay as they
+// were: rooms, contracts and bookings deleted later, nights by nationality, blocks that have begun);
+// at least 1 % is left for the gzip of the release machine.
 const BUDGETS = {
   "build/index.mjs": 27_800,
-  "build/sqlite.mjs": 108_000,
+  "build/sqlite.mjs": 110_000,
   "build/react.mjs": 99_800,
   "build/testing.mjs": 5_000,
   "build/main.mjs": 3_000,

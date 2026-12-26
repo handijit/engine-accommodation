@@ -28,8 +28,6 @@ type Days = {
   readonly closedThrough: () => string | null;
   readonly isClosed: (day: string) => boolean;
   readonly previous: () => PreviousDay;
-  /** The day itself while it is open, otherwise today: where a correction of its rows goes. */
-  readonly openOr: (day: string) => string;
   /** The oldest day that is over and not closed; null when there is none. */
   readonly next: () => string | null;
   /** How many days wait to be closed. */
@@ -84,7 +82,6 @@ const createDays = ({
       // A house that closes no day has the night before until its guests have to leave.
       return { on, isOpen: isOn() || !isLate, why: null };
     },
-    openOr: (day) => (isClosed(day) ? today() : day),
     next,
     waiting: () => {
       const day = next();

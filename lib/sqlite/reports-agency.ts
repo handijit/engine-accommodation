@@ -1,13 +1,12 @@
 import type { FilterValues, ReportDefinition } from "@handijitcom/report";
 
 import { SOLD_UNTIL } from "./allotment";
-
-type Range = { readonly from: string | null; readonly to: string | null };
+import { periodOf, within } from "./report-parts";
 
 /**
  * What each contract sold of the nights of a period: at the price agreed, the agency's share of
  * it, and how much of its allotment was used. A booking given up is not in it, nor a night a guest
- * who left early was not charged for.
+ * who left early was not charged for. A contract deleted since is told by its name.
  */
 const agencySales = (): ReportDefinition => ({
   id: "agency-sales",
@@ -17,12 +16,7 @@ const agencySales = (): ReportDefinition => ({
     "Kontrat başına satılan gece, tutar, komisyon ve kontenjan kullanımı; tutarlar KDV dahil, konaklama vergisi hariçtir.",
   keywords: "acenta kontrat komisyon kontenjan voucher",
   source: (values: FilterValues) => {
-    const { from, to } = (values["period"] ?? {
-      from: null,
-      to: null,
-    }) as Range;
-    const within = (day: string): string =>
-      `${day} >= COALESCE(?1, '') AND ${day} <= COALESCE(?2, '9999')`;
+    const { from, to } = periodOf(values);
     return {
       sql: `WITH nights AS (SELECT b.contract_id AS contract_id, b.id AS booking_id,
             json_extract(n.value, '$.amount') AS amount, b.commission_pct AS share,
@@ -50,7 +44,7 @@ const agencySales = (): ReportDefinition => ({
         FROM accommodation_agency_contract c JOIN party_account ca ON ca.id = c.account_id
         JOIN party_contact cc ON cc.id = ca.contact_id LEFT JOIN sold s ON s.contract_id = c.id
         LEFT JOIN given g ON g.contract_id = c.id
-        WHERE c.deleted_at IS NULL AND (s.nights > 0 OR g.rooms > 0)`,
+        WHERE s.nights > 0 OR g.rooms > 0`,
       params: [from, to],
     };
   },

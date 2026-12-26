@@ -1,8 +1,12 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { ContentCard, Page, PatternState } from "@handijitcom/app-kit/react";
+import {
+  ContentCard,
+  Page,
+  PatternState,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
-  Button,
   DataTable,
   FormGrid,
   FormGridItem,
@@ -95,13 +99,14 @@ const ChannelClosePage = (): ReactElement => {
                 srLabel: "İşlemler",
                 isPrintHidden: true,
                 render: (row) => (
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     aria-label={`${row.name}: takvim dosyası`}
                     onClick={() =>
-                      void saveFile({
+                      saveFile({
                         channel: "channels.ics.export",
                         input: { roomType: row.id },
                         title: "Takvim dosyasını kaydedin",
@@ -109,7 +114,7 @@ const ChannelClosePage = (): ReactElement => {
                     }
                   >
                     Takvim dosyası
-                  </Button>
+                  </WriteButton>
                 ),
               },
             ])}

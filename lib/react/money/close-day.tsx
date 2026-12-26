@@ -444,7 +444,7 @@ const ClosedDaysPage = (): ReactElement => {
         rows={rows}
         getRowKey={(row) => row.id}
         onRowActivate={(row) =>
-          void print({ output: "audit-report", record: row.id })
+          print({ output: "audit-report", record: row.id })
         }
         columns={readOnlyAs("final", [
           {

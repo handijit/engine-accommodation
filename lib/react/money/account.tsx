@@ -109,8 +109,8 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   const standing = (detail?.lines ?? []).filter(({ isStanding }) => isStanding);
   const [invoice] = detail?.invoices ?? [];
   const toInvoice = (to: string): void => land({ view: "invoice", id: to });
-  const draft = (): void =>
-    void act(async () => {
+  const draft = (): Promise<void> =>
+    act(async () => {
       const { id: made } = await call<{ id: string }>("billing.invoice.draft", {
         folio: id,
       });
@@ -137,7 +137,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   /** The one thing that comes next, by where the account stands. */
   const nextStep = (): {
     label: string;
-    onClick: () => void;
+    onClick: () => void | Promise<void>;
     isWrite: boolean;
   } | null => {
     if (row === null || detail === null) return null;
@@ -205,7 +205,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                   id: "print",
                   label: "Dökümü yazdır",
                   onSelect: () =>
-                    void print({ output: "folio-statement", record: id }),
+                    print({ output: "folio-statement", record: id }),
                 },
                 ...(row.is_closed
                   ? [

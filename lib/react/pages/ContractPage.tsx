@@ -70,8 +70,8 @@ const ContractPage = ({
   };
   const show = (next: string): void =>
     navigation.replace({ view: "contract", id, tab: next });
-  const activate = (): void =>
-    void act(async () => {
+  const activate = (): Promise<void> =>
+    act(async () => {
       await call("agency.contract.activate", { contract: id });
       toast.success("Kontrat yürürlükte; rezervasyonda seçebilirsiniz.");
       changed();
@@ -140,7 +140,7 @@ const ContractPage = ({
                   id: "print",
                   label: "Özeti yazdır",
                   onSelect: () =>
-                    void print({ output: "contract-summary", record: id }),
+                    print({ output: "contract-summary", record: id }),
                 },
                 ...(row.state === "ended"
                   ? [

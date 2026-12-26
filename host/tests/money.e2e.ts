@@ -152,7 +152,6 @@ test("the money of a day", async () => {
       .getByLabel(/Sayılan tutar/)
       .first()
       .fill("1000");
-    await button(page, "İleri").click();
     await page
       .getByLabel(/Fark nedeni/)
       .first()

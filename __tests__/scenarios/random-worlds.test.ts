@@ -732,6 +732,31 @@ const INVARIANTS: readonly {
     },
   },
   {
+    name: "the day end expects of the cards what was taken since the last count",
+    check: (world) => {
+      const open = readAll<Id & { account_id: string }>(
+        world,
+        "SELECT id, account_id FROM treasury_session WHERE status = 'open' AND deleted_at IS NULL"
+      );
+      if (open.length === 0) return;
+      const { tills } = world.host.call<{
+        tills: readonly { comparisons: readonly { expected: number }[] }[];
+      }>("treasury.session.read", {});
+      const [{ taken }] = readAll<{ taken: number }>(
+        world,
+        `SELECT COALESCE(SUM(m.amount), 0) AS taken FROM treasury_movement m, treasury_account a,
+           (SELECT COALESCE(MAX(closed_at), '') AS at, COALESCE(MAX(closing_date), '') AS day FROM treasury_session
+             WHERE account_id = '${(open[0] as { account_id: string }).account_id}' AND deleted_at IS NULL) c
+         WHERE a.id = m.account_id AND a.kind = 'pos' AND m.date >= c.day AND m.created_at > c.at`
+      ) as [{ taken: number }];
+      expect(
+        tills.flatMap(({ comparisons }) =>
+          comparisons.map(({ expected }) => expected)
+        )
+      ).toEqual(taken === 0 ? [] : [taken]);
+    },
+  },
+  {
     // Section 3.4/1.
     name: "no room has two on one night",
     check: (world) => {

@@ -34,6 +34,8 @@ type Cell = {
 };
 type Night = {
   readonly on: string;
+  /** Behind today: what was kept on it stays as it was. */
+  readonly isOver: boolean;
   readonly isReleased: boolean;
   readonly cells: readonly Cell[];
 };
@@ -149,6 +151,7 @@ const Allotment = ({
               isNumeric: true,
               edit: numberCell<Night>({
                 min: 0,
+                canEdit: ({ isOver }) => !isOver,
                 value: (night) => night.cells[index]?.rooms ?? null,
                 onSave: (night, rooms) =>
                   saveCell(async () => {

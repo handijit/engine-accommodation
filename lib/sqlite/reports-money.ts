@@ -7,15 +7,19 @@ import {
   PAYMENT_WAYS,
 } from "@handijitcom/engine-accommodation";
 import type { Season } from "@handijitcom/engine-accommodation";
-import type { FilterValues, ReportDefinition } from "@handijitcom/report";
+import type { ReportDefinition } from "@handijitcom/report";
 
 import { LEFT } from "./modules/folio";
-import { choices, MOVED, MOVED_KIND, wayOf, words } from "./report-parts";
+import {
+  choices,
+  MOVED,
+  MOVED_KIND,
+  periodOf,
+  wayOf,
+  within,
+  words,
+} from "./report-parts";
 import type { AccommodationWorld } from "./world";
-
-type Range = { readonly from: string | null; readonly to: string | null };
-const periodOf = (values: FilterValues): Range =>
-  (values["period"] ?? { from: null, to: null }) as Range;
 
 const ABOUT = [
   { value: "room", label: "Oda ücreti" },
@@ -62,7 +66,7 @@ const income = (): ReportDefinition => ({
     return {
       sql: `WITH added AS MATERIALIZED (SELECT ${unit} AS ${isByAccount ? "folio_id" : "day"}, about, SUM(amount) AS amount
           FROM accommodation_folio_line WHERE about <> 'money'
-            AND business_date >= COALESCE(?1, '') AND business_date <= COALESCE(?2, '9999')
+            AND ${within("business_date")}
           GROUP BY ${unit}, about)
         SELECT ${key} AS id, ${label} AS name, ${sum("'room','room_discount'")} AS room,
           ${sum("'extra','extra_discount'")} AS extra, ${sum("'lodging_tax'")} AS tax,
@@ -125,7 +129,7 @@ const collections = (): ReportDefinition => ({
             FROM treasury_movement m
             WHERE ${MOVED}
               AND m.kind IN (${MOVEMENT_KINDS.map(({ value }) => `'${value}'`).join(",")})
-              AND m.date >= COALESCE(?1, '') AND m.date <= COALESCE(?2, '9999')) x
+              AND ${within("m.date")}) x
         GROUP BY x.date, x.kind, x.method`,
       params: [from, to],
     };
@@ -230,21 +234,23 @@ const seasons = ({
       nameOf.get(seasonOn(ranges, day) ?? "") ?? "Sezon dışı",
     ]);
     return {
-      sql: `WITH days AS (SELECT json_extract(value, '$[0]') AS day, json_extract(value, '$[1]') AS season
+      // Each day is added up by itself, from the lines' index alone, and then told its season.
+      sql: `WITH days AS MATERIALIZED (SELECT json_extract(value, '$[0]') AS day, json_extract(value, '$[1]') AS season
             FROM json_each(?1)),
           moved AS (
-            SELECT d.season AS season, SUM(l.kind = 'room' AND l.reverses_id IS NULL) AS nights,
+            SELECT l.business_date AS day, SUM(l.kind = 'room' AND l.reverses_id IS NULL) AS nights,
               SUM(l.amount) AS income, 0 AS expense
-            FROM days d CROSS JOIN accommodation_folio_line l
-            WHERE l.business_date = d.day AND l.about <> 'money' GROUP BY d.day
+            FROM accommodation_folio_line l
+            WHERE l.business_date >= ?2 AND l.business_date <= ?3 AND l.about <> 'money' GROUP BY l.business_date
             UNION ALL
-            SELECT d.season, 0, CASE WHEN ${MOVED_KIND} = 'income' THEN m.amount ELSE 0 END,
-              CASE WHEN ${MOVED_KIND} = 'expense' THEN -m.amount ELSE 0 END
-            FROM days d CROSS JOIN treasury_movement m WHERE m.date = d.day
-              AND m.kind IN ('income','expense','adjustment') AND ${MOVED})
-        SELECT season AS id, season, SUM(nights) AS nights, SUM(income) AS income,
-          SUM(expense) AS expense, SUM(income) - SUM(expense) AS net FROM moved GROUP BY season`,
-      params: [JSON.stringify(days)],
+            SELECT m.date, 0, SUM(CASE WHEN ${MOVED_KIND} = 'income' THEN m.amount ELSE 0 END),
+              SUM(CASE WHEN ${MOVED_KIND} = 'expense' THEN -m.amount ELSE 0 END)
+            FROM treasury_movement m WHERE m.date >= ?2 AND m.date <= ?3
+              AND m.kind IN ('income','expense','adjustment') AND ${MOVED} GROUP BY m.date)
+        SELECT d.season AS id, d.season AS season, SUM(x.nights) AS nights, SUM(x.income) AS income,
+          SUM(x.expense) AS expense, SUM(x.income) - SUM(x.expense) AS net
+        FROM moved x JOIN days d ON d.day = x.day GROUP BY d.season`,
+      params: [JSON.stringify(days), first, last],
     };
   },
   rowKey: "id",

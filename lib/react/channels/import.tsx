@@ -1,5 +1,10 @@
 import { formatDay } from "@handijitcom/app-kit";
-import { ContentCard, Wizard, useOnScreen } from "@handijitcom/app-kit/react";
+import {
+  ContentCard,
+  Wizard,
+  useOnScreen,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
 import {
   readAll,
   useEngine,
@@ -19,7 +24,6 @@ import type {
 } from "@handijitcom/engine-accommodation";
 import {
   Alert,
-  Button,
   ChipGroup,
   DataTable,
   Field,
@@ -297,7 +301,8 @@ const ImportForm = ({
             <Field label="Dosya" isRequired error={errors["file"]}>
               {({ id }) => (
                 <span className="accommodation-row-actions">
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     id={id}
                     type="button"
                     variant={UIVariant.SECONDARY}
@@ -305,17 +310,18 @@ const ImportForm = ({
                     aria-label={
                       sheet === null ? "Dosya seç" : "Başka dosya seç"
                     }
-                    onClick={() => void pickFile()}
+                    onClick={() => pickFile()}
                   >
                     {sheet === null ? "Dosya seç" : "Başka dosya seç"}
-                  </Button>
-                  <Button
+                  </WriteButton>
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.SECONDARY}
-                    onClick={() => void pickCalendar()}
+                    onClick={() => pickCalendar()}
                   >
                     Takvim dosyası seç
-                  </Button>
+                  </WriteButton>
                   {sheet !== null && (
                     <span>{`${sheet.fileName}, ${String(sheet.rows.length)} satır`}</span>
                   )}

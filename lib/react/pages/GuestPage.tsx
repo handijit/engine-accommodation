@@ -213,8 +213,7 @@ const GuestPage = ({
           {
             id: "privacy",
             label: "Aydınlatma metnini yazdır",
-            onSelect: () =>
-              void print({ output: "privacy-notice", record: id }),
+            onSelect: () => print({ output: "privacy-notice", record: id }),
           },
           {
             id: "merge",
@@ -495,10 +494,10 @@ const AccountTab = ({
   const [range, setRange] = useState<StatementRange>(firstRange);
   const statement = useLoad(
     () =>
-      call<{ rows: readonly StatementLine[] }>("party.account.statement", {
-        guest,
-        ...range,
-      }),
+      call<{ opening: number; rows: readonly StatementLine[] }>(
+        "party.account.statement",
+        { guest, ...range }
+      ),
     [guest, range.from, range.to]
   );
   const item = {
@@ -515,10 +514,11 @@ const AccountTab = ({
           ...line,
           document: { label: line.label },
         }))}
+        opening={statement.data?.opening ?? 0}
         range={range}
         onRangeChange={setRange}
-        onPrint={() => void print(item)}
-        onExport={() => void excel(item)}
+        onPrint={() => print(item)}
+        onExport={() => excel(item)}
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}

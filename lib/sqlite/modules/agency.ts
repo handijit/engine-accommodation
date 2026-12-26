@@ -10,7 +10,6 @@ import {
 } from "@handijitcom/engine-accommodation";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
-  hasWord,
   operation,
   operationTable,
   tableRecord,
@@ -24,7 +23,8 @@ import { needContract } from "../contracts";
 import type { Contract } from "../contracts";
 import { day, id, version } from "../input";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { searchIn } from "../search";
+import { inText, searchIn } from "../search";
+import type { Place } from "../search";
 import type { AccommodationWorld } from "../world";
 import { priceList } from "./pricing";
 
@@ -35,10 +35,12 @@ const AGENCY_NAME = `JOIN party_account ca ON ca.id = c.account_id JOIN party_co
 const contractTitle = (alias: string): string =>
   `cc.name || ' · ' || ${alias}.name`;
 /** A contract is found by its own number and name, and by its agency's card. */
-const CONTRACT_SEARCH = [
-  hasWord("t.search"),
-  `t.account_id IN (SELECT sa.id FROM party_account sa JOIN party_contact sc ON sc.id = sa.contact_id
-    WHERE ${hasWord("sc.search")})`,
+const CONTRACT_SEARCH: readonly Place[] = [
+  inText("t.search"),
+  (
+    has
+  ) => `t.account_id IN (SELECT sa.id FROM party_account sa JOIN party_contact sc ON sc.id = sa.contact_id
+    WHERE ${has("sc.search")})`,
 ];
 const stateSql = (today: string): string =>
   `(CASE WHEN t.status = 'active' AND t.ends_on < '${today}' THEN 'expired' ELSE t.status END)`;
@@ -125,9 +127,10 @@ const contractRecord = (world: AccommodationWorld): RecordService => {
         );
     },
     removed: (row) => {
+      // What was kept for it on the nights behind stays: a past month reads as it did.
       for (const night of allotments.list({
-        where: "contract_id = ?",
-        params: [row.id],
+        where: "contract_id = ? AND day >= ?",
+        params: [row.id, clock.today()],
       }))
         allotments.remove(night["id"] as string, night["version"] as number);
     },
@@ -277,6 +280,15 @@ const agencyModule = (world: AccommodationWorld): OperationTable => {
                 "Kontratın günleri dışında.",
                 field
               );
+          const today = clock.today();
+          if (to < today)
+            throw accommodationError(
+              "WRONG_STATUS",
+              "Geçmiş gecelerin kontenjanı değişmez.",
+              "to"
+            );
+          // Of a range that began before today, only the nights ahead are written.
+          const first = from < today ? today : from;
           const { count } = roomsOf.get(roomType) as { count: number };
           if (rooms !== null && rooms > count)
             throw accommodationError(
@@ -291,13 +303,13 @@ const agencyModule = (world: AccommodationWorld): OperationTable => {
               .list({
                 where:
                   "contract_id = ? AND room_type_id = ? AND day BETWEEN ? AND ?",
-                params: [contract, roomType, from, to],
+                params: [contract, roomType, first, to],
               })
               .map((row) => [row["day"] as string, row])
           );
           let changed = 0;
           for (const on of nightsOf({
-            arrivalOn: from,
+            arrivalOn: first,
             departureOn: addDays(to, 1),
           })) {
             const row = known.get(on);
@@ -369,6 +381,8 @@ const agencyModule = (world: AccommodationWorld): OperationTable => {
               .filter((on) => on >= startsOn && on <= endsOn)
               .map((on) => ({
                 on,
+                /** Its numbers do not change any more. */
+                isOver: on < clock.today(),
                 /** What was not sold went back to the house on this day. */
                 isReleased: on <= addDays(clock.today(), releaseDays),
                 cells: types.map(({ id: type }) => ({
