@@ -6,7 +6,7 @@ import { Button, ChipGroup, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { labelIn, plusDays } from "../kit";
+import { act, labelIn, plusDays } from "../kit";
 import type { BookingStart, Route } from "../routes";
 import { AskDialog } from "./ask";
 import { useHouse } from "./house";
@@ -234,7 +234,7 @@ const CalendarPage = ({
               navigation.navigate({ view: "booking", id: item.record });
           }}
           onEventChange={({ id, start, end, resourceId }) =>
-            void move(id, start, end, resourceId)
+            void act(() => move(id, start, end, resourceId))
           }
           onSlotSelect={({ start, resourceId }) => {
             const room = rooms.find(({ id }) => id === resourceId);

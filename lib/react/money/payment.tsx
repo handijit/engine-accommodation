@@ -109,11 +109,12 @@ const PaymentDialog = ({
           })}
       size="compact"
       testId="payment-dialog"
+      reads={[load]}
     >
       <PatternState
-        isLoading={payment === null}
-        error={load.error}
-        onRetry={load.reload}
+        // A read that failed is said by the dialog, with the way to try again.
+        isLoading={payment === null && load.error === null}
+        error={null}
       >
         {payment !== null && (
           <FormGrid>

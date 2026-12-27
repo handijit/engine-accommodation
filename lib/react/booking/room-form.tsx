@@ -1,5 +1,6 @@
 import { PatternState } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import { Alert, FormGrid, FormGridItem } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 
@@ -23,7 +24,9 @@ type RoomDraft = StayDraft & {
 };
 type Choices = {
   readonly types: readonly TypePlace[];
-  readonly rooms: readonly { readonly id: string; readonly title: string }[];
+  /** Null while they are read for the days and the type before the last change. */
+  readonly rooms:
+    readonly { readonly id: string; readonly title: string }[] | null;
 };
 
 /** What a booking is sold by: an agency's contract, as of the day it was booked on. */
@@ -41,8 +44,8 @@ const useRoomChoices = (
 ): {
   readonly data: Choices | null;
   readonly error: string | null;
-  /** What is shown is of the days before the last change. */
-  readonly isLoading: boolean;
+  /** What a form drawn from them waits for. */
+  readonly reads: readonly Load<unknown>[];
 } => {
   const { call } = useEngine();
   const asked = askedOf(draft);
@@ -61,7 +64,7 @@ const useRoomChoices = (
     () =>
       asked === null || draft.givenType === null
         ? Promise.resolve([])
-        : call<Choices["rooms"]>("rooms.free", {
+        : call<NonNullable<Choices["rooms"]>>("rooms.free", {
             arrivalOn: asked.arrivalOn,
             departureOn: asked.departureOn,
             roomType: draft.givenType,
@@ -73,9 +76,9 @@ const useRoomChoices = (
     data:
       types.data === null
         ? null
-        : { types: types.data, rooms: rooms.data ?? [] },
+        : { types: types.data, rooms: rooms.isLoading ? null : rooms.data },
     error: types.error ?? rooms.error,
-    isLoading: types.isLoading,
+    reads: [types, rooms],
   };
 };
 
@@ -156,6 +159,10 @@ const RoomFields = ({
 }): ReactElement => {
   const type = choices.types.find(({ id }) => id === draft.roomType);
   const isAgreed = draft.total !== null && draft.total !== price;
+  const rooms = choices.rooms ?? [];
+  // A room chosen for other days is said, not hidden: it is what would be saved.
+  const isRoomListed =
+    draft.room === null || rooms.some(({ id }) => id === draft.room);
   return (
     <FormGrid>
       <FormGridItem span={6}>
@@ -223,10 +230,21 @@ const RoomFields = ({
               label="Oda"
               options={[
                 { value: "", label: "Sonra atanacak" },
-                ...choices.rooms.map(({ id, title }) => ({
+                ...rooms.map(({ id, title }) => ({
                   value: id,
                   label: title,
                 })),
+                ...(isRoomListed
+                  ? []
+                  : [
+                      {
+                        value: draft.room as string,
+                        label:
+                          choices.rooms === null
+                            ? "Oda okunuyor"
+                            : "Seçilen oda bu tarihlerde boş değil",
+                      },
+                    ]),
               ]}
               value={draft.room ?? ""}
               error={errors["room"]}

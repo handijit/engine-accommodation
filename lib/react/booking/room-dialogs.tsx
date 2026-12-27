@@ -156,11 +156,16 @@ const RoomDialog = ({
       }}
       size="standard"
       testId="room-dialog"
+      reads={[...choices.reads, agreed]}
     >
       <FormGrid>
         <StayFields stay={draft} errors={errors} onChange={set} />
       </FormGrid>
-      <WhenRead isReady={choices.data !== null} error={choices.error}>
+      {/* A read that failed is said by the dialog, with the way to try again. */}
+      <WhenRead
+        isReady={choices.data !== null || choices.error !== null}
+        error={null}
+      >
         {choices.data !== null && (
           <RoomFields
             draft={draft}
@@ -365,7 +370,7 @@ const AssignDialog = ({
       isDirty={picked !== null}
       isSubmitDisabled={chosen === null}
       submitDisabledReason="Bu tarihlerde bu tipten boş oda yok."
-      error={save.error ?? free.error}
+      error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
           call("bookings.assignRoom", { bookingRoom: room.id, room: chosen })
@@ -376,6 +381,7 @@ const AssignDialog = ({
       }}
       size="compact"
       testId="assign-dialog"
+      reads={[free]}
     >
       <FormGrid>
         <FormGridItem span={12}>
@@ -434,7 +440,7 @@ const MoveDialog = ({
       submitLabel="Odayı değiştir"
       isSubmitting={save.isSaving}
       isDirty={to !== null || reason !== ""}
-      error={save.error ?? rooms.error}
+      error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>
@@ -459,6 +465,7 @@ const MoveDialog = ({
       }}
       size="compact"
       testId="move-dialog"
+      reads={[rooms]}
     >
       <FormGrid>
         <FormGridItem span={12}>
@@ -541,7 +548,7 @@ const AutoAssignDialog = ({
       isSubmitting={save.isSaving}
       isSubmitDisabled={given.length === 0}
       submitDisabledReason="Atanacak oda yok."
-      error={save.error ?? found.error}
+      error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
           call("bookings.autoAssign", {
@@ -557,6 +564,7 @@ const AutoAssignDialog = ({
       }}
       size="standard"
       testId="auto-assign-dialog"
+      reads={[found]}
     >
       {given.length < rows.length && (
         <Alert tone="warning">

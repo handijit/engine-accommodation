@@ -1,5 +1,6 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import {
   readAll,
   useEngine,
@@ -32,8 +33,11 @@ type DialogProps = {
   readonly onSaved: () => void;
 };
 
-/** The staff who keep the rooms; null while they are read. */
-const useKeepers = (): readonly Keeper[] | null => {
+/** The staff who keep the rooms (null while they are read), and the read a form waits for. */
+const useKeepers = (): {
+  readonly keepers: readonly Keeper[] | null;
+  readonly read: FormRead;
+} => {
   const { call } = useEngine();
   const load = useLoad(
     () =>
@@ -44,9 +48,10 @@ const useKeepers = (): readonly Keeper[] | null => {
       ),
     []
   );
-  return load.data === null
-    ? null
-    : load.data.filter(({ title }) => title === ROOM_KEEPER);
+  return {
+    keepers: load.data?.filter(({ title }) => title === ROOM_KEEPER) ?? null,
+    read: load,
+  };
 };
 
 /** What comes after a state when all goes well; a clean room stays so until somebody says else. */
@@ -83,7 +88,7 @@ const RoomDialog = ({
   readonly to?: RoomState | undefined;
 }): ReactElement => {
   const { call } = useEngine();
-  const keepers = useKeepers();
+  const { keepers, read } = useKeepers();
   const [first] = useState({
     state: to ?? NEXT[room.state],
     staff: room.staff ?? "",
@@ -136,6 +141,7 @@ const RoomDialog = ({
       }}
       size="compact"
       testId="room-state"
+      reads={[read]}
     >
       <FormGrid>
         <FormGridItem span={12}>

@@ -12,6 +12,7 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import {
   Alert,
   DataTable,
@@ -200,6 +201,7 @@ const CloseDayForm = ({
   till,
   onNext,
   onStale,
+  loads,
 }: {
   readonly read: DayToClose;
   /** The till to count with the day; null when it was counted. */
@@ -208,6 +210,8 @@ const CloseDayForm = ({
   readonly onNext: () => void;
   /** Refused: money may have moved since, so the day is read again. */
   readonly onStale: () => void;
+  /** The day and its till, read again after either. */
+  readonly loads: readonly Load<unknown>[];
 }): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
@@ -279,6 +283,7 @@ const CloseDayForm = ({
     <NewRecordPage
       title={`Günü kapat · ${shown}`}
       testId="close-day"
+      reads={[...loads, staff]}
       isDirty={keeper !== null || count !== NOT_COUNTED}
       onCancel={() => navigation.navigate({ view: "today" })}
       validate={validate}
@@ -499,6 +504,7 @@ const CloseDay = (): ReactElement => {
           till={load.data?.till ?? null}
           onNext={load.reload}
           onStale={load.reload}
+          loads={[load]}
         />
       )}
     </PatternState>

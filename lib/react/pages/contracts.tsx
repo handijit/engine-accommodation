@@ -1,4 +1,5 @@
 import { formatDay, formatPct } from "@handijitcom/app-kit";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
   readAll,
@@ -186,6 +187,8 @@ const useContracts = (
 ): {
   readonly rows: readonly Contract[];
   readonly options: readonly Option[];
+  /** What a form drawn from them waits for. */
+  readonly read: FormRead;
 } => {
   const { call } = useEngine();
   const load = useLoad(
@@ -201,6 +204,7 @@ const useContracts = (
   return {
     rows,
     options: rows.map(({ id, title }) => ({ value: id, label: title })),
+    read: load,
   };
 };
 

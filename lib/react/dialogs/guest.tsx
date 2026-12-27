@@ -216,6 +216,7 @@ const MergeDialog = ({
       }}
       size="standard"
       testId="merge-dialog"
+      reads={[found]}
     >
       <FormGrid>
         <FormGridItem span={12}>

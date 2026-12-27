@@ -6,6 +6,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import {
   identityIssues,
   nightCount,
@@ -69,7 +70,13 @@ type CheckIn = {
   readonly last: Omit<GuestIdentity, "isWithParent"> | null;
 };
 
-const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
+const CheckInForm = ({
+  read,
+  load,
+}: {
+  readonly read: CheckIn;
+  readonly load: Load<CheckIn>;
+}): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const { bookingRoom: row, guest, last, people, states } = read;
@@ -164,6 +171,7 @@ const CheckInForm = ({ read }: { readonly read: CheckIn }): ReactElement => {
     <NewRecordPage
       title={`Giriş yap · ${read.contactName}`}
       testId="check-in"
+      reads={[load]}
       isDirty={draft !== first}
       onCancel={() => navigation.navigate({ view: "booking", id: row.booking })}
       validate={validate}
@@ -330,7 +338,7 @@ const CheckInPage = ({ id }: { readonly id: string }): ReactElement => {
       error={load.error}
       onRetry={load.reload}
     >
-      {load.data !== null && <CheckInForm read={load.data} />}
+      {load.data !== null && <CheckInForm read={load.data} load={load} />}
     </PatternState>
   );
 };

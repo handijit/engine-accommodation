@@ -3,7 +3,7 @@ import {
   useNavigation,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
-import type { PaymentMethod } from "@handijitcom/app-kit/react";
+import type { FormRead, PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { CHANNELS, SEGMENTS } from "@handijitcom/engine-accommodation";
 import {
@@ -16,7 +16,7 @@ import {
   toast,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   ChoiceField,
@@ -77,6 +77,38 @@ type GuestFacts = {
   readonly email: string | null;
 };
 
+/** The fields a guest's card fills: what is typed by hand stays, the rest follows the guest. */
+type Filled = Pick<Draft, "contactName" | "email" | "phone">;
+const GUEST_FIELDS: ReadonlySet<string> = new Set([
+  "contactName",
+  "email",
+  "guest",
+  "phone",
+]);
+const NOTHING_FILLED: Filled = { contactName: "", email: "", phone: "" };
+const filledBy = (card: GuestFacts | null): Filled =>
+  card === null
+    ? NOTHING_FILLED
+    : {
+        contactName: card.name,
+        phone: card.phone ?? "",
+        email: card.email ?? "",
+      };
+const refill = (draft: Draft, before: Filled, after: Filled): Filled => ({
+  contactName:
+    draft.contactName === before.contactName || draft.contactName === ""
+      ? after.contactName
+      : draft.contactName,
+  phone:
+    draft.phone === before.phone || draft.phone === ""
+      ? after.phone
+      : draft.phone,
+  email:
+    draft.email === before.email || draft.email === ""
+      ? after.email
+      : draft.email,
+});
+
 type Saved = { readonly id: string; readonly code: string };
 
 /** The fields of the closed section: a problem of one opens it. */
@@ -114,9 +146,7 @@ const firstDraft = (
   overbookReason: "",
   count: 1,
   contract: start?.contract ?? null,
-  contactName: card?.name ?? "",
-  phone: card?.phone ?? "",
-  email: card?.email ?? "",
+  ...filledBy(card),
   guest: card === null ? null : { id: card.id, name: card.name },
   channel: start?.contract === undefined ? "phone" : "agency",
   voucherNo: "",
@@ -146,6 +176,16 @@ const BookingForm = ({
   const say = usePaper();
   const [initial] = useState(() => firstDraft(start, house, card));
   const [written, setDraft] = useState(initial);
+  /** What the chosen guest's card filled in, and whose card is being read. */
+  const filled = useRef(filledBy(card));
+  const asking = useRef<string | null>(null);
+  const [isCardRead, setCardRead] = useState(true);
+  // A card that could not be read holds nothing: the name and the phone are typed by hand.
+  const guestCard: FormRead = {
+    isLoading: !isCardRead,
+    error: null,
+    reload: () => undefined,
+  };
   const [isBoardChosen, setBoardChosen] = useState(start?.board !== undefined);
   const [errors, setErrors] = useState<Errors>({});
   const set = (patch: Partial<Draft>): void => {
@@ -198,8 +238,6 @@ const BookingForm = ({
   );
   const tax = (quote.data?.lodgingTax ?? 0) * draft.count;
   const validate = (): string | null => {
-    // The price on the page is still the one of the days before the last change.
-    if (choices.isLoading) return "Fiyat yenileniyor; birazdan yeniden basın.";
     const found: Errors = {
       ...stayIssues(draft),
       ...roomIssues(draft, house, price),
@@ -221,19 +259,40 @@ const BookingForm = ({
       : "İşaretli alanları doldurun.";
   };
   const pickGuest = (guest: Named | null): void => {
-    set({ guest });
-    if (guest === null) return;
-    void call<GuestFacts>("party.account:get", guest.id).then(
-      (card) =>
-        setDraft((kept) => ({
-          ...kept,
-          contactName: kept.contactName || card.name,
-          phone: kept.phone || (card.phone ?? ""),
-          email: kept.email || (card.email ?? ""),
-        })),
-      // The guest is chosen; only the name and the phone are typed by hand.
-      () => undefined
+    const before = filled.current;
+    filled.current = NOTHING_FILLED;
+    asking.current = guest?.id ?? null;
+    setCardRead(guest === null);
+    setDraft((kept) => ({
+      ...kept,
+      guest,
+      ...refill(kept, before, NOTHING_FILLED),
+    }));
+    setErrors((kept) =>
+      Object.fromEntries(
+        Object.entries(kept).filter(([field]) => !GUEST_FIELDS.has(field))
+      )
     );
+    if (guest === null) return;
+    // Another guest may be chosen before this one's card is read.
+    const isAsked = (): boolean => asking.current === guest.id;
+    void call<GuestFacts>("party.account:get", guest.id)
+      .then(
+        (read) => {
+          if (!isAsked()) return;
+          const after = filledBy(read);
+          filled.current = after;
+          setDraft((kept) => ({
+            ...kept,
+            ...refill(kept, NOTHING_FILLED, after),
+          }));
+        },
+        // The guest is chosen; only the name and the phone are typed by hand.
+        () => undefined
+      )
+      .finally(() => {
+        if (isAsked()) setCardRead(true);
+      });
   };
 
   const save = async (): Promise<void> => {
@@ -292,6 +351,7 @@ const BookingForm = ({
     <NewRecordPage
       title="Yeni rezervasyon"
       testId="booking-new"
+      reads={[...choices.reads, quote, contracts.read, guestCard]}
       isDirty={written !== initial}
       onCancel={() => navigation.navigate({ view: "bookings" })}
       validate={validate}
@@ -438,7 +498,11 @@ const BookingForm = ({
           </FormGridItem>
         )}
       </FormGrid>
-      <WhenRead isReady={choices.data !== null} error={choices.error}>
+      {/* A read that failed is said by the page, with the way to try again. */}
+      <WhenRead
+        isReady={choices.data !== null || choices.error !== null}
+        error={null}
+      >
         {choices.data !== null && (
           <>
             <RoomFields

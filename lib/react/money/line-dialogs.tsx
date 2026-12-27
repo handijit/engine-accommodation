@@ -117,6 +117,7 @@ const PostDialog = ({
       }}
       size="compact"
       testId="post-dialog"
+      reads={[extras, days]}
     >
       <FormGrid>
         <FormGridItem span={12}>
@@ -386,6 +387,8 @@ const TransferDialog = ({
       Number(other.booking === account.booking) -
       Number(one.booking === account.booking)
   );
+  // One the search no longer lists is not seen, so nothing is moved to it.
+  const chosen = rows.find(({ id }) => id === to)?.id ?? null;
   return (
     <WriteFormDialog
       isOpen
@@ -394,11 +397,18 @@ const TransferDialog = ({
       description={chosenText(lines)}
       submitLabel="Taşı"
       isSubmitting={save.isSaving}
-      isDirty={to !== null}
+      isDirty={chosen !== null}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("folio.transfer", { lines: lines.map(({ id }) => id), to })
+        const isDone = await save.run(
+          () =>
+            call("folio.transfer", {
+              lines: lines.map(({ id }) => id),
+              to: chosen,
+            }),
+          chosen === null
+            ? [{ field: "to", message: "Taşınacak hesabı seçin." }]
+            : []
         );
         if (!isDone) return;
         toast.success("Hareketler taşındı.");
@@ -406,6 +416,7 @@ const TransferDialog = ({
       }}
       size="compact"
       testId="transfer-dialog"
+      reads={[found]}
     >
       <FormGrid>
         <FormGridItem span={12}>
@@ -426,7 +437,7 @@ const TransferDialog = ({
                 .filter(Boolean)
                 .join(" · "),
             }))}
-            value={rows.some(({ id }) => id === to) ? to : null}
+            value={chosen}
             onChange={setTo}
             error={save.fieldError("to")}
             hint={

@@ -335,6 +335,7 @@ const ImportForm = ({
     {
       id: "columns",
       label: "Eşleştirme",
+      reads: [read],
       validate: () =>
         check(
           Object.fromEntries(
@@ -343,9 +344,7 @@ const ImportForm = ({
               `“${label}” sütununu seçin.`,
             ])
           )
-        ) ??
-        read.error ??
-        (preview === null ? "Liste okunuyor; birazdan yeniden deneyin." : null),
+        ),
       render: () => (
         <>
           {(preview?.roomNames.length ?? 0) > 0 && (
@@ -417,6 +416,7 @@ const ImportForm = ({
     {
       id: "rows",
       label: "Rezervasyonlar",
+      reads: [read],
       validate: () =>
         picked.length === 0
           ? "Alınacak rezervasyon seçilmedi."
@@ -542,6 +542,7 @@ const ImportForm = ({
       onFinish={finish}
       onCancel={() => land({ view: "bookings", tab: "channels" })}
       testId="channel-import"
+      reads={[read]}
     />
   );
 };

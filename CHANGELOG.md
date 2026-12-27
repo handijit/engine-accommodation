@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-27
+
+### Fixed
+
+- Nothing is saved from what is still on its way: every dialog and page waits for what it is drawn from and says
+  "Bilgiler okunuyor."; what could not be read is said there with "Yeniden dene" (app-kit 8.27).
+- "Yeni rezervasyon": another guest chosen brings their own name, phone and e-mail; the last guest's stayed. What was
+  typed by hand stays.
+- A room chosen before the days changed is said to be taken then ("Seçilen oda bu tarihlerde boş değil"); it was
+  kept without a word and refused only when saved.
+- "Başka hesaba taşı" writes to no account that is no longer in the list; another search kept the last one.
+- A reservation dropped on the calendar where it cannot stand says why.
+
+### Changed
+
+- Needs app-kit 8.27, config 1.10, domain-treasury 3.18.3 and domain-employee 1.8.1 (its migration step 5).
+
 ## [1.0.4] - 2026-12-27
 
 ### Fixed

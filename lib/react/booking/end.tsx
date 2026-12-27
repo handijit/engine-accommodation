@@ -53,10 +53,8 @@ const EndDialog = ({
       submitLabel={isNoShow ? "Gelmedi yaz" : "İptal et"}
       cancelLabel="Kapat"
       isSubmitting={save.isSaving}
-      isSubmitDisabled={preview.data === null}
-      submitDisabledReason="Kesinti hesaplanıyor."
       isDirty={reason !== "" || typed !== undefined}
-      error={save.error ?? preview.error}
+      error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
           fee === null || fee === 0
@@ -78,6 +76,7 @@ const EndDialog = ({
       }}
       size="compact"
       testId="end-dialog"
+      reads={[preview]}
     >
       <FormGrid>
         {!isNoShow && (

@@ -167,7 +167,7 @@ const HousekeepingPage = ({
 }): ReactElement => {
   const { call, print, printMerged } = useEngine();
   const navigation = useNavigation<Route>();
-  const keepers = useKeepers();
+  const { keepers } = useKeepers();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const close = (): void => setDialog(null);

@@ -31,6 +31,15 @@ const write = (name: RegExp, value: string): void => {
   });
 };
 
+/** A button that waits for what its form reads. */
+const isHeld = (name: string): boolean => {
+  const button = screen.getByRole("button", { name });
+  return (
+    button.hasAttribute("disabled") ||
+    button.getAttribute("aria-disabled") === "true"
+  );
+};
+
 describe("one page", { timeout: 60_000 }, () => {
   afterEach(cleanup);
 
@@ -117,6 +126,7 @@ describe("one page", { timeout: 60_000 }, () => {
     house.clock.now = Date.parse(`${on(1)}T00:30:00+03:00`);
     show(house, { view: "close-day" });
     await screen.findByText("Kasa sayımı");
+    await waitFor(() => expect(isHeld("Günü kapat")).toBe(false));
     press("Günü kapat");
     await screen.findByText("Çekmecede saydığınız tutarı yazın.");
     write(/^Sayılan tutar/, "990");
@@ -204,4 +214,102 @@ describe("one page", { timeout: 60_000 }, () => {
       expect(done()).toHaveLength(read);
     }
   );
+
+  const box = (name: RegExp): HTMLInputElement =>
+    screen.getByRole<HTMLInputElement>("textbox", { name });
+  const pick = async (list: RegExp, option: RegExp): Promise<void> => {
+    fireEvent.click(await screen.findByRole("combobox", { name: list }));
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+  };
+
+  it("fills a booking with the chosen guest's card, never with the one before", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    house.add("party.account", {
+      name: "Zeki Ak",
+      kind: "guest",
+      phone: "0532 999 88 77",
+    });
+    house.add("party.account", {
+      name: "Ayla Er",
+      kind: "guest",
+      phone: "0532 111 22 33",
+    });
+    house.add("party.account", { name: "Can Su", kind: "guest" });
+    let hold: Promise<void> | undefined;
+    show(house, { view: "booking-new" }, (channel) =>
+      channel === "party.account:get" ? hold : undefined
+    );
+    await screen.findByRole("textbox", { name: /^Ad soyad/ });
+    const phone = (): string => box(/^Telefon/).value.replace(/\D/g, "");
+    await pick(/^Kayıtlı misafir/, /^Zeki Ak/);
+    await waitFor(() => expect(box(/^Ad soyad/).value).toBe("Zeki Ak"));
+    expect(phone()).toMatch(/5329998877$/);
+
+    // While the new card is read nothing of the old one stands, and nothing is saved.
+    let letGo = (): void => undefined;
+    hold = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    await pick(/^Kayıtlı misafir/, /^Ayla Er/);
+    expect([box(/^Ad soyad/).value, phone()]).toEqual(["", ""]);
+    expect(isHeld("Rezervasyonu kaydet")).toBe(true);
+    // The first one's answer comes after another was chosen: it fills nothing.
+    hold = undefined;
+    await pick(/^Kayıtlı misafir/, /^Can Su/);
+    await waitFor(() => expect(box(/^Ad soyad/).value).toBe("Can Su"));
+    letGo();
+    await Promise.resolve();
+    expect([box(/^Ad soyad/).value, phone()]).toEqual(["Can Su", ""]);
+
+    // What was typed by hand stays; the rest follows the guest.
+    write(/^Ad soyad/, "Ayla Er (eşi arayacak)");
+    await pick(/^Kayıtlı misafir/, /^Ayla Er/);
+    await waitFor(() => expect(phone()).toMatch(/5321112233$/));
+    expect(box(/^Ad soyad/).value).toBe("Ayla Er (eşi arayacak)");
+  });
+
+  it("moves lines to no account the search has taken off the list", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const booking = house.book([house.want(house.standard, 0, 3)]);
+    house.checkIn(booking, house.rooms[0]);
+    const other = house.book([house.want(house.standard, 0, 3)], {
+      contactName: "Zeki Ak",
+    });
+    house.checkIn(other, house.rooms[1], [house.person("Zeki Ak")]);
+    house.days(1);
+    house.call("folio.postNights");
+    const [account] = house.call<[{ id: string }]>("folio.ofBooking", {
+      booking: booking.id,
+    });
+    show(house, { view: "account", id: account.id });
+    fireEvent.click((await screen.findAllByRole("checkbox"))[0] as HTMLElement);
+    press("Taşı");
+    await pick(/^Taşınacak hesap/, /Zeki Ak/);
+    write(/^Hesap ara/, "bulunmayan");
+    await screen.findByText(/^Başka açık hesap yok/);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(
+      Array.from(dialog.querySelectorAll("button")).find(
+        ({ textContent }) => textContent === "Taşı"
+      ) as HTMLElement
+    );
+    await screen.findByText("Taşınacak hesabı seçin.");
+    expect(screen.queryByText("Hareketler taşındı.")).toBeNull();
+  });
+
+  it("says a chosen room is not free on the new days", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const [room] = house.rooms;
+    house.checkIn(house.book([house.want(house.standard, 0, 1)]), room);
+    show(house, {
+      view: "booking-new",
+      start: {
+        arrivalOn: on(0),
+        departureOn: on(1),
+        roomType: house.standard.id,
+        room: room.id,
+      },
+    });
+    await screen.findByText("Seçilen oda bu tarihlerde boş değil");
+  });
 });

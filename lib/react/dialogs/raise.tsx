@@ -119,7 +119,7 @@ const RaiseDialog = ({
       isSubmitDisabled={isReady && raised.length === 0}
       submitDisabledReason="Bu seçimle değişen fiyat yok."
       isDirty={size !== null}
-      error={save.error ?? (isReady ? preview.error : null)}
+      error={save.error}
       onSubmit={async () => {
         setAsked(true);
         if (!isReady) return;
@@ -132,6 +132,7 @@ const RaiseDialog = ({
       }}
       size="standard"
       testId="raise-dialog"
+      reads={[preview]}
     >
       <FormGrid>
         <FormGridItem span={6}>

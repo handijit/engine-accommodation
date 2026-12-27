@@ -545,6 +545,7 @@ const BookDialog = ({
       }}
       size="compact"
       testId="book-dialog"
+      reads={[categories]}
     >
       <FormGrid>
         <FormGridItem span={12}>

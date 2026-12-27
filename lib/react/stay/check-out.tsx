@@ -114,12 +114,10 @@ const CheckOutDialog = ({
       submitDisabledReason={
         over.length > 0
           ? "Önce fazla ödemeyi iade edin."
-          : stays.length === 0
-            ? "En az bir oda işaretleyin."
-            : "Hesap okunuyor."
+          : "En az bir oda işaretleyin."
       }
       isDirty={Object.keys(ways).length > 0}
-      error={save.error ?? preview.error}
+      error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
           const { invoices, papers } = await call<{
@@ -151,6 +149,7 @@ const CheckOutDialog = ({
       }}
       size="compact"
       testId="check-out-dialog"
+      reads={[preview]}
     >
       <FormGrid>
         {rooms.length > 1 &&
