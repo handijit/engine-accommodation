@@ -16,6 +16,8 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 import { REPORT_MODULE } from "@handijitcom/report/sqlite";
 
+import { followRenamedCards } from "./names";
+import { forgetWrittenReasons } from "./reasons";
 import {
   ENGINE,
   ACCOMMODATION_SCHEMA_V1_SQL,
@@ -44,7 +46,14 @@ const ACCOMMODATION_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: ACCOMMODATION_TABLES,
-  steps: [ACCOMMODATION_SCHEMA_V1_SQL, ACCOMMODATION_SCHEMA_V2_SQL],
+  steps: [
+    ACCOMMODATION_SCHEMA_V1_SQL,
+    ACCOMMODATION_SCHEMA_V2_SQL,
+    (db) => {
+      followRenamedCards(db);
+      forgetWrittenReasons(db);
+    },
+  ],
 });
 
 /** The migration chain (engine document section 3.3): it only ever grows. */

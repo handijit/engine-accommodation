@@ -10,6 +10,7 @@ import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { cardOf, followLiving } from "../card";
 import { day, id } from "../input";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { STATEMENT_SOURCES } from "../statement";
@@ -35,7 +36,7 @@ const LAST_STAY = `(SELECT MAX(s.entered_on) FROM accommodation_booking lb
 const guestRecord = ({
   clock,
   data,
-  services: { party },
+  services: { documents, party },
 }: AccommodationWorld): RecordService => {
   const guests = createStore(data, ACCOMMODATION_TABLE.guest);
   const rowOf = (accountId: string, deleted = false) =>
@@ -45,7 +46,7 @@ const guestRecord = ({
          WHERE account_id = ? AND deleted_at IS ${deleted ? "NOT NULL ORDER BY deleted_at DESC LIMIT 1" : "NULL"}`
       )
       .get(accountId) as { id: string; version: number };
-  return contactRecordService(party, {
+  const record = contactRecordService(party, {
     context: data,
     today: clock.today,
     keyedBy: "account",
@@ -130,6 +131,19 @@ const guestRecord = ({
       },
     },
   });
+  return {
+    ...record,
+    save: (save, previous) => {
+      const before = save.id === null ? null : cardOf(party, save.id);
+      const saved = record.save(save, previous);
+      // Noted as nobody's: it does not stop a merge from being taken back, which takes it back too.
+      if (before !== null)
+        party.contacts.derived(() => {
+          followLiving(data, documents, saved, before, cardOf(party, saved));
+        });
+      return saved;
+    },
+  };
 };
 
 /** `party`: the guests, their account, the risky ones, one guest made of two. */

@@ -1,8 +1,11 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
 
-/** What a merge writes about itself, and the ledger's matches: compared by their balances instead. */
+/**
+ * What a merge writes about itself, the ledger's matches (compared by their balances instead) and the
+ * pages of the documents' word index, which is built from the rows' own `search`.
+ */
 const APART =
-  /^(data_|sqlite_|party_allocation$|party_movement$|party_balance$|party_open_item$)/;
+  /^(data_|sqlite_|commercialdocument_document_fts|commercialdocument_search_|party_allocation$|party_movement$|party_balance$|party_open_item$)/;
 
 /**
  * Every live row of every table but its version and its stamps, a movement by what it says of whom:

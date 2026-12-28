@@ -441,7 +441,7 @@ describe("Günü kapat", () => {
     expect(paper.indexOf("Günün geliri")).toBeLessThan(
       paper.indexOf("Tahsilat ve kasa")
     );
-    expect(paper).toContain("fark <strong>-10 TL</strong>");
+    expect(paper).toContain("fark <strong>-10,00 TL</strong>");
     // Twice is once.
     expect(refusal(house, DAY).code).toBe("CONFLICT");
     expect(
@@ -488,7 +488,7 @@ describe("Günü kapat", () => {
     expect(closedTills()).toBe(0);
     const { id } = close(house, DAY, { counts });
     expect(closedTills()).toBe(1);
-    expect(report(house, id)).toContain("fark <strong>0 TL</strong>");
+    expect(report(house, id)).toContain("fark <strong>0,00 TL</strong>");
   });
 
   it("closes two forgotten days one after the other", () => {

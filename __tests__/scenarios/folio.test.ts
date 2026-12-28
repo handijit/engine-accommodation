@@ -203,7 +203,7 @@ describe("who pays what (engine document section 9, S05, S14 and S15)", () => {
     });
     expect(
       house.issue("billing.collect", collect(tl(3_501))).message
-    ).toContain("3.500 TL");
+    ).toContain("3.500,00 TL");
     house.call("billing.collect", collect(tl(3_500)));
     expect(accountOf(house, folio.id).folio.state).toBe("paid");
     expect(house.issue("billing.collect", collect(1)).message).toBe(

@@ -134,7 +134,12 @@ it("what was sold without a card takes one rate on the invoice's draft", () => {
       document: {
         id: string;
         version: number;
-        lines: { description: string; vatRate: number }[];
+        lines: {
+          id: string;
+          description: string;
+          vatRate: number;
+          exemptionCode: string | null;
+        }[];
         totals: { payable: number };
       };
     }>("billing.invoice.detail", { invoice: draft.id });
@@ -157,10 +162,28 @@ it("what was sold without a card takes one rate on the invoice's draft", () => {
     payable: before.document.totals.payable,
   });
   choose(0);
-  house.call("billing.invoice.issue", {
+  // Why they have no VAT is asked once, before it is issued; nothing is half done without it.
+  const issue = (more: object = {}) => ({
     invoice: draft.id,
     version: detail().document.version,
+    ...more,
   });
+  expect(
+    house
+      .issue("billing.invoice.issue", issue())
+      .fields.map(({ field }) => field)
+  ).toContain("exemption");
+  expect(detail().cardlessRate).toBe(0);
+  const codes = () =>
+    detail().document.lines.map(({ exemptionCode }) => exemptionCode);
+  const [, , massage] = detail().document.lines;
+  house.call(
+    "billing.invoice.exemption",
+    issue({ exemption: "350", lines: [massage?.id] })
+  );
+  expect(codes()).toEqual([null, null, "350", null]);
+  house.call("billing.invoice.issue", issue({ exemption: "351" }));
+  expect(codes()).toEqual([null, null, "350", "351"]);
   expect(detail().cardlessRate).toBeNull();
   expect(
     house.refusal("billing.invoice.vat", {
@@ -275,4 +298,69 @@ it("a service without a card takes the company's rate, the night never", () => {
     document: { lines: { vatRate: number }[] };
   }>("billing.invoice.detail", { invoice: draft.id });
   expect(document.lines.map(({ vatRate }) => vatRate)).toEqual([1_000, 100]);
+});
+
+it("no reason is written for a line the user sold without VAT; the lodging tax is no such line", () => {
+  const house = smallHotel();
+  const card = house.add("pricing.extra", {
+    name: "Tur",
+    sale_price: 100_0000,
+    vat_rate: 0,
+  });
+  /** The draft's lines of a night with a service of the card and one written by hand. */
+  const drafted = () => {
+    const booking = house.book([house.want(house.standard, 0, 1)]);
+    const stay = house.checkIn(booking, house.rooms[0]);
+    house.call("folio.post", { booking: booking.id, product: card.id });
+    house.call("folio.post", {
+      booking: booking.id,
+      description: "Masaj",
+      unitPrice: 101_0000,
+    });
+    house.days(1);
+    const [draft] = house.checkOut([stay], { withInvoice: true }).invoices as [
+      Row,
+    ];
+    const read = () =>
+      house.call<{
+        document: {
+          version: number;
+          lines: {
+            vatRate: number;
+            exemptionCode: string | null;
+            otherTaxes: { code: string }[];
+          }[];
+        };
+      }>("billing.invoice.detail", { invoice: draft.id }).document;
+    return { id: draft.id, read };
+  };
+  const reasons = (
+    lines: ReturnType<ReturnType<typeof drafted>["read"]>["lines"]
+  ) => lines.map(({ exemptionCode, vatRate }) => [vatRate, exemptionCode]);
+
+  // The rate of a card, and the one chosen on the draft.
+  const first = drafted();
+  const [night] = first.read().lines;
+  expect(night).toMatchObject({
+    vatRate: 1_000,
+    exemptionCode: null,
+    otherTaxes: [{ code: "0059" }],
+  });
+  house.call("billing.invoice.vat", {
+    invoice: first.id,
+    version: first.read().version,
+    rate: 0,
+  });
+  expect(reasons(first.read().lines)).toEqual([
+    [1_000, null],
+    [0, null],
+    [0, null],
+  ]);
+  // The company's own rate.
+  house.call("core.settings.save", { key: "company.vat_rate", value: 0 });
+  expect(reasons(drafted().read().lines)).toEqual([
+    [1_000, null],
+    [0, null],
+    [0, null],
+  ]);
 });

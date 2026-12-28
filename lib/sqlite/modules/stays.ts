@@ -38,6 +38,7 @@ import type { Folios } from "../folios";
 import { amount, day, id, reason } from "../input";
 import type { Invoicing } from "../invoicing";
 import { money } from "../money";
+import { calledNow, followCard } from "../names";
 import type { Payments } from "../payments";
 import type { Returns } from "../returns";
 import { ACCOMMODATION_TABLE } from "../schema";
@@ -282,6 +283,32 @@ const staysModule = (
         "guests"
       );
   };
+  /**
+   * The guest of an account as they were written the last time; without the name when their card was
+   * given another since.
+   */
+  const lastTime = (account: string) => {
+    const found = data.db
+      .prepare(
+        `SELECT g.id AS id, g.first_name AS firstName, g.last_name AS lastName,
+           g.nationality AS nationality, g.id_kind AS idKind, g.id_no AS idNo,
+           g.birth_on AS birthOn, g.gender AS gender, g.father_name AS fatherName,
+           g.mother_name AS motherName
+         FROM accommodation_stay_guest g JOIN party_account a ON a.contact_id = g.contact_id
+         WHERE a.id = ? AND g.deleted_at IS NULL AND g.with_parent = 0
+         ORDER BY g.created_at DESC LIMIT 1`
+      )
+      .get(account) as
+      { id: string; firstName: string; lastName: string } | undefined;
+    if (found === undefined) return null;
+    const { id: row, ...last } = found;
+    const name = `${last.firstName} ${last.lastName}`;
+    const now = calledNow(data, account, name, {
+      table: ACCOMMODATION_TABLE.stay_guest.name,
+      row,
+    });
+    return now === null ? last : omit(last, "firstName", "lastName");
+  };
   /** The card a guest has, by the T.C. number they gave: one who comes again is the same person. */
   const contactOf = (given: GuestInput): string | null => {
     if (given.contact !== null) return given.contact;
@@ -461,20 +488,7 @@ const staysModule = (
                     isBlacklisted: card["blacklisted"] === true,
                   },
             /** The same guest as they were written the last time. */
-            last:
-              head.account_id === null
-                ? null
-                : (data.db
-                    .prepare(
-                      `SELECT g.first_name AS firstName, g.last_name AS lastName,
-                         g.nationality AS nationality, g.id_kind AS idKind, g.id_no AS idNo,
-                         g.birth_on AS birthOn, g.gender AS gender, g.father_name AS fatherName,
-                         g.mother_name AS motherName
-                       FROM accommodation_stay_guest g JOIN party_account a ON a.contact_id = g.contact_id
-                       WHERE a.id = ? AND g.deleted_at IS NULL AND g.with_parent = 0
-                       ORDER BY g.created_at DESC LIMIT 1`
-                    )
-                    .get(head.account_id) ?? null),
+            last: head.account_id === null ? null : lastTime(head.account_id),
           };
         },
       }),
@@ -793,6 +807,7 @@ const staysModule = (
               : {}),
           });
           bookings.settle(row.booking_id);
+          followCard(data, "booking", row.booking_id);
         },
       }),
       // Who has breakfast in the house that morning, room by room.

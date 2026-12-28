@@ -17,8 +17,12 @@ const twoPairs = () => {
   const card = (name: string, more: Values): Row =>
     add(ACCOUNT, { name, opening_balance: tl(100), ...more });
   const guests = [
-    card("Nil Er", { allergy: "Fıstık" }),
-    card("Nil Eren", { diet: "Vegan", blacklisted: true }),
+    card("Nil Er", { allergy: "Fıstık", phone: "0532 100 00 01" }),
+    card("Nil Eren", {
+      diet: "Vegan",
+      blacklisted: true,
+      phone: "0533 200 00 02",
+    }),
   ] as const;
   const agencies = [
     card("Örnek Tur", { kind: "agency" }),
@@ -40,7 +44,12 @@ const twoPairs = () => {
       amount: tl(1_000),
       method: "cash",
     });
-    const next = book([want(standard, 10 + index * 5, 2)], { guest: guest.id });
+    // Said by the card's own name: a merge writes the other's on it, on its account and on the draft.
+    const next = book([want(standard, 10 + index * 5, 2)], {
+      guest: guest.id,
+      contactName: guest["name"],
+      phone: guest["phone"],
+    });
     call("billing.collect", {
       booking: next.id,
       amount: tl(500),
@@ -160,6 +169,16 @@ const twoPairs = () => {
   };
 };
 
+/** The search texts of a table's rows that have these words. */
+const searchesOf = (
+  rows: Readonly<Record<string, string[]>>,
+  table: string,
+  words: string
+): string[] =>
+  (rows[table] as string[])
+    .map((row) => (JSON.parse(row) as { search: string }).search)
+    .filter((search) => search.includes(words));
+
 describe("a merge taken back", { timeout: 60_000 }, () => {
   it.each([
     [
@@ -210,6 +229,16 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
           (table) => String(before[table]) !== String(joined[table])
         )
       ).toEqual(expect.arrayContaining([...touched]));
+      // The search text among it: each living row is found by the card it is of now.
+      if (which === "guests")
+        for (const table of [
+          "accommodation_booking",
+          "accommodation_folio",
+          "commercialdocument_document",
+        ])
+          expect(searchesOf(joined, table, "nil eren").length, table).toBe(
+            searchesOf(before, table, "nil eren").length - 1
+          );
       expect(house.unmerge(pair)).toEqual({ name });
       expect(house.rows()).toEqual(before);
       expect(house.balances()).toEqual(owed);

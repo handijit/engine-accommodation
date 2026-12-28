@@ -299,7 +299,13 @@ describe("a booking that is given up", () => {
     });
     const folio = folioOf(house, booking);
     expect(folio.left).toBe(tl(3_000));
-    expect(house.today().items.slice(1)).toMatchObject([{ group: "owing" }]);
+    // A whole amount has its kuruş, as on every screen.
+    expect(house.today().items.slice(1)).toMatchObject([
+      {
+        group: "owing",
+        text: "Çıkıyor ya da çıktı; 3.000,00 TL tahsil edilecek.",
+      },
+    ]);
     expect(house.issue("folio.close", { folio: folio.id }).message).toContain(
       "önce tahsil edin"
     );

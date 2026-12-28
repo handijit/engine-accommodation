@@ -16,8 +16,6 @@ import type { AccommodationWorld } from "./world";
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
 /** GİB's code of the lodging tax, which the paper names by its own word. */
 const LODGING_TAX_CODE = "0059";
-/** GİB's code of a line sold without VAT that is no exemption. */
-const NO_VAT_REASON = "351";
 
 type Drafted = { readonly id: string; readonly version: number };
 type Invoicing = {
@@ -65,14 +63,20 @@ const createInvoicing = (
         { invoice: issued.id }
       );
   };
-  const linesOf = (folio: string, cardlessRate?: number): LineInput[] =>
-    folios.invoiced(folio).map(({ discount, isCardless, tax, ...line }) => {
+  /** The invoice's lines of an account; those of a draft keep the reason chosen for no VAT. */
+  const linesOf = (
+    folio: string,
+    chosen?: { readonly document: CommercialDocument; readonly rate: number }
+  ): LineInput[] =>
+    folios.invoiced(folio).map(({ discount, isCardless, tax, ...line }, at) => {
       const vatRate =
-        isCardless && cardlessRate !== undefined ? cardlessRate : line.vatRate;
+        isCardless && chosen !== undefined ? chosen.rate : line.vatRate;
       return {
         ...line,
         vatRate,
-        ...(vatRate === 0 ? { exemptionCode: NO_VAT_REASON } : {}),
+        ...(vatRate === 0 && chosen !== undefined
+          ? { exemptionCode: (chosen.document.lines[at] as Line).exemptionCode }
+          : {}),
         ...(discount === 0 ? {} : { discountAmount: discount }),
         ...(tax === 0
           ? {}
@@ -116,7 +120,7 @@ const createInvoicing = (
     },
     setCardlessRate: (document, seen, rate) => {
       const { id, version } = documents.updateDraft(document.id, seen, {
-        lines: linesOf(folioOf(document), rate),
+        lines: linesOf(folioOf(document), { document, rate }),
       });
       return { id, version };
     },

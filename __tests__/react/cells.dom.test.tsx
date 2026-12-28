@@ -43,11 +43,16 @@ const cell = async (row: string, column: string): Promise<HTMLElement> => {
   ].findIndex((heading) => heading.textContent === column);
   return line.children[at] as HTMLElement;
 };
-const type = async (place: HTMLElement, value: string): Promise<void> => {
-  const button = await waitFor(() => {
-    const found = place.querySelector<HTMLElement>("[data-ui-cell-stop]");
+/** Types in a cell, looked up again until it opens: a table read once more is drawn anew. */
+const type = async (
+  find: () => HTMLElement | Promise<HTMLElement>,
+  value: string
+): Promise<void> => {
+  const [place, button] = await waitFor(async () => {
+    const at = await find();
+    const found = at.querySelector<HTMLElement>("[data-ui-cell-stop]");
     expect(found).not.toBeNull();
-    return found as HTMLElement;
+    return [at, found as HTMLElement] as const;
   });
   await act(async () => {
     fireEvent.click(button);
@@ -143,11 +148,11 @@ describe("the tables", { timeout: 120_000 }, () => {
     const house = smallHotel({ program: PROGRAM });
     const booking = house.book([house.want(house.standard, 0, 2)]);
     show(house, { view: "booking", id: booking.id, tab: "rooms" });
-    await type(await cell("Standart", "Yetişkin"), "3");
+    await type(() => cell("Standart", "Yetişkin"), "3");
     await waitFor(() =>
       expect(house.firstRoom(booking)).toMatchObject({ adults: 3 })
     );
-    await type(await cell("Standart", "Çocuk yaşları"), "beş");
+    await type(() => cell("Standart", "Çocuk yaşları"), "beş");
     expect(
       await screen.findByText("Yaşları virgülle yazın: 4, 9.")
     ).toBeTruthy();
@@ -170,7 +175,7 @@ describe("the tables", { timeout: 120_000 }, () => {
         .nights.map(({ cells }) => cells.map(({ rooms }) => rooms));
     show(house, { view: "contract", id: contract.id, tab: "allotment" });
     const before = nights();
-    await type(await cell(formatDay(on(0)), "Standart"), "1");
+    await type(() => cell(formatDay(on(0)), "Standart"), "1");
     await waitFor(() => expect(nights()).not.toEqual(before));
     cleanup();
 
@@ -183,7 +188,7 @@ describe("the tables", { timeout: 120_000 }, () => {
     const sleeper = house.list("stays.guest").rows[0] as { id: string };
     const name = String(house.get("stays.guest", sleeper.id)["name"]);
     show(house, { view: "occupants", tab: "all" });
-    await type(await cell(name, "Belge no"), "123");
+    await type(() => cell(name, "Belge no"), "123");
     expect(
       await screen.findByText(
         "T.C. kimlik numarası 11 hanedir; numarayı kontrol edin."
@@ -192,7 +197,7 @@ describe("the tables", { timeout: 120_000 }, () => {
     expect(isOpen(await cell(name, "Giriş"))).toBe(false);
     cleanup();
     show(house, { view: "occupants", tab: "notices" });
-    await type(await cell(name, "Doğum"), "1990-05-04");
+    await type(() => cell(name, "Doğum"), "1990-05-04");
     await waitFor(() =>
       expect(house.get("stays.guest", sleeper.id)["birth_on"]).toBe(
         "1990-05-04"
@@ -205,12 +210,13 @@ describe("the tables", { timeout: 120_000 }, () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Hatırlatma ekle" })
     );
-    const line = within(screen.getByTestId("reminders")).getAllByRole(
-      "row"
-    )[1] as HTMLElement;
-    await type(line.children[0] as HTMLElement, "Dekontu iste");
+    const line = (): HTMLElement =>
+      within(screen.getByTestId("reminders")).getAllByRole(
+        "row"
+      )[1] as HTMLElement;
+    await type(() => line().children[0] as HTMLElement, "Dekontu iste");
     await act(async () => {
-      fireEvent.blur(line);
+      fireEvent.blur(line());
       await new Promise((done) => setTimeout(done, 20));
     });
     await waitFor(() =>

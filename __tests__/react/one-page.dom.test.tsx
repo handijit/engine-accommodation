@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -32,8 +38,8 @@ const write = (name: RegExp, value: string): void => {
 };
 
 /** A button that waits for what its form reads. */
-const isHeld = (name: string): boolean => {
-  const button = screen.getByRole("button", { name });
+const isHeld = (name: string, place = document.body): boolean => {
+  const button = within(place).getByRole("button", { name });
   return (
     button.hasAttribute("disabled") ||
     button.getAttribute("aria-disabled") === "true"
@@ -76,6 +82,8 @@ describe("one page", { timeout: 60_000 }, () => {
     expect(screen.getByText("Diğer bilgiler").closest("details")?.open).toBe(
       false
     );
+    // The total is written before the tax and the contracts are read.
+    await waitFor(() => expect(isHeld("Rezervasyonu kaydet")).toBe(false));
     press("Rezervasyonu kaydet");
     await screen.findByText("Adını yazın.");
     write(/^Ad soyad/, "Nesrin Aksoy");
@@ -112,6 +120,78 @@ describe("one page", { timeout: 60_000 }, () => {
     await waitFor(() => {
       expect(house.firstRoom(booking).stay).not.toBeNull();
     });
+  });
+
+  /** The draft of a night and a service of its card's rate. */
+  const drafted = (vat_rate: number) => {
+    const house = smallHotel({ program: PROGRAM });
+    const card = house.add("pricing.extra", {
+      name: "Tur",
+      sale_price: tl(100),
+      vat_rate,
+    });
+    const booking = house.book([house.want(house.standard, 0, 1)]);
+    const stay = house.checkIn(booking, house.rooms[0]);
+    house.call("folio.post", { booking: booking.id, product: card.id });
+    house.days(1);
+    const [draft] = house.checkOut([stay], { withInvoice: true }).invoices;
+    const { id } = draft as { id: string };
+    const lines = () =>
+      house
+        .call<{
+          document: { lines: { exemptionCode: string | null }[] };
+        }>("billing.invoice.detail", { invoice: id })
+        .document.lines.map(({ exemptionCode }) => exemptionCode);
+    const isDraft = (): boolean =>
+      house.get("billing.invoice", id)["status"] === "draft";
+    show(house, { view: "invoice", id });
+    return { isDraft, lines };
+  };
+
+  it("asks once why a line has no VAT before the invoice is issued", async () => {
+    const { isDraft, lines } = drafted(0);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Faturayı kes" })
+    );
+    const dialog = await screen.findByRole("dialog");
+    // No reason is suggested, and none is taken for given.
+    expect(dialog.textContent).not.toContain("351");
+    const inside = within(dialog);
+    fireEvent.click(inside.getByRole("button", { name: "Faturayı kes" }));
+    expect(isDraft()).toBe(true);
+    fireEvent.click(inside.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: /^350/ }));
+    fireEvent.click(inside.getByRole("button", { name: "Faturayı kes" }));
+    await waitFor(() => {
+      expect(isDraft()).toBe(false);
+    });
+    expect(lines()).toEqual([null, "350"]);
+  });
+
+  it("writes the reason on a draft beforehand", async () => {
+    const { isDraft, lines } = drafted(0);
+    await screen.findByRole("button", { name: "Faturayı kes" });
+    fireEvent.click(screen.getByRole("button", { name: /Diğer işlemler/ }));
+    fireEvent.click(await screen.findByText("KDV istisna kodu"));
+    const inside = within(await screen.findByRole("dialog"));
+    fireEvent.click(inside.getAllByRole("combobox")[0] as HTMLElement);
+    fireEvent.click(await screen.findByRole("option", { name: /^350/ }));
+    fireEvent.click(inside.getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => {
+      expect(lines()).toEqual([null, "350"]);
+    });
+    expect(isDraft()).toBe(true);
+  });
+
+  it("issues at once when every line has VAT", async () => {
+    const { isDraft } = drafted(2_000);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Faturayı kes" })
+    );
+    await waitFor(() => {
+      expect(isDraft()).toBe(false);
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("closes the day with the till counted on it", async () => {
@@ -284,6 +364,11 @@ describe("one page", { timeout: 60_000 }, () => {
     show(house, { view: "account", id: account.id });
     fireEvent.click((await screen.findAllByRole("checkbox"))[0] as HTMLElement);
     press("Taşı");
+    // The dialog's own button waits until the accounts are read.
+    await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(isHeld("Taşı", screen.getByRole("dialog"))).toBe(false)
+    );
     await pick(/^Taşınacak hesap/, /Zeki Ak/);
     write(/^Hesap ara/, "bulunmayan");
     await screen.findByText(/^Başka açık hesap yok/);

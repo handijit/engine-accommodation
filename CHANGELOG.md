@@ -6,6 +6,32 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-28
+
+Needs `@handijitcom/domain-party` 1.25.3 and `@handijitcom/domain-commercial-document` 2.28.0.
+
+### Fixed
+
+- A guest or a firm given another name is called by it in the bookings still to come or in the house, in the open
+  accounts and on an invoice's draft at once: "Bugün", the calendar, the check-in, the housekeeping board, the
+  breakfast list, "Gün sonu" and the upcoming bookings said the old one. So is the phone and the e-mail of a booking,
+  and the address and the tax details of a draft. A guest who left, a cancelled booking, a closed account and an issued
+  invoice keep what they said; so does what was typed by hand. One undo takes all of it back.
+- Money taken after a new name, its receipt and the statement are written to the new name.
+- After two cards are made one, the living bookings, open accounts and drafts of the card that went say what the card
+  that stays says; a draft could be issued to a card that was no more. Taking the merge back gives each their own,
+  and the search finds them by it.
+- A stay or an account taken up again, and the identity proposed at the next check-in, have the card's present name.
+- A file whose cards were changed or made one before is put right once, by migration step 3: the living bookings, open
+  accounts and drafts, only where the journal proves that what is written was the card's own when it was written.
+- Why a line has no VAT is the user's to say: the engine wrote GİB's code 351 on every service sold without VAT. It is
+  asked once before the invoice is issued ("Faturayı kes") and line by line under "Diğer işlemler"
+  (`billing.invoice.exemption`). A reason chosen stays while the line has no VAT and goes when it has.
+- Migration step 3 also takes the code nobody chose off the sales invoices still a draft; an issued, a cancelled and a
+  return invoice stay as they are, and a return has the reason of the invoice it gives back.
+- A whole amount is written with its kuruş ("7.104,00 TL") in the sentences of "Bugün", in what a refusal says, on a
+  contract's price paper and on a day end's report, as everywhere else. A report already printed stays as it is.
+
 ## [1.0.5] - 2026-12-27
 
 ### Fixed

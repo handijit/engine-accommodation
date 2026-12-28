@@ -67,7 +67,8 @@ type CheckIn = {
     readonly name: string;
     readonly isBlacklisted: boolean;
   } | null;
-  readonly last: Omit<GuestIdentity, "isWithParent"> | null;
+  /** Without the name when the card was given another since. */
+  readonly last: Partial<Omit<GuestIdentity, "isWithParent">> | null;
 };
 
 const CheckInForm = ({
@@ -104,7 +105,10 @@ const CheckInForm = ({
     night: read.usual,
     room: roomFor(read.usual, row.room),
     persons: [
-      newPerson(last ?? namesOf(guest?.name ?? read.contactName)),
+      newPerson({
+        ...namesOf(guest?.name ?? read.contactName),
+        ...last,
+      }),
     ] as readonly Person[],
   }));
   const [draft, setDraft] = useState(first);

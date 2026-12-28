@@ -163,7 +163,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
     setAsking(null);
     setRound((value) => value + 1);
   };
-  const read = {
+  const port = {
     get: async (invoice: string): Promise<Invoice> => {
       const [row, more] = await Promise.all([
         call<Invoice>("billing.invoice:get", invoice),
@@ -184,6 +184,17 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
       };
     },
     print: (record: string) => print({ output: "invoice", record }),
+    issue: (
+      { id: invoice, version }: Invoice,
+      exemption: string | null
+    ): Promise<unknown> =>
+      call("billing.invoice.issue", { invoice, version, exemption }),
+    exempt: (
+      { id: invoice, version }: Invoice,
+      exemption: string,
+      lines?: readonly string[]
+    ): Promise<unknown> =>
+      call("billing.invoice.exemption", { invoice, version, exemption, lines }),
   };
   return (
     <>
@@ -194,7 +205,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
           navigation.navigate({ view: "accounts", tab: "invoices" })
         }
         eInvoice={false}
-        port={read}
+        port={port}
         origin={({ folio, reference }) => ({
           label: term("folio"),
           value: reference ?? "",
@@ -231,23 +242,6 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
             }}
           />
         )}
-        nextStep={(invoice) =>
-          invoice.status === "draft"
-            ? {
-                label: "Faturayı kes",
-                isWrite: true,
-                onClick: () =>
-                  act(async () => {
-                    await call("billing.invoice.issue", {
-                      invoice: id,
-                      version: invoice.version,
-                    });
-                    toast.success("Fatura kesildi.");
-                    setRound(round + 1);
-                  }),
-              }
-            : null
-        }
         actions={(invoice) =>
           invoice.status === "draft"
             ? [

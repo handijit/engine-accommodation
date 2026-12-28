@@ -28,6 +28,7 @@ import { foldTurkish } from "@handijitcom/tr";
 import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
 import { refuseClosed } from "./days";
 import { ONE, PRICE_OF_KURUS, shownDay } from "./money";
+import { followCard } from "./names";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
 
@@ -827,6 +828,7 @@ const createFolios = (
         closed_on: null,
         due_on: null,
       });
+      followCard(data, "folio", folio);
     },
     invoiced: (folio) =>
       invoicedLines(

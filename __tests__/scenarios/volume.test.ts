@@ -5,8 +5,15 @@ import { performance } from "node:perf_hooks";
 
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import type { OpenedReport } from "@handijitcom/report";
+import type {
+  Account,
+  AccountId,
+  Contact,
+  ContactInput,
+} from "@handijitcom/domain-party";
 import { expect, it } from "vitest";
 
+import { followRenamedCards } from "../../lib/sqlite/names";
 import { on, openHouse, tl } from "../support/house";
 import type { House, Row, Values } from "../support/house";
 
@@ -430,7 +437,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     const channel = house.add("channels.channel", { name: "Örnek Kanal" }).id;
     const closed = { state: ["waiting", "overdue", "paid"] };
     const year = { period: { from: "2026-01-01", to: "2026-12-31" } };
-    const limits: readonly [string, number, () => unknown][] = [
+    const limits: [string, number, () => unknown][] = [
       [
         "calendar, 31 days",
         300,
@@ -611,6 +618,28 @@ it.runIf(process.env["VOLUME"] === "1")(
           ];
         }),
     ];
+    // A guest's name goes to what is living of theirs; the file's step looks at every living row.
+    const renamed = guests[GUESTS - 1] as Row;
+    let turn = 0;
+    limits.push(
+      [
+        "a guest's new name",
+        150,
+        () => {
+          turn += 1;
+          return house.change("party.account", renamed, {
+            name: `Yeni Ad ${String(turn)}`,
+          });
+        },
+      ],
+      [
+        "the step that follows renamed cards",
+        1_000,
+        () => {
+          followRenamedCards(db);
+        },
+      ]
+    );
     const over: string[] = [];
     for (const [name, limit, run] of limits) {
       run();
@@ -622,6 +651,23 @@ it.runIf(process.env["VOLUME"] === "1")(
       say(`${name}: ${took.toFixed(0)} ms (limit ${String(limit)})`);
       if (took > limit) over.push(name);
     }
+    // An old file: a thousand cards renamed with nothing beside them following, put right once.
+    const { party } = house.engine().services;
+    for (const { id } of guests.slice(0, 1_000)) {
+      const { contactId } = party.accounts.get(id as AccountId) as Account;
+      const card = party.contacts.get(contactId) as Contact;
+      party.contacts.save({
+        ...card,
+        name: `Eski ${card.name}`,
+      } as ContactInput);
+    }
+    started = performance.now();
+    followRenamedCards(db);
+    const took = performance.now() - started;
+    say(
+      `the step, a thousand cards renamed: ${took.toFixed(0)} ms (limit 5000)`
+    );
+    if (took > 5_000) over.push("the step, a thousand cards renamed");
     expect(over).toEqual([]);
   },
   1_800_000

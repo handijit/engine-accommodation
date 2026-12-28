@@ -11,7 +11,7 @@ import type {
   CommercialDocumentService,
   SalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
-import type { AccountId, Contact } from "@handijitcom/domain-party";
+import type { Contact } from "@handijitcom/domain-party";
 import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
@@ -38,12 +38,14 @@ import type {
   EngineContext,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { buyerOf, cardOf, followLiving } from "./card";
 import {
   createCardMove,
   foldGuest,
   moveReferences,
   referencesTo,
 } from "./merge";
+import { COPIES } from "./names";
 import { ACCOMMODATION_TABLES } from "./schema";
 
 /** The engine's own columns that name a contact, and those that name an account. */
@@ -92,9 +94,17 @@ const createServices = (
     cash: treasury.cashBridge,
     onEvent,
     onContactMerge: (from, to) => {
+      // While each account is still on its own card.
+      const [going, kept] = [from, to].map((card) =>
+        party.contacts.get(card)
+      ) as [Contact, Contact];
+      for (const { id: account } of party.accounts.forContact(from))
+        followLiving(data, documents, account, going, kept);
       moveCard("party.contact", from, to);
       moveReferences(data, CONTACT_REFERENCES, from, to);
     },
+    // What a merge writes a name on: taken back, each row is found again by what it says.
+    tables: Object.values(COPIES).map(({ table }) => table),
     onAccountMerge: (from, to) => {
       moveCard("party.account", from, to);
       foldGuest(data, from, to);
@@ -121,13 +131,7 @@ const createServices = (
     contacts: party.contacts,
     onEvent,
   });
-  const payer = (accountId: string) => {
-    const { contactId } = party.accounts.get(accountId as AccountId) as {
-      contactId: Contact["id"];
-    };
-    const contact = party.contacts.get(contactId) as Contact;
-    return { ...contact, phone: contact.phoneE164 };
-  };
+  const payer = (accountId: string) => buyerOf(cardOf(party, accountId));
   const documents = createCommercialDocumentService(data, {
     ledger: () => party.ledger,
     partyOf: payer,

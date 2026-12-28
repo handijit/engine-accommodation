@@ -423,12 +423,32 @@ const billingModule = (
           return invoicing.setCardlessRate(document, version, rate);
         },
       }),
-      "billing.invoice.issue": operation({
-        input: z.object({ invoice: id, version: z.number().int().min(1) }),
-        write: true,
-        run: ({ invoice, version }) => {
+      /** Why lines of a draft have no VAT; without `lines`, those that say no reason yet. */
+      "billing.invoice.exemption": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          exemption: z.string(),
+          lines: z.array(id).min(1).optional(),
+        }),
+        undo: "Faturanın istisna kodu değişti",
+        run: ({ invoice, version, exemption, lines }) => {
           needInvoice(invoice);
-          const issued = invoices.issue(invoice, version);
+          const draft = invoices.exempt(invoice, version, exemption, lines);
+          return { id: draft.id, version: draft.version };
+        },
+      }),
+      "billing.invoice.issue": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          /** GİB's code of the lines without VAT that have none; null: it was not asked. */
+          exemption: z.string().nullable().default(null),
+        }),
+        write: true,
+        run: ({ invoice, version, exemption }) => {
+          needInvoice(invoice);
+          const issued = invoices.issue(invoice, version, { exemption });
           outputs.render({ output: "invoice", record: issued.id });
           return { id: issued.id, number: issued.number };
         },
