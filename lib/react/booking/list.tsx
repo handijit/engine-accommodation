@@ -21,21 +21,21 @@ type List = {
 };
 const listsOf = (today: string): readonly List[] => [
   {
-    id: "option",
-    label: "Opsiyon",
-    filters: { state: ["option", "expired"] },
-    empty: {
-      title: "Opsiyonlu rezervasyon yok.",
-      description: "Kesinleşmesi beklenenler burada, bitiş zamanlarıyla durur.",
-    },
-  },
-  {
     id: "confirmed",
     label: "Kesin",
     filters: { state: ["confirmed"] },
     empty: {
       title: "Kesin rezervasyon yok.",
       description: "Gelecek misafirler, giriş günü yakın olan önde.",
+    },
+  },
+  {
+    id: "option",
+    label: "Opsiyon",
+    filters: { state: ["option", "expired"] },
+    empty: {
+      title: "Opsiyonlu rezervasyon yok.",
+      description: "Kesinleşmesi beklenenler burada, bitiş zamanlarıyla durur.",
     },
   },
   {

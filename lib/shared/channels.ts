@@ -29,6 +29,7 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "party.account.statement": "read",
     "party.account.debtors": "read",
     "party.charge": "write",
+    "party.charge.get": "read",
     "party.charge.change": "write",
     "party.charge.reverse": "write",
     "rooms.calendar": "read",

@@ -186,7 +186,12 @@ const PriceForm = ({
       ?.value ??
     boards[0]?.value ??
     "BB";
-  const [board, setBoard] = useState(() => firstBoard(shown?.lines ?? []));
+  const [first, setFirst] = useState(() => firstBoard(shown?.lines ?? []));
+  const [board, setBoard] = useState(first);
+  // The list opens with its first button: the board whose prices are shown stands first.
+  const buttons = [...boards].sort(
+    (a, b) => Number(b.value === first) - Number(a.value === first)
+  );
   const drawn = rows.filter(
     (row) =>
       row.board === board &&
@@ -272,7 +277,9 @@ const PriceForm = ({
         return;
       }
       setRows(gridOf(own.current.lines, types, boards, seasons));
-      setBoard(firstBoard(own.current.lines));
+      const opened = firstBoard(own.current.lines);
+      setFirst(opened);
+      setBoard(opened);
       setDirty(true);
     });
   return (
@@ -346,7 +353,7 @@ const PriceForm = ({
           <div className="accommodation-grid-filter">
             <ChipGroup<BoardCode>
               label="Pansiyon tipi"
-              options={[...boards]}
+              options={buttons}
               value={board}
               onChange={(picked) => {
                 if (picked !== null) setBoard(picked);

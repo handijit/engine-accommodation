@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { DAY, smallHotel, tl } from "../support/house";
+import { DAY, on, smallHotel, tl } from "../support/house";
 import type { Row, Values } from "../support/house";
 
 type Folio = Row & { charged: number; left: number; state: string };
@@ -116,6 +116,35 @@ const CASES: Readonly<Record<string, Undo>> = {
     amount: tl(1_000),
     method: "cash",
   })),
+  "a debt written by hand": {
+    channel: "party.charge.reverse",
+    open: () => {
+      const house = inHouse();
+      const { id: guest } = house.add("party.account", {
+        name: "Mehmet Kaya",
+        kind: "guest",
+      });
+      let charge: string;
+      return {
+        read: () =>
+          house.call<{ balance: number; debts: unknown[] }>(
+            "party.account.state",
+            { guest }
+          ),
+        run: () => {
+          ({ id: charge } = house.call<Row>("party.charge", {
+            guest,
+            amount: tl(500),
+            date: on(0),
+            description: "Kırılan ayna",
+          }));
+        },
+        back: () => {
+          house.call("party.charge.reverse", { charge });
+        },
+      };
+    },
+  },
   "a line of an account": {
     channel: "folio.correct",
     open: () => {
