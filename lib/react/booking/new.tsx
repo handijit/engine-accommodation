@@ -5,6 +5,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { FormRead, PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import { CHANNELS, SEGMENTS } from "@handijitcom/engine-accommodation";
 import {
   ChipGroup,
@@ -299,6 +300,7 @@ const BookingForm = ({
       });
   };
 
+  const accept = useAccept();
   const save = async (): Promise<void> => {
     const room = {
       ...requestOf(draft, price),
@@ -326,12 +328,15 @@ const BookingForm = ({
         land({ view: "booking", id }, "replace");
         return;
       }
-      const { id, code, paper } = await call<Saved & { paper: Paper }>(
-        "bookings.createWithDeposit",
-        {
-          ...booking,
-          deposit: { amount: deposit, method: METHOD_OF[draft.method] },
-        }
+      const paid = {
+        ...booking,
+        deposit: { amount: deposit, method: METHOD_OF[draft.method] },
+      };
+      const { id, code, paper } = await accept(paid, (yes) =>
+        call<Saved & { paper: Paper }>("bookings.createWithDeposit", {
+          ...paid,
+          ...yes,
+        })
       );
       say(
         `${code} kaydedildi, ${moneyText(deposit) ?? ""} kapora alındı.`,

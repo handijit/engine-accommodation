@@ -27,6 +27,13 @@ All notable changes to this package are documented here. The format follows
 - A payment on a guest's closed account is taken back without opening it: it becomes their debt again.
 - An invoice ends with what was paid for it and what is left. The guest's other debts are on the statement alone.
 - "Pansiyon tipi" and the room given are under "Diğer bilgiler" of a new booking.
+- More than what is owed is asked about instead of refused, at an account, a card's page and a payment we make; so is
+  money that leaves a till or a bank holding less. The same button pressed again is the yes. An account that closes
+  still closes with nothing over.
+- An invoice given back says "İade edildi" in the list and asks for nothing more; one given back in part asks for the
+  rest alone. VAT is written once, in the totals under an invoice.
+- Requires @handijitcom/domain-treasury ^3.19.0, @handijitcom/domain-commercial-document ^2.29.0,
+  @handijitcom/domain-party ^1.26.0 and @handijitcom/domain-employee ^1.9.0.
 
 ### Fixed
 

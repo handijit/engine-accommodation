@@ -11,6 +11,7 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import {
@@ -519,6 +520,7 @@ const BookDialog = ({
   const [today] = useState(() => todayIso());
   const [date, setDate] = useState<string | null>(today);
   const save = useFormSave(["category", "amount", "method", "note", "date"]);
+  const accept = useAccept();
   const known = categories.data?.[kind] ?? [];
   const own = typed.trim();
   // A name that is not on the list is offered as a new one: it is kept once it is used.
@@ -550,16 +552,19 @@ const BookDialog = ({
       }
       error={save.error}
       onSubmit={async () => {
+        const entry = {
+          kind,
+          category: category ?? "",
+          amount: amount ?? 0,
+          method: METHOD_OF[method],
+          note,
+          date,
+        };
         const isDone = await save.run(
           () =>
-            call("billing.book.add", {
-              kind,
-              category: category ?? "",
-              amount: amount ?? 0,
-              method: METHOD_OF[method],
-              note,
-              date,
-            }),
+            accept(entry, (yes) =>
+              call("billing.book.add", { ...entry, ...yes })
+            ),
           date === null ? [{ field: "date", message: "Tarihini yazın." }] : []
         );
         if (!isDone) return;

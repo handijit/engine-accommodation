@@ -6,6 +6,7 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import {
   Checkbox,
   ChipGroup,
@@ -613,6 +614,7 @@ const RefundDialog = ({
   const [method, setMethod] = useState<"cash" | "transfer">("cash");
   const [reason, setReason] = useState("");
   const save = useFormSave(["amount", "method", "reason"]);
+  const accept = useAccept();
   return (
     <WriteFormDialog
       isOpen
@@ -624,12 +626,15 @@ const RefundDialog = ({
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
-          const paper = await call<Paper>("billing.refund", {
+          const given = {
             folio: account.id,
             amount: amount ?? 0,
             method: METHOD_OF[method],
             reason,
-          });
+          };
+          const paper = await accept(given, (yes) =>
+            call<Paper>("billing.refund", { ...given, ...yes })
+          );
           say(`${moneyText(amount) ?? ""} iade edildi.`, paper);
         });
         if (isDone) onSaved();

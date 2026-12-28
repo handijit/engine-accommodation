@@ -119,6 +119,32 @@ describe("a hand that is new to the program", { timeout: 60_000 }, () => {
     await waitFor(() => expect(stateOf(house, booking)).toBe("confirmed"));
   });
 
+  it("is asked about a till that holds less; the same button again is the yes", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const booking = house.book([house.want(house.standard, 3, 1)]);
+    pay(house, booking, tl(500));
+    house.call("billing.book.add", {
+      kind: "expense",
+      category: "Personel",
+      amount: tl(500),
+      method: "cash",
+    });
+    show(house, { view: "booking", id: booking.id });
+    fireEvent.click(await screen.findByRole("button", { name: /Diğer/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "İptal et" }));
+    const dialog = await screen.findByTestId("end-dialog");
+    const submit = await within(dialog).findByRole("button", {
+      name: "İptal et",
+    });
+    pick(dialog, "Geri verdim");
+    fireEvent.click(submit);
+    await within(dialog).findByText(/Evet ise düğmeye yeniden basın/);
+    expect(stateOf(house, booking)).toBe("confirmed");
+    fireEvent.click(submit);
+    await waitFor(() => expect(stateOf(house, booking)).toBe("cancelled"));
+    expect(house.call("billing.balances")).toMatchObject({ cash: -tl(500) });
+  });
+
   it("splits what is paid at the desk and writes the rest as a debt", async () => {
     const house = smallHotel({ program: PROGRAM });
     const booking = house.book([house.want(house.standard, 0, 1)]);

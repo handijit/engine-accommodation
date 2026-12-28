@@ -6,6 +6,7 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import {
   Alert,
   Button,
@@ -62,6 +63,7 @@ const CheckOutDialog = ({
   const navigation = useNavigation<Route>();
   const say = usePaper();
   const save = useFormSave();
+  const accept = useAccept();
   const [picked, setPicked] = useState<readonly string[]>(
     rooms.map(({ id }) => id)
   );
@@ -136,18 +138,17 @@ const CheckOutDialog = ({
       isDirty={Object.keys(parts).length > 0 || asDebt}
       error={problem ?? save.error}
       onSubmit={async () => {
-        const wrong = owing.some((account) => restOf(account) < 0)
-          ? "Alınan tutar kalandan çok; tutarı düzeltin."
-          : debt > 0 && !asDebt
-            ? `Kalan ${moneyText(debt) ?? ""} için ödeme alın ya da “borç yaz”ı işaretleyin.`
-            : null;
+        // An account closes with nothing over; while rooms are left, the operation asks.
+        const wrong =
+          seen?.isOver === true && owing.some((account) => restOf(account) < 0)
+            ? "Alınan tutar kalandan çok; tutarı düzeltin."
+            : debt > 0 && !asDebt
+              ? `Kalan ${moneyText(debt) ?? ""} için ödeme alın ya da “borç yaz”ı işaretleyin.`
+              : null;
         setProblem(wrong);
         if (wrong !== null) return;
         const isDone = await save.run(async () => {
-          const { invoices, papers } = await call<{
-            invoices: readonly { readonly id: string }[];
-            papers: readonly Paper[];
-          }>("stays.checkOut", {
+          const left = {
             stays,
             withInvoice: seen?.isOver === true && withInvoice,
             asDebt: debt > 0 && asDebt,
@@ -158,7 +159,13 @@ const CheckOutDialog = ({
                   : []
               )
             ),
-          });
+          };
+          const { invoices, papers } = await accept(left, (yes) =>
+            call<{
+              invoices: readonly { readonly id: string }[];
+              papers: readonly Paper[];
+            }>("stays.checkOut", { ...left, ...yes })
+          );
           const [invoice] = invoices;
           if (invoice === undefined) say("Çıkış yapıldı.", papers[0] ?? null);
           // The guest waits for the invoice; the receipt is printed from the till's list too.

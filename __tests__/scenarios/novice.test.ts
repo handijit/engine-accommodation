@@ -632,3 +632,125 @@ describe("money", () => {
     issue(giveBack());
   });
 });
+
+describe("a question instead of a refusal", () => {
+  it("takes more than is left once it is said yes to: the guest's credit", () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 0, 1)]);
+    house.checkIn(booking, house.rooms[0]);
+    const { id: folio, account_id: guest } = accountOf(house, booking);
+    const owed = Number(
+      house.issue("billing.collect", {
+        folio,
+        amount: tl(100_000),
+        method: "card",
+      }).details["debt"]
+    );
+    expect(owed).toBeGreaterThan(0);
+    const take = { folio, amount: owed + tl(500), method: "card" };
+    const asked = house.issue("billing.collect", take);
+    expect(asked.message).toContain(
+      "500,00 TL fazlası misafirin alacağı olur. Yine de alınsın mı?"
+    );
+    expect(asked.details).toMatchObject({ accept: "over_debt", over: tl(500) });
+    house.call("billing.collect", { ...take, accept: ["over_debt"] });
+    expect(
+      house.issue("billing.collect", { folio, amount: 1, method: "card" })
+        .message
+    ).toContain("Alınacak borç yok");
+    // From the card's page the same is asked of all they owe.
+    expect(
+      house.issue("billing.collect", { guest, amount: tl(1), method: "card" })
+        .details
+    ).toMatchObject({ accept: "over_debt" });
+  });
+
+  it("writes an expense the till does not hold once it is said yes to", () => {
+    const house = smallHotel();
+    const { cash } = balances(house);
+    const spend = {
+      kind: "expense",
+      category: "Personel",
+      amount: cash + tl(50),
+      method: "cash",
+    };
+    expect(house.issue("billing.book.add", spend).details).toMatchObject({
+      accept: "insufficient_balance",
+    });
+    expect(balances(house).cash).toBe(cash);
+    house.call("billing.book.add", {
+      ...spend,
+      accept: ["insufficient_balance"],
+    });
+    expect(balances(house).cash).toBe(-tl(50));
+  });
+
+  it("gives money back from a till that holds less once it is said yes to", () => {
+    const house = smallHotel();
+    const booking = house.book([house.want(house.standard, 3, 1)]);
+    house.call("billing.collect", {
+      booking: booking.id,
+      amount: tl(1_000),
+      method: "cash",
+    });
+    house.call("billing.book.add", {
+      kind: "expense",
+      category: "Personel",
+      amount: balances(house).cash,
+      method: "cash",
+    });
+    const cancel = {
+      booking: booking.id,
+      reason: "",
+      isGivenBack: true,
+    };
+    const asked = house.issue("bookings.cancelWithFee", cancel);
+    expect(asked.details).toMatchObject({ accept: "insufficient_balance" });
+    expect(stateOf(house, booking)).not.toBe("cancelled");
+    house.call("bookings.cancelWithFee", {
+      ...cancel,
+      accept: ["insufficient_balance"],
+    });
+    expect(stateOf(house, booking)).toBe("cancelled");
+    expect(balances(house).cash).toBe(-tl(1_000));
+  });
+});
+
+it("an invoice given back asks for nothing, and says it was given back", () => {
+  const house = smallHotel();
+  const booking = house.book([house.want(house.standard, 0, 2)]);
+  const stay = house.checkIn(booking, house.rooms[0]);
+  house.days(2);
+  const [draft] = house.checkOut([stay], {
+    withInvoice: true,
+    asDebt: true,
+    payments: [],
+  }).invoices as [Row];
+  const issue = ({ id, version }: Row): void => {
+    house.call("billing.invoice.issue", { invoice: id, version });
+  };
+  issue(draft);
+  const row = (): Row =>
+    house.list("billing.invoice", { filters: { type: ["sales_invoice"] } })
+      .rows[0] as Row;
+  const whole = Number(row()["open_amount"]);
+  expect(whole).toBe(row()["payable"]);
+  const [line] = house.call<{ document: { lines: Row[] } }>(
+    "billing.invoice.detail",
+    { invoice: draft.id }
+  ).document.lines as [Row];
+  issue(
+    house.call<Row>("billing.invoice.return", {
+      invoice: draft.id,
+      lines: [{ line: line.id, quantity: 10_000 }],
+    })
+  );
+  expect(row()["return_state"]).toBe("partial");
+  expect(row()["open_amount"]).toBeLessThan(whole);
+  expect(row()["open_amount"]).toBeGreaterThan(0);
+  const rest = house.call<Row>("billing.invoice.return", { invoice: draft.id });
+  issue(rest);
+  expect(row()).toMatchObject({ return_state: "full", open_amount: 0 });
+  house.call("billing.invoice.cancel", { invoice: rest.id });
+  expect(row()["return_state"]).toBe("partial");
+});

@@ -208,7 +208,7 @@ describe("who pays what (engine document section 9, S05, S14 and S15)", () => {
     house.call("billing.collect", collect(tl(3_500)));
     expect(accountOf(house, folio.id).folio.state).toBe("paid");
     expect(house.issue("billing.collect", collect(1)).message).toBe(
-      "Bu hesapta alınacak tutar yok."
+      "Kapanmış hesapta alınacak tutar yok; parayı misafirin kartından alın."
     );
   });
 

@@ -32,6 +32,7 @@ import type {
 } from "../bookings";
 import type { Folios } from "../folios";
 import {
+  accept,
   amount,
   board,
   day,
@@ -438,15 +439,19 @@ const bookingsModule = (
       // With its deposit: both are written or neither is. Money goes back by its own receipt, so
       // the booking is not on the undo list.
       "bookings.createWithDeposit": operation({
-        input: newBooking.extend({ deposit: z.object({ amount, method }) }),
+        input: newBooking.extend({
+          deposit: z.object({ amount, method }),
+          accept,
+        }),
         write: true,
-        run: ({ rooms, deposit, ...input }) => {
+        run: ({ rooms, deposit, accept: yes, ...input }) => {
           const booking = bookings.create(input, rooms);
           try {
             const paper = payments.collect(
               folios.ensure(booking).id,
               deposit.amount,
-              deposit.method
+              deposit.method,
+              yes
             );
             return { ...world.record(BOOKING.id).get(booking), paper };
           } catch (error) {
@@ -456,6 +461,7 @@ const bookingsModule = (
                 field: `deposit.${field}`,
                 message,
               })),
+              details: error.details,
             });
           }
         },
@@ -679,9 +685,17 @@ const bookingsModule = (
           fee: kurus,
           /** The money that is left over was given back; false: it stays on the account. */
           isGivenBack: z.boolean().default(false),
+          accept,
         }),
         write: true,
-        run: ({ booking, reason: why, isNoShow, fee, isGivenBack }) => {
+        run: ({
+          booking,
+          reason: why,
+          isNoShow,
+          fee,
+          isGivenBack,
+          accept: yes,
+        }) => {
           bookings.end(
             booking,
             isNoShow ? "no_show" : "cancelled",
@@ -698,7 +712,7 @@ const bookingsModule = (
               },
             ]);
           return {
-            papers: isGivenBack ? payments.giveBack(booking, why) : [],
+            papers: isGivenBack ? payments.giveBack(booking, why, yes) : [],
           };
         },
       }),

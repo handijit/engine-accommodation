@@ -197,16 +197,20 @@ describe("money that comes in and goes back", () => {
       method: "wire_transfer",
       ...more,
     });
-    expect(house.issue("billing.pay", pay(tl(801))).message).toContain(
-      "aşıyor"
+    const over = house.issue("billing.pay", pay(tl(801)));
+    expect(over.message).toBe(
+      "Bu kişiye borcunuz 800,00 TL; 1,00 TL fazlası size borcu olur. Yine de ödensin mi?"
     );
+    expect(over.details).toMatchObject({ accept: "over_debt", over: tl(1) });
     house.call("billing.pay", pay(tl(300), { note: "İlk kısım" }));
     const { output } = house.call<Paper>("billing.pay", pay(tl(500)));
     expect(output).toBe("payment");
     expect(balance(house, card.id)).toBe(0);
-    expect(house.issue("billing.pay", pay(1)).message).toBe(
-      "Bu kişiye borcunuz yok."
+    expect(house.issue("billing.pay", pay(1)).message).toContain(
+      "Bu kişiye borcunuz yok; 0,01 TL"
     );
+    house.call("billing.pay", pay(1, { accept: ["over_debt"] }));
+    expect(balance(house, card.id)).toBe(1);
   });
 
   it("asks for a kapora before an option of such a guest is confirmed", () => {

@@ -17,33 +17,52 @@ type Paper = {
   readonly output: "payment" | "down-payment";
 };
 
+/** The questions already answered with yes: more than is owed, less in the till than goes out. */
+type Yes = readonly string[];
+const OVER_DEBT = "over_debt";
+
 type Payments = {
-  /** Takes money for an account of a booking; before there is a debt it is a down payment. */
-  readonly collect: (folio: string, amount: number, how: PayMethod) => Paper;
+  /**
+   * Takes money for an account of a booking; before there is a debt it is a down payment. More
+   * than what is left is asked about on an open account; it is the guest's credit then.
+   */
+  readonly collect: (
+    folio: string,
+    amount: number,
+    how: PayMethod,
+    yes?: Yes
+  ) => Paper;
   /** Takes money from a card's page: the oldest debts close first, open accounts among them. */
   readonly collectFrom: (
     guest: string,
     amount: number,
-    how: PayMethod
+    how: PayMethod,
+    yes?: Yes
   ) => Paper;
   /** Gives back what an account was paid too much. */
   readonly refund: (
     folio: string,
     amount: number,
     how: "cash" | "wire_transfer",
-    reason: string
+    reason: string,
+    yes?: Yes
   ) => Paper;
   /**
    * Gives a booking's money back today from the till or the bank it came into, the newest first.
    * Answers the receipts.
    */
-  readonly giveBack: (booking: string, reason: string) => readonly Paper[];
+  readonly giveBack: (
+    booking: string,
+    reason: string,
+    yes?: Yes
+  ) => readonly Paper[];
   /** Pays a card what we owe it. */
   readonly pay: (
     guest: string,
     amount: number,
     how: "cash" | "wire_transfer",
-    note: string
+    note: string,
+    yes?: Yes
   ) => Paper;
   /** Takes a receipt or a payment back, its line on the account with it. */
   readonly reverse: (movement: string, reason: string) => readonly string[];
@@ -111,7 +130,15 @@ const createPayments = (
     folio: FolioRow,
     amount: number,
     how: "cash" | "wire_transfer",
-    { cashAccount, why }: { readonly cashAccount: string; readonly why: string }
+    {
+      cashAccount,
+      why,
+      yes,
+    }: {
+      readonly cashAccount: string;
+      readonly why: string;
+      readonly yes: Yes;
+    }
   ): Paper => {
     const { cash } = ledger.pay({
       accountId: folio.account_id as AccountId,
@@ -121,6 +148,7 @@ const createPayments = (
       method: how,
       description: [`${folio.code} iadesi`, why].filter(Boolean).join(": "),
       allocate: "oldest",
+      accept: yes,
     });
     folios.write(folio.id, [
       {
@@ -140,21 +168,36 @@ const createPayments = (
       throw accommodationError("NOT_FOUND", "Misafir bulunamadı.", "guest");
   };
 
+  /** Asks before more than what is owed is taken; what is over is theirs. */
+  const askOver = (amount: number, most: number, yes: Yes): void => {
+    if (amount <= most || yes.includes(OVER_DEBT)) return;
+    const over = money(amount - most);
+    throw accommodationError(
+      "INVALID",
+      most === 0
+        ? `Alınacak borç yok; ${over} misafirin alacağı olur. Yine de alınsın mı?`
+        : `Kalan ${money(most)}; ${over} fazlası misafirin alacağı olur. Yine de alınsın mı?`,
+      "amount",
+      { accept: OVER_DEBT, debt: most, over: amount - most }
+    );
+  };
+
   return {
     leftOf,
-    collect: (id, amount, how) => {
+    collect: (id, amount, how, yes = []) => {
       const folio = folios.need(id);
       const isOpen = folio.status === "open";
       const most = Math.max(
         0,
         leftOf(folio) + (isOpen ? folios.coming(folio) : 0)
       );
-      if (amount > most)
+      if (isOpen) askOver(amount, most, yes);
+      else if (amount > most)
         throw accommodationError(
           "INVALID",
           most === 0
-            ? "Bu hesapta alınacak tutar yok."
-            : `Tutar, kalanı aşıyor; en çok ${money(most)} alınır.`,
+            ? "Kapanmış hesapta alınacak tutar yok; parayı misafirin kartından alın."
+            : `Kapanmış hesaptan en çok ${money(most)} alınır; fazlasını misafirin kartından alın.`,
           "amount"
         );
       const [debt] = ownDebts(id);
@@ -189,6 +232,7 @@ const createPayments = (
               amount: Math.min(amount, debt.openAmount) as Kurus,
             },
           ],
+          accept: yes,
         }).cash.sourceId;
         ledger.settle(accountId);
       }
@@ -203,16 +247,23 @@ const createPayments = (
         );
       return paperOf(movement);
     },
-    collectFrom: (guest, amount, how) => {
+    collectFrom: (guest, amount, how, yes = []) => {
       needGuest(guest);
+      const debts = ledger.openDebts({
+        accountId: guest as AccountId,
+        today: clock.today(),
+      });
+      askOver(
+        amount,
+        debts.reduce((sum, { movement }) => sum + movement.openAmount, 0),
+        yes
+      );
       let left = amount;
-      const parts = ledger
-        .openDebts({ accountId: guest as AccountId, today: clock.today() })
-        .flatMap(({ movement }) => {
-          const part = Math.min(left, movement.openAmount);
-          left -= part;
-          return part === 0 ? [] : [{ movement, part }];
-        });
+      const parts = debts.flatMap(({ movement }) => {
+        const part = Math.min(left, movement.openAmount);
+        left -= part;
+        return part === 0 ? [] : [{ movement, part }];
+      });
       const { cash } = ledger.collect({
         accountId: guest as AccountId,
         date: clock.today(),
@@ -223,6 +274,7 @@ const createPayments = (
           movementId: movement.id,
           amount: part as Kurus,
         })),
+        accept: yes,
       });
       // An account still open shows what was paid of it; a guest's closed one with a debt does too.
       for (const { movement, part } of parts) {
@@ -236,7 +288,7 @@ const createPayments = (
       }
       return paperOf(cash.sourceId);
     },
-    refund: (id, amount, how, reason) => {
+    refund: (id, amount, how, reason, yes = []) => {
       const folio = folios.need(id);
       const over = -balanceOf(folio);
       if (amount > over)
@@ -250,9 +302,10 @@ const createPayments = (
       return giveFrom(folio, amount, how, {
         cashAccount: treasury.accountFor({ method: how }).id,
         why: reason,
+        yes,
       });
     },
-    giveBack: (booking, why) =>
+    giveBack: (booking, why, yes = []) =>
       folios.ofBooking(booking).flatMap((folio) => {
         let left = folio.status === "open" ? -balanceOf(folio) : 0;
         return folios
@@ -275,20 +328,26 @@ const createPayments = (
                     ? treasury.accountFor({ method: how }).id
                     : accountId,
                 why,
+                yes,
               }),
             ];
           });
       }),
-    pay: (guest, amount, how, note) => {
+    pay: (guest, amount, how, note, yes = []) => {
       needGuest(guest);
       const owed = -ledger.accountSummary(guest as AccountId).balance;
-      if (amount > owed)
+      if (amount > owed && !yes.includes(OVER_DEBT))
         throw accommodationError(
           "INVALID",
           owed > 0
-            ? "Tutar, bu kişiye olan borcunuzu aşıyor."
-            : "Bu kişiye borcunuz yok.",
-          "amount"
+            ? `Bu kişiye borcunuz ${money(owed)}; ${money(amount - owed)} fazlası size borcu olur. Yine de ödensin mi?`
+            : `Bu kişiye borcunuz yok; ${money(amount)} size borcu olur. Yine de ödensin mi?`,
+          "amount",
+          {
+            accept: OVER_DEBT,
+            debt: Math.max(0, owed),
+            over: amount - Math.max(0, owed),
+          }
         );
       return paperOf(
         ledger.pay({
@@ -299,6 +358,7 @@ const createPayments = (
           method: how,
           ...(note === "" ? {} : { description: note }),
           allocate: "oldest",
+          accept: yes,
         }).cash.sourceId
       );
     },

@@ -9,6 +9,7 @@ import type {
   CashSession,
   MovementId,
   MovementListRow,
+  TreasuryApi,
 } from "@handijitcom/domain-treasury";
 import {
   accommodationError,
@@ -26,7 +27,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Folios } from "../folios";
-import { amount, day, id, method, nothing, reason } from "../input";
+import { accept, amount, day, id, method, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
 import type { Payments } from "../payments";
@@ -93,6 +94,21 @@ const paymentRecord = ({
   };
 };
 
+/** The till's own questions said yes to: it reads its own words only. */
+type Accepted = Parameters<TreasuryApi["recordMovement"]>[0]["accept"];
+
+/** What a list's row and an open invoice both say of the document. */
+type Invoiced = Pick<
+  CommercialDocument,
+  | "accountId"
+  | "finalizedAt"
+  | "id"
+  | "returnState"
+  | "status"
+  | "totals"
+  | "type"
+>;
+
 /** `billing`: what is collected and paid, the invoices, the book, the till and its day end. */
 const billingModule = (
   world: AccommodationWorld,
@@ -110,6 +126,32 @@ const billingModule = (
   const { documents, invoices, treasury } = services;
 
   // --- Invoices --------------------------------------------------------------------------------
+  const needInvoice = (documentId: string): CommercialDocument => {
+    const document = documents.get(documentId);
+    if (
+      document === null ||
+      !(SALES_INVOICE_TYPES as readonly string[]).includes(document.type)
+    )
+      throw accommodationError("NOT_FOUND", "Fatura bulunamadı.");
+    return document;
+  };
+  /** What an invoice still asks for: a part given back is not asked for, whatever its account owes. */
+  const stillAsked = (
+    { id: invoice, returnState, totals }: Invoiced,
+    left: number
+  ): number => {
+    if (returnState === "full") return 0;
+    const returned =
+      returnState === "partial"
+        ? invoices
+            .related(invoice)
+            .reduce(
+              (sum, { id: back }) => sum + needInvoice(back).totals.payable,
+              0
+            )
+        : 0;
+    return Math.max(0, Math.min(left, totals.payable - returned));
+  };
   /** The account an invoice, or the return of one, is of: every line of it says so. */
   const folioOf = (documentId: string): string =>
     (
@@ -119,13 +161,7 @@ const billingModule = (
         )
         .get(documentId) as { id: string }
     ).id;
-  const invoiceRow = (document: {
-    readonly id: string;
-    readonly accountId: string | null;
-    readonly type: string;
-    readonly finalizedAt: string | null;
-    readonly status: string;
-  }) => {
+  const invoiceRow = (document: Invoiced) => {
     const folio = folios.need(folioOf(document.id));
     return {
       guest: document.accountId,
@@ -135,7 +171,7 @@ const billingModule = (
         document.finalizedAt !== null &&
         // A cancelled invoice asks for nothing.
         document.status !== "cancelled"
-          ? Math.max(0, payments.leftOf(folio))
+          ? stillAsked(document, payments.leftOf(folio))
           : null,
     };
   };
@@ -148,15 +184,6 @@ const billingModule = (
     }),
     "restore"
   );
-  const needInvoice = (documentId: string): CommercialDocument => {
-    const document = documents.get(documentId);
-    if (
-      document === null ||
-      !(SALES_INVOICE_TYPES as readonly string[]).includes(document.type)
-    )
-      throw accommodationError("NOT_FOUND", "Fatura bulunamadı.");
-    return document;
-  };
 
   /** Makes a return; one of an invoice that was given back whole names the returns there are. */
   const whatIsLeft = <Made>(invoice: string, make: () => Made): Made => {
@@ -247,27 +274,41 @@ const billingModule = (
             guest: id.nullable().default(null),
             amount,
             method,
+            accept,
           })
           .refine(({ folio, booking, guest }) => folio ?? booking ?? guest, {
             path: ["guest"],
             message: "Kimden alındığını seçin.",
           }),
         write: true,
-        run: ({ folio, booking, guest, amount: taken, method: how }) => {
+        run: ({
+          folio,
+          booking,
+          guest,
+          amount: taken,
+          method: how,
+          accept: yes,
+        }) => {
           if (folio === null && booking === null)
-            return payments.collectFrom(guest as string, taken, how);
+            return payments.collectFrom(guest as string, taken, how, yes);
           return payments.collect(
             folio ?? folios.ensure(booking as string).id,
             taken,
-            how
+            how,
+            yes
           );
         },
       }),
       "billing.refund": operation({
-        input: z.object({ folio: id, amount, method: wayOut, reason }),
+        input: z.object({ folio: id, amount, method: wayOut, reason, accept }),
         write: true,
-        run: ({ folio, amount: given, method: how, reason: why }) =>
-          payments.refund(folio, given, how, why),
+        run: ({
+          folio,
+          amount: given,
+          method: how,
+          reason: why,
+          accept: yes,
+        }) => payments.refund(folio, given, how, why, yes),
       }),
       // What we owe: an agency's part, a supplier, a guest's money that goes back.
       "billing.pay": operation({
@@ -276,10 +317,11 @@ const billingModule = (
           amount,
           method: wayOut,
           note: z.string().trim().max(200).default(""),
+          accept,
         }),
         write: true,
-        run: ({ guest, amount: paid, method: how, note }) =>
-          payments.pay(guest, paid, how, note),
+        run: ({ guest, amount: paid, method: how, note, accept: yes }) =>
+          payments.pay(guest, paid, how, note, yes),
       }),
       "billing.payment.detail": operation({
         input: z.object({ movement: id }),
@@ -332,9 +374,18 @@ const billingModule = (
           note: z.string().trim().max(200).default(""),
           /** The day of the receipt; left out: today. */
           date: day.optional(),
+          accept,
         }),
         write: true,
-        run: ({ kind, category, amount: sum, method: how, note, date }) => {
+        run: ({
+          kind,
+          category,
+          amount: sum,
+          method: how,
+          note,
+          date,
+          accept: yes,
+        }) => {
           if (date !== undefined && date > clock.today())
             throw accommodationError(
               "INVALID",
@@ -349,6 +400,7 @@ const billingModule = (
             method: how,
             categoryId: categoryOf(kind, category),
             description: note === "" ? category : `${category}: ${note}`,
+            accept: yes as Accepted,
           });
           return { id: movement, number };
         },

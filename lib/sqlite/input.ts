@@ -71,7 +71,11 @@ const method = z.enum(
   { error: "Ödeme türünü seçin." }
 );
 
+/** The questions already answered with yes (`details.accept` of a refusal). */
+const accept = z.array(z.string().max(40)).max(10).default([]);
+
 export {
+  accept,
   amount,
   board,
   day,

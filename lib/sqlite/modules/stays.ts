@@ -36,7 +36,7 @@ import { balanceOf } from "../folios";
 import { breakfastOf } from "../breakfast";
 import type { Housekeeping } from "../housekeeping";
 import type { Folios } from "../folios";
-import { amount, day, id, reason } from "../input";
+import { accept, amount, day, id, reason } from "../input";
 import type { Invoicing } from "../invoicing";
 import { money } from "../money";
 import { calledNow, followCard } from "../names";
@@ -889,9 +889,16 @@ const staysModule = (
           asDebt: z.boolean().default(false),
           /** The guest's account closes with the booking, its invoice drafted. */
           withInvoice: z.boolean().default(false),
+          accept,
         }),
         write: true,
-        run: ({ stays: left, payments: given, withInvoice, asDebt }) => {
+        run: ({
+          stays: left,
+          payments: given,
+          withInvoice,
+          asDebt,
+          accept: yes,
+        }) => {
           for (const stay of left) {
             const open = needOpen(stay);
             stays.update(open.id, open.version, {
@@ -910,7 +917,12 @@ const staysModule = (
             (stays.get(left[0] as string) as StayRow).booking_room_id
           );
           const papers = given.map(({ folio, amount: paid, method }) =>
-            payments.collect(folio ?? folios.ensure(booking).id, paid, method)
+            payments.collect(
+              folio ?? folios.ensure(booking).id,
+              paid,
+              method,
+              yes
+            )
           );
           const rows = bookings.rowsOf(booking);
           const isLeft = (status: string): boolean =>

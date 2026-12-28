@@ -1,6 +1,7 @@
 import { CollectDialog, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import {
   ChipGroup,
   Field,
@@ -96,6 +97,7 @@ const CollectFor = ({
 }): ReactElement => {
   const { call } = useEngine();
   const say = usePaper();
+  const accept = useAccept();
   return (
     <CollectDialog
       isOpen
@@ -103,11 +105,10 @@ const CollectFor = ({
       suggested={suggested}
       title={`${verb} · ${name}`}
       onCollect={async ({ amount, method }) => {
-        const paper = await call<Paper>("billing.collect", {
-          ...to,
-          amount,
-          method: METHOD_OF[method],
-        });
+        const taken = { ...to, amount, method: METHOD_OF[method] };
+        const paper = await accept(taken, (yes) =>
+          call<Paper>("billing.collect", { ...taken, ...yes })
+        );
         say(
           `${formatMoney(amount)} ${verb === "Kapora al" ? "kapora alındı" : "tahsil edildi"}.`,
           paper
@@ -133,6 +134,7 @@ const CollectAny = ({
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const save = useFormSave(["guest", "amount", "method"]);
+  const accept = useAccept();
   return (
     <WriteFormDialog
       isOpen
@@ -144,11 +146,14 @@ const CollectAny = ({
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
-          const paper = await call<Paper>("billing.collect", {
+          const taken = {
             guest: guest?.id ?? null,
             amount: amount ?? 0,
             method: METHOD_OF[method],
-          });
+          };
+          const paper = await accept(taken, (yes) =>
+            call<Paper>("billing.collect", { ...taken, ...yes })
+          );
           say(`${formatMoney(amount ?? 0)} tahsil edildi.`, paper);
         });
         if (isDone) onCollected();
@@ -215,6 +220,7 @@ const PayDialog = ({
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [note, setNote] = useState("");
   const save = useFormSave(["guest", "amount", "method", "note"]);
+  const accept = useAccept();
   return (
     <WriteFormDialog
       isOpen
@@ -226,12 +232,15 @@ const PayDialog = ({
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
-          const paper = await call<Paper>("billing.pay", {
+          const paid = {
             guest: guest?.id ?? "",
             amount: amount ?? 0,
             method: METHOD_OF[method],
             note,
-          });
+          };
+          const paper = await accept(paid, (yes) =>
+            call<Paper>("billing.pay", { ...paid, ...yes })
+          );
           say(`${formatMoney(amount ?? 0)} ödeme yazıldı.`, paper);
         });
         if (isDone) onPaid();
@@ -245,7 +254,7 @@ const PayDialog = ({
             <GuestField
               label="Kime"
               isRequired
-              hint="Yalnız borcunuz olan kişiye ödeme yazılır."
+              hint="Borcunuz varsa tutarı kendiliğinden gelir."
               value={guest}
               error={save.fieldError("guest")}
               onChange={(chosen) => {

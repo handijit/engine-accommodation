@@ -4,6 +4,7 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import {
   ChipGroup,
   Field,
@@ -42,6 +43,7 @@ const EndDialog = ({
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState<number | null | undefined>(undefined);
   const save = useFormSave(["reason", "fee", "fate"]);
+  const accept = useAccept();
   const paid = preview.data?.paid ?? 0;
   const ruled = preview.data?.fee ?? 0;
   const fee = typed === undefined ? ruled || null : typed;
@@ -64,19 +66,22 @@ const EndDialog = ({
       error={save.error}
       onSubmit={async () => {
         const isGivenBack = back > 0 && fate === "back";
+        const ended = {
+          booking,
+          reason,
+          isNoShow,
+          fee: fee ?? 0,
+          isGivenBack,
+        };
         const isDone = await save.run(
           () =>
             (fee === null || fee === 0) && !isGivenBack
               ? isNoShow
                 ? call("bookings.noShow", { booking })
                 : call("bookings.cancel", { booking, reason })
-              : call("bookings.cancelWithFee", {
-                  booking,
-                  reason,
-                  isNoShow,
-                  fee: fee ?? 0,
-                  isGivenBack,
-                }),
+              : accept(ended, (yes) =>
+                  call("bookings.cancelWithFee", { ...ended, ...yes })
+                ),
           back > 0 && fate === null
             ? [{ field: "fate", message: "Parayı ne yaptığınızı seçin." }]
             : []
