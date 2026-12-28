@@ -1,4 +1,5 @@
 import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import {
   AccountState,
   ContentCard,
@@ -9,7 +10,7 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
+import type { StatementRow } from "@handijitcom/app-kit/react";
 import {
   PhoneWithMessage,
   ProgramRecordDialog,
@@ -36,14 +37,18 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { bookingColumns, isBookingClosed } from "../booking/columns";
+import { useBookingCells } from "../booking/discount";
 import { useHouse } from "../booking/house";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog, useUnmerge } from "../dialogs/guest";
 import type { Merged } from "../dialogs/guest";
 import { Message } from "../dialogs/message";
-import { act, dayText, Fact, labelIn, useLanding } from "../kit";
+import { act, dayText, Fact, labelIn, useLanding, useOpen } from "../kit";
+import type { Named } from "../kit";
+import { HandDebtDialog } from "../money/charge";
 import { CollectFor, PayDialog } from "../money/collect";
+import { PaymentDialog } from "../money/payment";
 import { filesTab } from "../parts/files";
 import { RemindersCard } from "../parts/reminders";
 import { Related } from "../parts/related";
@@ -86,21 +91,21 @@ type Account = {
   readonly debts: readonly Debt[];
 };
 
-type StatementLine = Omit<StatementRow, "document"> & {
-  readonly label: string;
+/** A row of `party.account.statement`: what it is of, by the kind of its record. */
+type StatementLine = Omit<StatementRow, "about" | "document"> & {
+  readonly no: string;
+  readonly document: string;
+  readonly documentId: string;
+  readonly about: {
+    readonly label: string;
+    readonly documentId: string;
+  } | null;
 };
-
-/** The statement's first range: from the first day of last month up to today. */
-const firstRange = (): StatementRange => {
-  const today = todayIso();
-  const [year, month] = today.split("-").map(Number) as [number, number];
-  return {
-    from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
-    to: today,
-  };
-};
+/** What a row of the statement opens over it: money that moved, or a debt written by hand. */
+type Opened = { readonly kind: "charge" | "money"; readonly id: string };
 
 type Dialog =
+  | "charge"
   | "collect"
   | "edit"
   | "merge"
@@ -198,6 +203,12 @@ const GuestPage = ({
                 },
               ]
             : []),
+          {
+            id: "charge",
+            label: "Borç yaz",
+            isWrite: true,
+            onSelect: () => setDialog("charge"),
+          },
           {
             id: "edit",
             label: "Düzenle",
@@ -348,6 +359,7 @@ const GuestPage = ({
                 filters={{ guest: [id] }}
                 columns={bookingColumns({ isOfGuest: true })}
                 isClosed={isBookingClosed}
+                useCells={useBookingCells}
                 noun="rezervasyon"
                 empty="Henüz rezervasyonu yok."
                 onOpen={(row) =>
@@ -384,10 +396,11 @@ const GuestPage = ({
             frame: "cards",
             content: (
               <AccountTab
-                key={round}
-                guest={id}
+                guest={{ id, name: guest?.name ?? "" }}
+                round={round}
                 isSupplier={guest?.kind === "supplier"}
                 debts={load.data?.account.debts ?? []}
+                onChanged={changed}
               />
             ),
           },
@@ -408,6 +421,8 @@ const GuestPage = ({
           onClose={close}
           onSaved={changed}
         />
+      ) : dialog === "charge" ? (
+        <HandDebtDialog guest={guest} onClose={close} onDone={changed} />
       ) : dialog === "collect" ? (
         <CollectFor
           to={{ guest: id }}
@@ -482,37 +497,71 @@ const GuestPage = ({
 /** Hesap: the open debts, and every movement in a range with its document. */
 const AccountTab = ({
   guest,
+  round,
   isSupplier,
   debts,
+  onChanged,
 }: {
-  readonly guest: string;
+  readonly guest: Named;
+  /** Goes up with every change of the account: the statement is read again. */
+  readonly round: number;
   /** Their statement says what they were paid. */
   readonly isSupplier: boolean;
   readonly debts: readonly Debt[];
+  readonly onChanged: () => void;
 }): ReactElement => {
   const { call, print, excel } = useEngine();
-  const [range, setRange] = useState<StatementRange>(firstRange);
+  const navigation = useNavigation<Route>();
+  const open = useOpen();
+  const [range, setRange] = useState<Period>();
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const days = {
+    ...(range?.from ? { from: range.from } : {}),
+    ...(range?.to ? { to: range.to } : {}),
+  };
+  const close = (): void => setOpened(null);
+  const changed = (): void => {
+    close();
+    onChanged();
+  };
   const statement = useLoad(
     () =>
       call<{ opening: number; rows: readonly StatementLine[] }>(
         "party.account.statement",
-        { guest, ...range }
+        { guest: guest.id, ...days }
       ),
-    [guest, range.from, range.to]
+    [guest.id, round, days.from, days.to]
   );
   const item = {
     output: "account-statement",
-    record: guest,
-    params: { from: range.from, to: range.to },
+    record: guest.id,
+    params: days,
   };
+  /** What a row opens: the account of a stay, money that moved, a debt written by hand. */
+  const opener = ({
+    document,
+    documentId: id,
+  }: StatementLine): { onOpen?: () => void } =>
+    document === "folio"
+      ? { onOpen: () => navigation.navigate({ view: "account", id }) }
+      : document === "charge"
+        ? { onOpen: () => setOpened({ kind: "charge", id }) }
+        : document === "collection" || document === "payment"
+          ? { onOpen: () => setOpened({ kind: "money", id }) }
+          : {};
   return (
     <>
       {debts.length > 0 && <DebtsCard debts={debts} />}
       <StatementTable
         isSupplier={isSupplier}
+        aboutLabel="Rezervasyon"
         rows={(statement.data?.rows ?? []).map((line) => ({
           ...line,
-          document: { label: line.label },
+          document: { label: line.no, ...opener(line) },
+          about: line.about && {
+            label: line.about.label,
+            onOpen: open("booking", line.about.documentId),
+          },
         }))}
         opening={statement.data?.opening ?? 0}
         range={range}
@@ -522,8 +571,22 @@ const AccountTab = ({
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
-        emptyText="Bu tarihler arasında hareket yok."
       />
+      {opened?.kind === "charge" && (
+        <HandDebtDialog
+          debt={opened.id}
+          guest={guest}
+          onClose={close}
+          onDone={changed}
+        />
+      )}
+      {opened?.kind === "money" && (
+        <PaymentDialog
+          movement={opened.id}
+          onClose={close}
+          onChanged={changed}
+        />
+      )}
     </>
   );
 };

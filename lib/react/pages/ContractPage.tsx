@@ -21,6 +21,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { bookingColumns, isBookingClosed } from "../booking/columns";
+import { useBookingCells } from "../booking/discount";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
 import { act, Fact, labelIn, useLanding, useOpen } from "../kit";
@@ -253,6 +254,7 @@ const ContractPage = ({
                 filters={{ contract: [id] }}
                 columns={bookingColumns()}
                 isClosed={isBookingClosed}
+                useCells={useBookingCells}
                 noun="rezervasyon"
                 empty="Bu kontratla rezervasyon yok."
                 onOpen={(booking) =>

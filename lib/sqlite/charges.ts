@@ -19,6 +19,8 @@ type Charge = {
   readonly description: string;
 };
 type Charges = {
+  /** The debt as it stands; null: it was taken back. */
+  readonly get: (id: string) => Charge | null;
   /** Writes a debt on a card's account; answers the id it is changed by. */
   readonly write: (account: string, charge: Charge) => string;
   /**
@@ -40,6 +42,12 @@ const createCharges = ({ clock, services }: AccommodationWorld): Charges => {
   const { ledger } = services.party;
   const sourceType = ACCOMMODATION_RECORD_TYPES.charge;
   return {
+    get: (sourceId) => {
+      const [debt] = ledger.sourceDebts({ sourceType, sourceId });
+      if (debt === undefined) return null;
+      const { amount, countsFrom, date, description } = debt.movement;
+      return { amount, date: countsFrom ?? date, description };
+    },
     write: (account, { amount, ...charge }) => {
       const sourceId = newId();
       ledger.setSourceDebt({

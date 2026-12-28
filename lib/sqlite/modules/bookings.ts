@@ -541,7 +541,7 @@ const bookingsModule = (
             roomsDiscount: isAgencyPaid
               ? 0
               : discountOn(given, (row["total"] as number) + lodgingTax),
-            discountable: { most: room.most, refusal: room.refusal },
+            discountable: room,
             /** The day its price is of: a contract's early booking discount goes by it. */
             bookedOn: world
               .wallTime(bookings.need(booking).booked_at)

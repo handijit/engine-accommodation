@@ -31,6 +31,7 @@ import {
   useLanding,
 } from "../kit";
 import type { Named } from "../kit";
+import { KnownField } from "../parts/known";
 import { useContracts } from "../pages/contracts";
 import { MethodField, usePaper } from "../money/collect";
 import type { Paper } from "../money/collect";
@@ -260,7 +261,14 @@ const BookingForm = ({
       ? null
       : "İşaretli alanları doldurun.";
   };
-  const pickGuest = (guest: Named | null): void => {
+  /** The guest was found by the name or the phone typed: another one typed is of somebody else. */
+  const isFound = useRef(false);
+  const pickGuest = (
+    guest: Named | null,
+    /** What was typed to find them, which their card takes the place of. */
+    typed: Partial<Pick<Draft, "contactName" | "phone">> = {}
+  ): void => {
+    isFound.current = guest !== null && Object.keys(typed).length > 0;
     const before = filled.current;
     filled.current = NOTHING_FILLED;
     asking.current = guest?.id ?? null;
@@ -269,6 +277,7 @@ const BookingForm = ({
       ...kept,
       guest,
       ...refill(kept, before, NOTHING_FILLED),
+      ...typed,
     }));
     setErrors((kept) =>
       Object.fromEntries(
@@ -295,6 +304,11 @@ const BookingForm = ({
       .finally(() => {
         if (isAsked()) setCardRead(true);
       });
+  };
+
+  const typeWho = (typed: Partial<Pick<Draft, "contactName" | "phone">>) => {
+    if (isFound.current) pickGuest(null);
+    set(typed);
   };
 
   const accept = useAccept();
@@ -564,22 +578,34 @@ const BookingForm = ({
       </WhenRead>
       <FormGrid>
         <FormGridItem span={6}>
-          <TextField
-            label="Ad soyad"
-            isRequired
-            value={draft.contactName}
-            error={errors["contactName"]}
-            onChange={(contactName) => set({ contactName })}
-          />
+          <Field label="Ad soyad" isRequired error={errors["contactName"]}>
+            {(control) => (
+              <KnownField
+                control={control}
+                label="Ad soyad"
+                type="text"
+                value={draft.contactName}
+                onChange={(contactName) => typeWho({ contactName })}
+                onPick={(guest) =>
+                  pickGuest(guest, { contactName: guest.name })
+                }
+              />
+            )}
+          </Field>
         </FormGridItem>
         <FormGridItem span={6}>
-          <TextField
-            label="Telefon"
-            value={draft.phone}
-            placeholder="0532 000 00 00"
-            error={errors["phone"]}
-            onChange={(phone) => set({ phone })}
-          />
+          <Field label="Telefon" error={errors["phone"]}>
+            {(control) => (
+              <KnownField
+                control={control}
+                label="Telefon"
+                type="tel"
+                value={draft.phone}
+                onChange={(phone) => typeWho({ phone })}
+                onPick={(guest) => pickGuest(guest, { phone: "" })}
+              />
+            )}
+          </Field>
         </FormGridItem>
         <FormGridItem span={6}>
           <GuestField

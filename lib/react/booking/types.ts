@@ -101,6 +101,8 @@ type BookingDetail = {
   readonly discountable: {
     readonly most: number;
     readonly refusal: string | null;
+    /** One given already cannot be taken off either. */
+    readonly closed: boolean;
   };
   /** Added to the rooms' price on the account. */
   readonly lodgingTax: number;

@@ -29,8 +29,10 @@ vi.mock("@handijitcom/license/react", () => ({
   useLicense: () => ({ status: "active" }),
 }));
 
+/** A box to type in, whether or not it finds the records there are. */
 const box = (name: RegExp): HTMLInputElement =>
-  screen.getByRole<HTMLInputElement>("textbox", { name });
+  screen.queryByRole<HTMLInputElement>("textbox", { name }) ??
+  screen.getByRole<HTMLInputElement>("combobox", { name });
 const write = (name: RegExp, value: string): void => {
   fireEvent.change(box(name), { target: { value } });
 };
@@ -119,7 +121,7 @@ describe("a hand that is new to the program", { timeout: 60_000 }, () => {
     await waitFor(() => expect(stateOf(house, booking)).toBe("confirmed"));
   });
 
-  it("is asked about a till that holds less; the same button again is the yes", async () => {
+  it("is asked about a till that holds less; “Evet, yine de” is the yes", async () => {
     const house = smallHotel({ program: PROGRAM });
     const booking = house.book([house.want(house.standard, 3, 1)]);
     pay(house, booking, tl(500));
@@ -138,9 +140,9 @@ describe("a hand that is new to the program", { timeout: 60_000 }, () => {
     });
     pick(dialog, "Geri verdim");
     fireEvent.click(submit);
-    await within(dialog).findByText(/Evet ise düğmeye yeniden basın/);
+    const yes = await screen.findByRole("button", { name: "Evet, yine de" });
     expect(stateOf(house, booking)).toBe("confirmed");
-    fireEvent.click(submit);
+    fireEvent.click(yes);
     await waitFor(() => expect(stateOf(house, booking)).toBe("cancelled"));
     expect(house.call("billing.balances")).toMatchObject({ cash: -tl(500) });
   });

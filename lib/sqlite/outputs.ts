@@ -14,7 +14,6 @@ import {
   accountStatementTemplate,
 } from "@handijitcom/domain-party";
 import type { AccountId } from "@handijitcom/domain-party";
-import { customerStatement } from "@handijitcom/domain-party/sqlite";
 import {
   receiptLiveData,
   receiptPrintData,
@@ -65,7 +64,7 @@ import { priceList } from "./modules/pricing";
 import { boardOf } from "./modules/housekeeping";
 import { roomTitle } from "./modules/rooms";
 import type { Payments } from "./payments";
-import { STATEMENT_SOURCES } from "./statement";
+import { createStatement, STATEMENT_ABOUT } from "./statement";
 import {
   BREAKFAST_LIST,
   AUDIT_REPORT,
@@ -87,6 +86,7 @@ const INVOICE_TEXTS = mergeCommercialDocumentTexts({
   print: { units: { DAY: "gece" } },
 });
 
+type Company = Parameters<typeof receiptPrintData>[1]["company"];
 type Params = Readonly<Record<string, unknown>>;
 const nameOf = (code: string): string => OUTPUT_NAMES[code] as string;
 type Printed = Readonly<Record<string, unknown>>;
@@ -119,7 +119,7 @@ const registerOutputs = (
   payments: Pick<Payments, "leftOf">
 ): void => {
   const { clock, data, outputs, services, setting } = world;
-  const { documents, party, treasury } = services;
+  const { documents, treasury } = services;
   const need = (
     record: string,
     id: string,
@@ -166,26 +166,35 @@ const registerOutputs = (
       ],
     };
   };
-  /** What a receipt says beside its money: whose phone, and the stay it was paid for. */
-  const receiptOf = (movement: string) => {
+  const accountsOf = data.db.prepare(
+    `SELECT DISTINCT folio_id AS folio FROM accommodation_folio_line
+     WHERE source_id = ? AND about = 'money' AND reverses_id IS NULL`
+  );
+  /** What a receipt prints: beside its money whose phone, and the stay it was paid for. */
+  const receiptOf = (movement: string, company: Company) => {
+    const receipt = treasury.receiptData(movement as never);
     const { partyAccountId } = treasury.getMovement(movement as never);
     const phone =
       partyAccountId === null
         ? null
         : world.record(GUEST.id).get(partyAccountId)?.["phone"];
-    return {
-      ...(typeof phone === "string" ? { partyPhone: formatPhone(phone) } : {}),
-      ...stayOf(
-        (
-          data.db
-            .prepare(
-              `SELECT DISTINCT folio_id AS folio FROM accommodation_folio_line
-               WHERE source_id = ? AND about = 'money' AND reverses_id IS NULL`
-            )
-            .all(movement) as { folio: string }[]
-        ).map(({ folio }) => folio)
-      ),
-    };
+    const accounts = (accountsOf.all(movement) as { folio: string }[]).map(
+      ({ folio }) => folios.need(folio)
+    );
+    // The till names the account it was taken on; the paper names who paid and the stay already.
+    const isNamed = accounts.some(
+      ({ code, title: name }) => receipt.description === `${code} ${name}`
+    );
+    return receiptPrintData(
+      isNamed ? { ...receipt, description: null } : receipt,
+      {
+        company,
+        ...(typeof phone === "string"
+          ? { partyPhone: formatPhone(phone) }
+          : {}),
+        ...stayOf(accounts.map(({ id }) => id)),
+      }
+    );
   };
 
   // --- Money ---------------------------------------------------------------------------------
@@ -203,11 +212,7 @@ const registerOutputs = (
     title: title("payment"),
     fileName: (_id, _params, printed) =>
       fileOf(nameOf("payment"), printed["party"], printed["number"]),
-    data: (movement, company) =>
-      receiptPrintData(treasury.receiptData(movement as never), {
-        company,
-        ...receiptOf(movement),
-      }),
+    data: receiptOf,
     frozen: () => true,
     live,
   });
@@ -224,10 +229,7 @@ const registerOutputs = (
       const { amount, sourceId } = treasury.getMovement(movement as never);
       const booking = bookings.need(folios.need(sourceId as string).booking_id);
       return {
-        ...receiptPrintData(treasury.receiptData(movement as never), {
-          company,
-          ...receiptOf(movement),
-        }),
+        ...receiptOf(movement, company),
         subject: `${booking.code} numaralı rezervasyon (${shownDay(booking["arrival_on"] as string)} – ${shownDay(booking["departure_on"] as string)})`,
         amount,
       };
@@ -380,20 +382,23 @@ const registerOutputs = (
       };
     },
   });
+  const statement = createStatement(world);
   const statementOf = (id: string, { from, to }: Params) => {
     const guest = need(GUEST.id, id, "Misafir bulunamadı.");
     return {
-      statement: customerStatement(
-        { ledger: party.ledger, sources: STATEMENT_SOURCES },
-        id as AccountId,
-        {
-          ...(typeof from === "string" ? { from } : {}),
-          ...(typeof to === "string" ? { to } : {}),
-        }
-      ),
+      aboutLabel: STATEMENT_ABOUT,
+      statement: statement(id as AccountId, {
+        ...(typeof from === "string" ? { from } : {}),
+        ...(typeof to === "string" ? { to } : {}),
+      }),
       customer: {
         name: guest["name"] as string,
         phone: guest["phone"] as string | null,
+        taxNumber: guest["tax_number"] as string | null,
+        address:
+          [guest["address"], guest["district"], guest["city"]]
+            .filter(Boolean)
+            .join(", ") || null,
       },
       // The house owes a supplier: the statement says what they were paid, not what they paid.
       isSupplier: guest["kind"] === "supplier",
@@ -402,7 +407,7 @@ const registerOutputs = (
   };
   outputs.register({
     code: "account-statement",
-    layouts: { A4: accountStatementTemplate() },
+    layouts: { A4: accountStatementTemplate({ aboutLabel: STATEMENT_ABOUT }) },
     title: (id) =>
       `${nameOf("account-statement")} · ${need(GUEST.id, id, "Misafir bulunamadı.")["name"] as string}`,
     fileName: (_id, { from, to }, printed) =>

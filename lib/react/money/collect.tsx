@@ -104,10 +104,14 @@ const CollectFor = ({
       onClose={onClose}
       suggested={suggested}
       title={`${verb} · ${name}`}
-      onCollect={async ({ amount, method }) => {
+      onCollect={async ({ accept: asked = [], amount, method }) => {
         const taken = { ...to, amount, method: METHOD_OF[method] };
+        // The dialog has asked about more than is owed already.
         const paper = await accept(taken, (yes) =>
-          call<Paper>("billing.collect", { ...taken, ...yes })
+          call<Paper>("billing.collect", {
+            ...taken,
+            accept: [...asked, ...(yes.accept ?? [])],
+          })
         );
         say(
           `${formatMoney(amount)} ${verb === "Kapora al" ? "kapora alındı" : "tahsil edildi"}.`,

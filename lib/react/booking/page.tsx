@@ -30,6 +30,7 @@ import {
   Alert,
   DataTable,
   FormGrid,
+  FormGridItem,
   Select,
   StatusBadge,
   toast,
@@ -75,6 +76,7 @@ import { CheckOutDialog } from "../stay/check-out";
 import { CorrectIdentityDialog } from "../stay/correct";
 import { BookingAccounts } from "./accounts";
 import { OPEN_STATES } from "./columns";
+import { BookingDiscount } from "./discount";
 import { EndDialog } from "./end";
 import { useHouse } from "./house";
 import { agesOf } from "./stay";
@@ -342,6 +344,16 @@ const BookingPage = ({
                         >
                           {moneyText(-row.discount)}
                         </Fact>
+                      )}
+                      {load.data !== null && (
+                        <FormGridItem span={4}>
+                          <BookingDiscount
+                            // Another discount from outside is another field.
+                            key={JSON.stringify(load.data.discount)}
+                            detail={load.data}
+                            onChanged={changed}
+                          />
+                        </FormGridItem>
                       )}
                       {row.contract_title !== null && (
                         <Fact label="Kontrat">

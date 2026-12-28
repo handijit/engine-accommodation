@@ -25,6 +25,7 @@ import { useState } from "react";
 
 import { act, GuestField } from "../kit";
 import type { Named } from "../kit";
+import { knownGuest } from "../parts/known";
 import type { Route } from "../routes";
 
 type Duplicate = {
@@ -90,6 +91,10 @@ const NewGuestDialog = ({
   const navigation = useNavigation<Route>();
   return (
     <ProgramRecordDialog
+      renderField={knownGuest((id) => {
+        onClose();
+        navigation.navigate({ view: "guest", id });
+      })}
       record="guest"
       fields={FORM_FIELDS.guestNew}
       initial={{ kind }}

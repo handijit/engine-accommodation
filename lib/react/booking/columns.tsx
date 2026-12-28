@@ -71,7 +71,6 @@ const bookingColumns = ({
     key: "discount",
     label: "İskonto",
     isMoney: true,
-    readOnly: "page",
     render: ({ discount, discount_rate: rate }) =>
       discount === null
         ? "–"

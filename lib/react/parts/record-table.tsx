@@ -1,9 +1,20 @@
 import { useProgramRecordCells } from "@handijitcom/app-kit/program-react";
 import { DataTable } from "@handijitcom/ui";
-import type { DataTableColumn, DataTableReadOnlyReason } from "@handijitcom/ui";
+import type {
+  DataTableCellEdit,
+  DataTableColumn,
+  DataTableReadOnlyReason,
+} from "@handijitcom/ui";
 import type { ComponentProps, ReactElement } from "react";
 
 type Columns<Row> = readonly DataTableColumn<Row>[];
+/** A hook: the cells saved by an operation of their own, by column; it is told how to read again. */
+type CellsOf<Row> = (
+  onChanged: () => void
+) => Readonly<Record<string, DataTableCellEdit<Row>>>;
+
+/** No cell but the record's own fields. */
+const useNoCells = (): Readonly<Record<string, never>> => ({});
 
 /** The columns of a table nobody types into: each one that says nothing says why. */
 const readOnlyAs = <Row,>(
@@ -27,6 +38,7 @@ const RecordTable = <Row extends { readonly id: string }>({
   record,
   columns,
   isClosed,
+  useCells = useNoCells,
   onChanged,
   ...table
 }: Omit<ComponentProps<typeof DataTable<Row>>, "columns"> & {
@@ -34,6 +46,8 @@ const RecordTable = <Row extends { readonly id: string }>({
   readonly record: string;
   readonly columns: Columns<Row>;
   readonly isClosed?: ((row: Row, key: string) => boolean) | undefined;
+  /** The same hook as long as the table stands. */
+  readonly useCells?: CellsOf<Row> | undefined;
   /** A cell was saved: read the rows again. */
   readonly onChanged: () => void;
 }): ReactElement => {
@@ -43,7 +57,10 @@ const RecordTable = <Row extends { readonly id: string }>({
   ) as unknown as (
     key: string
   ) => Pick<DataTableColumn<Row>, "edit" | "readOnly">;
+  const own = useCells(onChanged);
   const typed = columns.map((column): DataTableColumn<Row> => {
+    const saved = own[column.key];
+    if (saved !== undefined) return { ...column, edit: saved };
     if (column.edit !== undefined || column.readOnly !== undefined)
       return column;
     const { edit, readOnly } = cells(column.key);
@@ -62,4 +79,5 @@ const RecordTable = <Row extends { readonly id: string }>({
   return <DataTable<Row> {...table} columns={typed} />;
 };
 
+export type { CellsOf };
 export { readOnlyAs, RecordTable };

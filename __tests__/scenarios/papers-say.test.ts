@@ -32,6 +32,14 @@ it("says on each paper of money whose it is and what it is for", () => {
   house.call("folio.postNights");
   const paid = pay(700);
   expect(paid.output).toBe("payment");
+  // Who paid is said once: the account taken on is the till's own word.
+  for (const [output, { id }] of [
+    ["down-payment", kapora],
+    ["payment", paid],
+  ] as const) {
+    expect(text(output, id).split("Ayşe Yılmaz")).toHaveLength(2);
+    expect(text(output, id)).not.toContain("HS-");
+  }
   house.days(1);
   const { invoices } = house.checkOut([stay], { withInvoice: true });
   for (const said of [

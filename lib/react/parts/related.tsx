@@ -5,6 +5,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import { RecordTable } from "./record-table";
+import type { CellsOf } from "./record-table";
 
 /** On a record's page: the other records that are of it (a guest's bookings), newest first. */
 const Related = <Row extends { readonly id: string }>({
@@ -13,6 +14,7 @@ const Related = <Row extends { readonly id: string }>({
   filters,
   columns,
   isClosed,
+  useCells,
   noun,
   empty,
   onOpen,
@@ -26,6 +28,7 @@ const Related = <Row extends { readonly id: string }>({
   readonly columns: readonly DataTableColumn<Row>[];
   /** The rows that no longer change: their cells are only read. */
   readonly isClosed?: (row: Row, key: string) => boolean;
+  readonly useCells?: CellsOf<Row>;
   readonly noun: string;
   readonly empty: string;
   readonly onOpen: (row: Row) => void;
@@ -63,6 +66,7 @@ const Related = <Row extends { readonly id: string }>({
       <RecordTable<Row>
         record={channel}
         isClosed={isClosed}
+        useCells={useCells}
         onChanged={list.reload}
         label={title}
         rows={data?.rows ?? []}

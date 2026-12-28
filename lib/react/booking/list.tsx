@@ -10,6 +10,7 @@ import { useOptionSettings, useTimeSettings } from "../pages/settings-sections";
 import { listTab, TabbedList } from "../parts/list";
 import type { BookingsTab, Route } from "../routes";
 import { bookingColumns, isBookingClosed } from "./columns";
+import { useBookingCells } from "./discount";
 import type { Booking } from "./types";
 
 type List = {
@@ -152,6 +153,7 @@ const BookingsPage = ({
                 hasReason: id === "cancelled",
               }),
               isClosed: isBookingClosed,
+              useCells: useBookingCells,
               onOpen: (row) =>
                 navigation.navigate({ view: "booking", id: row.id }),
               empty: id === "cancelled" ? empty : { ...empty, action: add },

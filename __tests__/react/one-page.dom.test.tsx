@@ -31,10 +31,12 @@ vi.mock("@handijitcom/license/react", () => ({
 const press = (name: string): void => {
   fireEvent.click(screen.getByRole("button", { name }));
 };
+/** A box to type in, whether or not it finds the records there are. */
+const boxOf = (name: RegExp): HTMLInputElement =>
+  screen.queryByRole<HTMLInputElement>("textbox", { name }) ??
+  screen.getByRole<HTMLInputElement>("combobox", { name });
 const write = (name: RegExp, value: string): void => {
-  fireEvent.change(screen.getByRole("textbox", { name }), {
-    target: { value },
-  });
+  fireEvent.change(boxOf(name), { target: { value } });
 };
 
 /** A button that waits for what its form reads. */
@@ -90,8 +92,10 @@ describe("one page", { timeout: 60_000 }, () => {
     write(/^Kapora/, "300000");
     press("Rezervasyonu kaydet");
     await screen.findAllByText(/fazlası misafirin alacağı olur/);
+    press("Düzelt");
     expect(house.list("bookings.booking").rows).toEqual([]);
     write(/^Kapora/, "500");
+    await waitFor(() => expect(isHeld("Rezervasyonu kaydet")).toBe(false));
     press("Rezervasyonu kaydet");
     await waitFor(() => {
       expect(house.list("bookings.booking").rows).toMatchObject([
@@ -295,8 +299,6 @@ describe("one page", { timeout: 60_000 }, () => {
     }
   );
 
-  const box = (name: RegExp): HTMLInputElement =>
-    screen.getByRole<HTMLInputElement>("textbox", { name });
   const pick = async (list: RegExp, option: RegExp): Promise<void> => {
     fireEvent.click(await screen.findByRole("combobox", { name: list }));
     fireEvent.click(await screen.findByRole("option", { name: option }));
@@ -319,10 +321,10 @@ describe("one page", { timeout: 60_000 }, () => {
     show(house, { view: "booking-new" }, (channel) =>
       channel === "party.account:get" ? hold : undefined
     );
-    await screen.findByRole("textbox", { name: /^Ad soyad/ });
-    const phone = (): string => box(/^Telefon/).value.replace(/\D/g, "");
+    await screen.findByRole("combobox", { name: /^Ad soyad/ });
+    const phone = (): string => boxOf(/^Telefon/).value.replace(/\D/g, "");
     await pick(/^Kayıtlı misafir/, /^Zeki Ak/);
-    await waitFor(() => expect(box(/^Ad soyad/).value).toBe("Zeki Ak"));
+    await waitFor(() => expect(boxOf(/^Ad soyad/).value).toBe("Zeki Ak"));
     expect(phone()).toMatch(/5329998877$/);
 
     // While the new card is read nothing of the old one stands, and nothing is saved.
@@ -331,21 +333,21 @@ describe("one page", { timeout: 60_000 }, () => {
       letGo = resolve;
     });
     await pick(/^Kayıtlı misafir/, /^Ayla Er/);
-    expect([box(/^Ad soyad/).value, phone()]).toEqual(["", ""]);
+    expect([boxOf(/^Ad soyad/).value, phone()]).toEqual(["", ""]);
     expect(isHeld("Rezervasyonu kaydet")).toBe(true);
     // The first one's answer comes after another was chosen: it fills nothing.
     hold = undefined;
     await pick(/^Kayıtlı misafir/, /^Can Su/);
-    await waitFor(() => expect(box(/^Ad soyad/).value).toBe("Can Su"));
+    await waitFor(() => expect(boxOf(/^Ad soyad/).value).toBe("Can Su"));
     letGo();
     await Promise.resolve();
-    expect([box(/^Ad soyad/).value, phone()]).toEqual(["Can Su", ""]);
+    expect([boxOf(/^Ad soyad/).value, phone()]).toEqual(["Can Su", ""]);
 
     // What was typed by hand stays; the rest follows the guest.
     write(/^Ad soyad/, "Ayla Er (eşi arayacak)");
     await pick(/^Kayıtlı misafir/, /^Ayla Er/);
     await waitFor(() => expect(phone()).toMatch(/5321112233$/));
-    expect(box(/^Ad soyad/).value).toBe("Ayla Er (eşi arayacak)");
+    expect(boxOf(/^Ad soyad/).value).toBe("Ayla Er (eşi arayacak)");
   });
 
   it("moves lines to no account the search has taken off the list", async () => {

@@ -1,9 +1,6 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
-import {
-  contactRecordService,
-  customerStatement,
-} from "@handijitcom/domain-party/sqlite";
+import { contactRecordService } from "@handijitcom/domain-party/sqlite";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   ACCOMMODATION_RECORD_TYPES,
@@ -18,7 +15,7 @@ import { cardOf, followLiving } from "../card";
 import { createCharges } from "../charges";
 import { accept, amount, day, id } from "../input";
 import { ACCOMMODATION_TABLE } from "../schema";
-import { STATEMENT_SOURCES } from "../statement";
+import { createStatement } from "../statement";
 import type { AccommodationWorld } from "../world";
 
 /** The texts `accommodation_guest` keeps beside a card, by the record's field. */
@@ -166,6 +163,7 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
   const { bridge, clock, data, operations, services } = world;
   const { party } = services;
   const charges = createCharges(world);
+  const statement = createStatement(world);
   const written = {
     amount,
     date: day,
@@ -312,11 +310,7 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
           to: day.optional(),
         }),
         run: ({ guest, ...range }) =>
-          customerStatement(
-            { ledger: party.ledger, sources: STATEMENT_SOURCES },
-            need(guest).id as AccountId,
-            range as { from?: string }
-          ),
+          statement(need(guest).id as AccountId, range as { from?: string }),
       }),
       "party.charge": operation({
         input: z.object({ guest: id, ...written }),
@@ -324,6 +318,10 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
         run: ({ guest, ...charge }) => ({
           id: charges.write(need(guest).id, charge),
         }),
+      }),
+      "party.charge.get": operation({
+        input: z.object({ charge: id }),
+        run: ({ charge }) => charges.get(charge),
       }),
       "party.charge.change": operation({
         input: z.object({ charge: id, ...written, accept }),

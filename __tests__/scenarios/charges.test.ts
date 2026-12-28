@@ -46,6 +46,7 @@ it("writes a debt by hand that is the card's alone: no sale, no money, no accoun
       document: "charge",
       documentId: charge,
       label: "Borç",
+      description: "Kırılan ayna",
       balance: tl(1_000),
     },
   ]);
@@ -115,4 +116,28 @@ it("asks before a debt falls below what was collected of it; the money stays the
     balance: tl(300),
     debts: [{ open: tl(300) }],
   });
+});
+
+it("shows the debt as it stands, and none once it is taken back", () => {
+  const { charge, house } = owing();
+  const get = (): unknown => house.call("party.charge.get", { charge });
+  expect(get()).toEqual({
+    amount: tl(1_000),
+    date: on(-3),
+    description: "Kırılan ayna",
+  });
+  house.call("party.charge.change", {
+    charge,
+    amount: tl(700),
+    date: on(-3),
+    description: "Ayna",
+  });
+  // Its day stays its own though the difference is written today.
+  expect(get()).toEqual({
+    amount: tl(700),
+    date: on(-3),
+    description: "Ayna",
+  });
+  house.call("party.charge.reverse", { charge });
+  expect(get()).toBeNull();
 });

@@ -11,6 +11,7 @@ import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
 import type { Panel } from "./panel";
 import { RecordTable } from "./record-table";
+import type { CellsOf } from "./record-table";
 
 /** One tab of a list: the record it lists, by which filters, and how a row is drawn and opened. */
 type TabOf<Row> = {
@@ -34,6 +35,8 @@ type TabOf<Row> = {
   readonly columns: readonly DataTableColumn<Row>[];
   /** The rows that no longer change: their cells are only read. */
   readonly isClosed?: (row: Row, key: string) => boolean;
+  /** The cells that are saved by an operation of their own. */
+  readonly useCells?: CellsOf<Row>;
   readonly onOpen?: (row: Row) => void;
   readonly hint?: string;
   /** What stands under the tab of the record's `list.totals`, over every row and not the page's. */
@@ -235,6 +238,7 @@ const TabbedList = ({
           key={current.id}
           record={current.record ?? current.channel}
           isClosed={current.isClosed}
+          useCells={current.useCells}
           onChanged={() => {
             list.reload();
             counts.reload();
