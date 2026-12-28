@@ -28,6 +28,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- Rezervasyonlar opens with its first tab, Kesin; a price list's first board is the one whose prices are shown.
 - The confirmation of a guest who pays and the statement of a stay say where to pay: the IBANs written in the company's
   settings. A saved PDF is named after the guest, the paper and its number or day.
 - An invoice writes a stay's nights from the day in to the day out, as the confirmation does. A confirmation without a
