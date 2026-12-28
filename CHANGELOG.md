@@ -20,6 +20,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- An invoice writes a stay's nights from the day in to the day out, as the confirmation does. A confirmation without a
+  deposit says none, and the registration card and the privacy notice send nobody to an address that is not written.
 - Giving up a booking that was paid for asks whether the money was given back or stays on the account; given back, it
   leaves today from the till or the bank it came into. No reason has to be written for a cancellation, a discount, a
   correction, a price typed by hand, a move or money taken back.

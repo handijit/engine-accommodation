@@ -285,7 +285,7 @@ describe("the lines of an invoice", () => {
     // Moved here later, an earlier night is still the first.
     expect(lines(next, line("n1", {}))).toMatchObject([
       {
-        description: "Geceleme, Oda a, 22.12.2026 – 23.12.2026 (2 gece)",
+        description: "Geceleme, Oda a, 22.12.2026 – 24.12.2026 (2 gece)",
         quantity: 20_000,
         unitCode: "DAY",
         unitPrice: 10_000_000,

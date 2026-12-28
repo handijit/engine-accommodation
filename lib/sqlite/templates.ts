@@ -90,7 +90,7 @@ const CONFIRMATION: TemplateDefinition = {
 {{/each}}
 </tbody>
 </table>
-{{#if isPriced}}<p><strong>Bedel (vergiler dahil):</strong> {{total | money}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}</p>{{else}}<p><strong>Bedel:</strong> Oda ücretini acentanıza ödersiniz.</p>{{/if}}
+{{#if isPriced}}<p><strong>Bedel (vergiler dahil):</strong> {{total | money}}{{#if paid}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}{{/if}}</p>{{else}}<p><strong>Bedel:</strong> Oda ücretini acentanıza ödersiniz.</p>{{/if}}
 {{#if optionText}}<p><strong>Opsiyon:</strong> Bu rezervasyon {{optionText}} tarihine kadar tutulur; o zamana kadar kesinleştirilmezse geçerli değildir.</p>{{/if}}
 <ul>
 {{#if isPriced}}
@@ -160,7 +160,8 @@ const REGISTRATION_CARD: TemplateDefinition = {
 </table>
 <p>Araç plakası: ........................</p>
 <p>Değerli eşyanızı saklanması için resepsiyona bırakabilirsiniz. Tesisin yanınızda getirdiğiniz eşyaya ilişkin kanuni sorumluluğu saklıdır.</p>
-<p><strong>Kişisel verileriniz:</strong> Veri sorumlusu {{firm}}{{#if company.address}}, {{company.address}}{{/if}}. Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç). Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz; fatura bilgisi Gelir İdaresi Başkanlığı'na ve mali müşavire gider. 6698 sayılı Kanunun 11. maddesindeki haklarınız için resepsiyondan ayrıntılı metni isteyebilir, yukarıdaki adrese yazabilirsiniz.</p>
+<p><strong>Kişisel verileriniz:</strong> Veri sorumlusu: {{firm}}{{#if company.address}}, {{company.address}}{{/if}}</p>
+<p>Kimlik bilginizi 1774 sayılı Kanun gereği kaydeder ve kolluğa bildiririz (6698 md. 5/2-ç); iletişim, konaklama ve ödeme kaydınızı konaklamayı yürütmek (md. 5/2-c) ve fatura düzenlemek için tutarız (md. 5/2-ç). Bilgileri kimliğinizden ve sizden alıp bilgisayara kaydederiz; fatura bilgisi Gelir İdaresi Başkanlığı'na ve mali müşavire gider. 6698 sayılı Kanunun 11. maddesindeki haklarınız için resepsiyondan ayrıntılı metni isteyebilir{{#if company.address}}, yukarıdaki adrese yazabilir{{/if}}siniz.</p>
 <p>Okudum, bilgilendirildim.</p>
 <div class="hd-signs"><div><div class="hd-sign__title">Misafir</div><div class="hd-sign__caption">{{signer}}</div></div></div>
 {{> footer}}`,
@@ -300,7 +301,7 @@ const PRIVACY_NOTICE: TemplateDefinition = {
 <li>yalnız otomatik sistemlerle yapılan bir inceleme sonucunda aleyhinize çıkan sonuca itiraz edebilirsiniz,</li>
 <li>kanuna aykırı işleme yüzünden zarar gördüyseniz zararınızın giderilmesini isteyebilirsiniz.</li>
 </ul>
-<p>Başvurunuzu yukarıdaki adrese yazılı olarak yapabilirsiniz.</p>
+<p>Başvurunuzu {{#if company.address}}yukarıdaki adrese{{else}}resepsiyona{{/if}} yazılı olarak yapabilirsiniz.</p>
 <p>Bu metni okudum, bilgilendirildim.</p>
 <div class="hd-signs"><div><div class="hd-sign__title">{{person}}</div><div class="hd-sign__caption">Tarih: {{today | day}}</div></div></div>
 {{> footer}}`,

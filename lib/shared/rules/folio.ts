@@ -1,3 +1,4 @@
+import { addDays } from "@handijitcom/date";
 import { nightCount } from "./nights";
 
 /** A night's agreed price, in kuruş. */
@@ -168,7 +169,8 @@ const roomLine = (
   const days =
     count === 1
       ? shownDay(first.nightOn as string)
-      : `${shownDay(first.nightOn as string)} – ${shownDay(last.nightOn as string)}`;
+      : // In and out, as the confirmation and the registration card write a stay.
+        `${shownDay(first.nightOn as string)} – ${shownDay(addDays(last.nightOn as string, 1))}`;
   return {
     description: `Geceleme, ${roomName}, ${days} (${String(count)} gece)`,
     quantity: isDaily ? count * ONE : ONE,

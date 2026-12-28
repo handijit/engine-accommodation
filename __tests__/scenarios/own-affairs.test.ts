@@ -92,3 +92,36 @@ it("lists open with what is years old in them, counted", () => {
     expect(total).toBe(rows.length);
   }
 });
+
+it("the papers speak of an address and a deposit only when there is one", () => {
+  const house = smallHotel();
+  const booking = house.book([house.want(house.standard, 0, 2)]);
+  const print = (output: string, record: string): string =>
+    house.call<{ html: string }>("outputs.render", { output, record }).html;
+  expect(print("confirmation", booking.id)).not.toMatch(/Kapora:|0,00 TL/u);
+  house.call("billing.collect", {
+    booking: booking.id,
+    amount: tl(500),
+    method: "cash",
+  });
+  expect(print("confirmation", booking.id)).toMatch(
+    /Kapora:<\/strong> 500,00 TL/u
+  );
+  const stay = house.checkIn(booking, house.rooms[0]);
+  const { guest } = accountOf(house, booking);
+  const papers = () => [
+    print("registration-card", stay),
+    print("privacy-notice", guest),
+  ];
+  for (const html of papers()) expect(html).not.toContain("yukarıdaki adres");
+  const { version } = house.call<Row & { version: number }>("core.company.get");
+  house.call("core.company.save", {
+    version,
+    name: "Deniz Otel Ltd. Şti.",
+    address: "Sahil Cad. 1",
+  });
+  for (const html of papers()) {
+    expect(html).toContain("yukarıdaki adrese");
+    expect(html).not.toContain("Şti..");
+  }
+});
