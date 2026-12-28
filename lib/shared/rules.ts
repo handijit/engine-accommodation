@@ -63,6 +63,14 @@ export type {
   LodgingTaxRate,
 } from "./rules/folio";
 export {
+  DISCOUNT_SOURCE,
+  discountLabel,
+  discountOf,
+  discountOn,
+  shareDiscount,
+} from "./rules/discount";
+export type { Discount, DiscountedGroup } from "./rules/discount";
+export {
   isHousekept,
   ROOM_STATE_TONES,
   ROOM_STATES,

@@ -2,6 +2,8 @@ import {
   accommodationError,
   assignRooms,
   cancelFee,
+  discountOf,
+  discountOn,
   GUEST,
   withLodgingTax,
   BOOKING,
@@ -37,6 +39,7 @@ import {
   amount,
   board,
   day,
+  discount,
   id,
   isStay,
   kurus,
@@ -128,7 +131,7 @@ const withMoney =
   (
     { moneyOf }: Folios,
     bookingOf: (row: RecordServiceRow) => string,
-    shown: (money: BookingMoney) => Readonly<Record<string, number>>
+    shown: (money: BookingMoney) => Readonly<Record<string, number | null>>
   ) =>
   <Row extends RecordServiceRow>(rows: readonly Row[]): Row[] => {
     const money = moneyOf(rows.map(bookingOf));
@@ -177,7 +180,8 @@ const bookingRecord = (
       NULLIF(t.voucher_no, '') AS voucher_no, NULLIF(t.segment, '') AS segment,
       NULLIF(t.group_name, '') AS group_name, t.option_until AS option_until,
       NULLIF(t.note, '') AS note, ${state()} AS state, ${daysTo(HEAD_LEFT_ON, "t")} AS nights,
-      t.room_count AS room_count, ${roomsOfBooking("t.id")} AS room_codes, ${ofStayed(`SUM(${stayedTotal("s")})`, "t.total")} AS total, t.contact_name || ' · ' || t.code AS title,
+      t.room_count AS room_count, ${roomsOfBooking("t.id")} AS room_codes, ${ofStayed(`SUM(${stayedTotal("s")})`, "t.total")} AS total,
+      t.discount_rate AS discount_rate, t.contact_name || ' · ' || t.code AS title,
       NULLIF(t.cancel_reason, '') AS cancel_reason, t.cancelled_on AS cancelled_on,
       ${ROOM_MISSING} AS is_room_missing, ${OVERBOOKED} AS is_overbooked`,
     booleans: ["is_room_missing", "is_overbooked"],
@@ -201,7 +205,13 @@ const bookingRecord = (
       withMoney(
         folios,
         ({ id: booking }) => booking,
-        ({ amount: all, left, paid }) => ({ amount: all, paid, left })
+        ({ amount: all, discount: off, left, paid }) => ({
+          amount: all,
+          paid,
+          left,
+          // No discount is an empty box, not a nought.
+          discount: off === 0 ? null : off,
+        })
       )
     ),
     save: ({ id: booking, values, version: seen }, previous) => {
@@ -445,16 +455,19 @@ const bookingsModule = (
       .all(on) as (StayDays & { id: string; typeId: string })[];
   /** What the house's own rule keeps of a booking given up today, and what was paid of it. */
   const feeOf = (booking: string) => ({
-    fee: cancelFee(
-      setting<CancelRule | null>("bookings.cancelRule"),
-      bookings
-        .rowsOf(booking)
-        .filter(({ status }) => status === "active")
-        .map((row) => ({
-          arrivalOn: row.arrival_on,
-          nights: folios.billed(row),
-        })),
-      clock.today()
+    fee: folios.afterDiscount(
+      booking,
+      cancelFee(
+        setting<CancelRule | null>("bookings.cancelRule"),
+        bookings
+          .rowsOf(booking)
+          .filter(({ status }) => status === "active")
+          .map((row) => ({
+            arrivalOn: row.arrival_on,
+            nights: folios.billed(row),
+          })),
+        clock.today()
+      )
     ),
     paid: folios.ofBooking(booking).reduce((sum, folio) => sum + folio.paid, 0),
   });
@@ -522,26 +535,35 @@ const bookingsModule = (
           const row = world.record(BOOKING.id).get(booking);
           if (row === null)
             throw accommodationError("NOT_FOUND", "Rezervasyon bulunamadı.");
+          const lodgingTax = bookings
+            .rowsOf(booking)
+            .filter(
+              ({ status }) => status !== "cancelled" && status !== "no_show"
+            )
+            .reduce((sum, each) => sum + taxOf(shownNights(each)), 0);
+          const isAgencyPaid = folios.isAgencyPaid(booking);
+          const given = discountOf(bookings.need(booking));
           return {
             booking: row,
+            /** The discount of the whole booking as it was given; null: none. */
+            discount: given,
+            /** What it takes off the rooms with their tax. */
+            roomsDiscount: isAgencyPaid
+              ? 0
+              : discountOn(given, (row["total"] as number) + lodgingTax),
             /** The day its price is of: a contract's early booking discount goes by it. */
             bookedOn: world
               .wallTime(bookings.need(booking).booked_at)
               .slice(0, 10),
             /** The rooms are on the agency's account, not on the guest's. */
-            isAgencyPaid: folios.isAgencyPaid(booking),
+            isAgencyPaid,
             /** What the guest has paid on the booking's accounts. */
             paid: folios
               .ofBooking(booking)
               .filter(({ kind }) => kind === "guest")
               .reduce((sum, account) => sum + account.paid, 0),
             /** The lodging tax of the rooms that stand, which is added to their price. */
-            lodgingTax: bookings
-              .rowsOf(booking)
-              .filter(
-                ({ status }) => status !== "cancelled" && status !== "no_show"
-              )
-              .reduce((sum, each) => sum + taxOf(shownNights(each)), 0),
+            lodgingTax,
             rooms: bookings.rowsOf(booking).map((each) => ({
               ...(world.record(BOOKING_ROOM.id).get(each.id) as object),
               boardLabel: boardLabel(each.board_code),
@@ -796,6 +818,16 @@ const bookingsModule = (
             /** Rooms whose number somebody else has now: they wait for another. */
             withoutRoom: moved.length,
           };
+        },
+      }),
+      // The nights and the extras written already are put right on the account, so it is taken back
+      // by giving the one before again.
+      "bookings.discount": operation({
+        input: z.object({ booking: id, discount }),
+        write: true,
+        run: ({ booking, discount: given }) => {
+          const before = folios.discountBooking(booking, given);
+          return { booking: world.record(BOOKING.id).get(booking), before };
         },
       }),
       "bookings.cancel": operation({

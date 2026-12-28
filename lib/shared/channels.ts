@@ -64,6 +64,7 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "bookings.cancel.preview": "read",
     "bookings.cancelWithFee": "write",
     "bookings.reopen": "write",
+    "bookings.discount": "write",
     "folio.detail": "read",
     "folio.ofBooking": "read",
     "folio.open": "write",

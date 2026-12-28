@@ -498,6 +498,22 @@ const ACCOMMODATION_SCHEMA_V2_SQL = `ALTER TABLE ${ENGINE.prefix}room ADD COLUMN
 UPDATE ${ENGINE.prefix}room SET off_sale_json = json_array(json_object('from', date(updated_at, '+3 hours'), 'to', NULL))
   WHERE sellable = 0;`;
 
+/**
+ * The discount of a whole booking, one of the two: a rate stays a rate as its nights and extras come,
+ * an amount stays the amount.
+ */
+const discount_rate = optionalScaled("pct2");
+const discount_amount = optionalScaled("kurus");
+const ACCOMMODATION_SCHEMA_V4_SQL = Object.entries({
+  discount_rate,
+  discount_amount,
+})
+  .map(
+    ([name, { sql }]) =>
+      `ALTER TABLE ${ENGINE.prefix}booking ADD COLUMN ${name} ${sql.replaceAll("$", name)};`
+  )
+  .join("\n");
+
 /** The tables (engine document section 3.1) as every step has left them. */
 const { table: ACCOMMODATION_TABLE, tables: ACCOMMODATION_TABLES } =
   defineSchema(ENGINE.prefix, {
@@ -506,6 +522,10 @@ const { table: ACCOMMODATION_TABLE, tables: ACCOMMODATION_TABLES } =
       ...TABLES.room,
       columns: { ...TABLES.room.columns, off_sale_json },
     },
+    booking: {
+      ...TABLES.booking,
+      columns: { ...TABLES.booking.columns, discount_rate, discount_amount },
+    },
   });
 
 const SETTING_TABLE = ACCOMMODATION_TABLE.setting;
@@ -513,6 +533,7 @@ const SETTING_TABLE = ACCOMMODATION_TABLE.setting;
 export {
   ACCOMMODATION_SCHEMA_V1_SQL,
   ACCOMMODATION_SCHEMA_V2_SQL,
+  ACCOMMODATION_SCHEMA_V4_SQL,
   ACCOMMODATION_TABLE,
   ACCOMMODATION_TABLES,
   ENGINE,

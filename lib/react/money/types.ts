@@ -32,6 +32,7 @@ type AccountLine = {
   readonly description: string;
   readonly qty: number;
   readonly amount: number;
+  readonly source_type: string;
   readonly source_id: string | null;
   readonly reason: string;
   /** Neither taken back nor moved. */

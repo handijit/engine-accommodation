@@ -187,6 +187,19 @@ const BOOKING = defineRecord({
     },
     // Everything on the booking's accounts, with the nights still to come and their tax.
     amount: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
+    // Off all of it, as it will be when the nights still to come are on the accounts.
+    discount: {
+      kind: "number",
+      label: "İskonto",
+      scale: "kurus",
+      readOnly: true,
+    },
+    discount_rate: {
+      kind: "number",
+      label: "İskonto (%)",
+      scale: "pct2",
+      readOnly: true,
+    },
     paid: { kind: "number", label: "Ödenen", scale: "kurus", readOnly: true },
     left: { kind: "number", label: "Kalan", scale: "kurus", readOnly: true },
     title: { kind: "text", label: "Rezervasyon", readOnly: true },
@@ -209,6 +222,7 @@ const BOOKING = defineRecord({
       { field: "arrival_on" },
       { field: "departure_on" },
       { field: "nights", sortable: false },
+      { field: "discount", sortable: false },
       { field: "amount", sortable: false },
       { field: "paid", sortable: false },
       { field: "left", sortable: false },
@@ -290,6 +304,8 @@ const BOOKING = defineRecord({
       "group_name",
       "state",
       "total",
+      "discount",
+      "discount_rate",
       "amount",
       "paid",
       "left",

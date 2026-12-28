@@ -1,3 +1,5 @@
+import type { Discount } from "@handijitcom/engine-accommodation";
+
 /** A booking as `bookings.booking:get` answers it. */
 type Booking = Readonly<Record<string, unknown>> & {
   readonly id: string;
@@ -25,6 +27,8 @@ type Booking = Readonly<Record<string, unknown>> & {
   readonly total: number;
   /** Everything on its accounts, the nights still to come and the tax in it. */
   readonly amount: number;
+  /** What the discount of all of it takes off; null: none. */
+  readonly discount: number | null;
   readonly paid: number;
   readonly left: number;
   /** The numbers of its rooms; null: none is given yet. */
@@ -87,6 +91,10 @@ type BookingDetail = {
   readonly isAgencyPaid: boolean;
   /** What the guest has paid on it so far. */
   readonly paid: number;
+  /** The discount of all of it as it was given; null: none. */
+  readonly discount: Discount | null;
+  /** What it takes off the rooms with their tax. */
+  readonly roomsDiscount: number;
   /** Added to the rooms' price on the account. */
   readonly lodgingTax: number;
   readonly rooms: readonly BookingRoom[];

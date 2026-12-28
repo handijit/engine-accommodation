@@ -98,6 +98,9 @@ type BookingRow = Row & {
   readonly commission_pct: number;
   readonly booked_at: string;
   readonly has_folio: number;
+  /** The discount of the whole booking: one of the two, or neither. */
+  readonly discount_rate: number | null;
+  readonly discount_amount: number | null;
 };
 /** What a booking's rooms are sold by. */
 type Terms = {

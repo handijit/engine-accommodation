@@ -7,6 +7,9 @@ import type { AccountId } from "@handijitcom/domain-party";
 import {
   ACCOMMODATION_RECORD_TYPES,
   accommodationError,
+  DISCOUNT_SOURCE,
+  discountLabel,
+  discountOf,
   GUEST,
   invoicedLines,
   lessShare,
@@ -15,10 +18,13 @@ import {
   nightsDue,
   omit,
   ROOM_VAT,
+  shareDiscount,
   withLodgingTax,
 } from "@handijitcom/engine-accommodation";
 import type {
   AgreedNight,
+  Discount,
+  DiscountedGroup,
   InvoicedLine,
   LineAbout,
   LodgingTaxRate,
@@ -27,7 +33,7 @@ import { foldTurkish } from "@handijitcom/tr";
 
 import type { BookingRoomRow, BookingRow, Bookings } from "./bookings";
 import { refuseClosed } from "./days";
-import { ONE, PRICE_OF_KURUS, shownDay } from "./money";
+import { money, ONE, PRICE_OF_KURUS, shownDay } from "./money";
 import { followCard } from "./names";
 import { ACCOMMODATION_TABLE } from "./schema";
 import type { AccommodationWorld } from "./world";
@@ -87,6 +93,18 @@ type NewLine = {
   readonly reason?: string;
 };
 
+/** A part of an account a booking's discount is of: its nights with their tax, or one extra. */
+type DiscountedPart = DiscountedGroup & {
+  readonly folio: string;
+  /** The extra; null: the nights. */
+  readonly extra: FolioLineRow | null;
+  /** The lines of the discount that stand on it. */
+  readonly own: readonly FolioLineRow[];
+  /** Without the lodging tax: what it comes to, and what is off it. */
+  readonly price: number;
+  readonly postedPrice: number;
+};
+
 /** What a booking comes to on all its accounts, its nights still to come and the taxes in it. */
 type BookingMoney = {
   readonly amount: number;
@@ -94,6 +112,8 @@ type BookingMoney = {
   readonly left: number;
   /** What is left on its own account: not what an agency pays for the rooms. */
   readonly guestLeft: number;
+  /** What the discount of the whole booking takes off it. */
+  readonly discount: number;
 };
 
 type Folios = {
@@ -143,6 +163,16 @@ type Folios = {
     amount: number,
     reason: string
   ) => string;
+  /**
+   * Gives a whole booking a discount, or takes it off: what is written already is put right today,
+   * what comes later has it on its own day. Answers the one before.
+   */
+  readonly discountBooking: (
+    booking: string,
+    discount: Discount | null
+  ) => Discount | null;
+  /** What is left of a part of the rooms' price after the booking's discount. */
+  readonly afterDiscount: (booking: string, part: number) => number;
   /** Takes a line back, its tax with it, and writes the right amount when there is one. */
   readonly correct: (line: string, reason: string, amount: number) => void;
   readonly transfer: (lines: readonly string[], to: string) => void;
@@ -389,7 +419,7 @@ const createFolios = (
    * changes on the day it is given, so the days before keep what was owed on them: a night's is its
    * own, a line taken back or moved to another account is today's.
    */
-  const settle = (folio: string, on = clock.today()): void => {
+  const settleOne = (folio: string, on: string): void => {
     const row = need(folio);
     const all = linesOf(folio);
     const sum = (isPaid: boolean): number =>
@@ -432,6 +462,162 @@ const createFolios = (
       qty: ONE,
       ...line,
     })["id"] as string;
+
+  /** The parts of a booking's accounts a discount is of, in the order an amount goes to them. */
+  const discounted = (booking: string): DiscountedPart[] => {
+    const { payer_id: payer } = bookings.need(booking);
+    return ofBooking(booking).flatMap((folio): DiscountedPart[] => {
+      const all = standing(folio.id);
+      const isOwn = ({ source_type }: FolioLineRow): boolean =>
+        source_type === DISCOUNT_SOURCE;
+      const sum = (rows: readonly FolioLineRow[]): number =>
+        rows.reduce((total, { amount }) => total + amount, 0);
+      const takes =
+        folio.status === "closed"
+          ? "fixed"
+          : folio.account_id === payer
+            ? "none"
+            : "part";
+      const part = (
+        rows: readonly FolioLineRow[],
+        extra: FolioLineRow | null
+      ): DiscountedPart => {
+        const own = rows.filter(isOwn);
+        const rest = rows.filter((line) => !isOwn(line));
+        const priceOf = (some: readonly FolioLineRow[]): number =>
+          sum(some.filter(({ about }) => about !== "lodging_tax"));
+        return {
+          folio: folio.id,
+          extra,
+          takes,
+          own,
+          gross: sum(rest),
+          price: priceOf(rest),
+          posted: 0 - sum(own),
+          postedPrice: 0 - priceOf(own),
+        };
+      };
+      const rooms = all.filter(
+        ({ about }) =>
+          about === "room" ||
+          about === "room_discount" ||
+          about === "lodging_tax"
+      );
+      return [
+        part(rooms, null),
+        ...all
+          .filter(({ about }) => about === "extra")
+          .map((extra) =>
+            part(
+              [
+                extra,
+                ...all.filter(
+                  ({ about, source_id }) =>
+                    about === "extra_discount" && source_id === extra.id
+                ),
+              ],
+              extra
+            )
+          ),
+      ];
+    });
+  };
+  /**
+   * Puts the discount of a booking on its accounts as it is to be now, on a day; answers the
+   * accounts it wrote on. A new discount replaces the lines of the old one.
+   */
+  const applyDiscount = (
+    booking: string,
+    on: string,
+    isNew = false
+  ): readonly string[] => {
+    const discount = discountOf(bookings.need(booking));
+    if (discount === null && !isNew) return [];
+    const parts = discounted(booking);
+    const shares = shareDiscount(discount, parts);
+    const label = discountLabel(discount);
+    const touched = new Set<string>();
+    parts.forEach((part, at) => {
+      const { extra, folio, gross, own, posted, postedPrice, price, takes } =
+        part;
+      const share = shares[at] as number;
+      if (takes === "fixed" || (share === posted && !(isNew && posted !== 0)))
+        return;
+      const isAgain = isNew || share < posted;
+      if (isAgain)
+        for (const line of own)
+          insert(
+            folio,
+            reversal(line, "discount", `${line.description} (geri alındı)`, "")
+          );
+      touched.add(folio);
+      // The price and its lodging tax come down together, to nothing when all of it does.
+      const sharePrice = share === 0 ? 0 : Math.round((share * price) / gross);
+      const off = sharePrice - (isAgain ? 0 : postedPrice);
+      const offTax = share - sharePrice - (isAgain ? 0 : posted - postedPrice);
+      const line = {
+        kind: "discount",
+        description:
+          extra === null
+            ? label
+            : `${extra.description}, ${label.toLocaleLowerCase("tr-TR")}`,
+        business_date: on,
+        source_type: DISCOUNT_SOURCE,
+      };
+      const id =
+        off === 0
+          ? null
+          : insert(folio, {
+              ...line,
+              about: extra === null ? "room_discount" : "extra_discount",
+              amount: -off,
+              vat_rate: extra === null ? ROOM_VAT : extra.vat_rate,
+              source_id: extra?.id ?? null,
+            });
+      if (offTax !== 0)
+        insert(folio, {
+          ...line,
+          about: "lodging_tax",
+          description: `${label}, konaklama vergisi`,
+          amount: -offTax,
+          source_id: id,
+        });
+    });
+    return [...touched];
+  };
+  /** What an account comes to after its lines, the booking's discount put right with it. */
+  const settle = (folio: string, on = clock.today()): void => {
+    for (const each of new Set([
+      folio,
+      ...applyDiscount(need(folio).booking_id, on),
+    ]))
+      settleOne(each, on);
+  };
+  /** What the discount will take off the nights still to come, once they are on an account. */
+  const discountToCome = (
+    booking: string,
+    folio: string | null,
+    coming: number
+  ): number => {
+    const { payer_id: payer, ...head } = bookings.need(booking);
+    const discount = discountOf(head);
+    if (discount === null || coming === 0) return 0;
+    const parts: DiscountedGroup[] = discounted(booking).map((part) =>
+      part.folio === folio && part.extra === null
+        ? { ...part, gross: part.gross + coming }
+        : part
+    );
+    if (folio === null)
+      parts.push({
+        gross: coming,
+        posted: 0,
+        takes: payer === null ? "part" : "none",
+      });
+    return shareDiscount(discount, parts).reduce(
+      (sum, share, at) => sum + share - (parts[at] as DiscountedGroup).posted,
+      0
+    );
+  };
   const write: Folios["write"] = (folio, added, day) => {
     needOpen(folio);
     const ids = added.map((line) => insert(folio, line));
@@ -578,7 +764,12 @@ const createFolios = (
         )
       );
   };
-  const refuseAlone = ({ about }: FolioLineRow): void => {
+  const refuseAlone = ({ about, source_type }: FolioLineRow): void => {
+    if (source_type === DISCOUNT_SOURCE)
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Bu iskonto rezervasyonun tamamına yapıldı; rezervasyonun sayfasından değişir."
+      );
     if (about === "money")
       throw accommodationError(
         "WRONG_STATUS",
@@ -654,6 +845,28 @@ const createFolios = (
       }
     }
     for (const folio of [...sources, to]) settle(folio);
+  };
+
+  /** The account a booking's rooms go to; null while it has none. */
+  const roomTarget = (booking: string): string | null => {
+    const main = mainOf(booking);
+    return main === undefined ? null : targetOf(main, "room").id;
+  };
+  /** What a booking's rooms will still write, before its discount. */
+  const nightsToCome = (booking: string): number => {
+    const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
+    return bookings
+      .rowsOf(booking)
+      .filter(({ status }) => status === "active" || status === "in_house")
+      .reduce(
+        (sum, row) =>
+          sum +
+          withLodgingTax(
+            billed(row).filter(({ on }) => on >= (row.posted_until ?? "")),
+            rates
+          ).total,
+        0
+      );
   };
 
   /** Whether the booking's rooms still write on this account. */
@@ -754,6 +967,61 @@ const createFolios = (
       settle(folio);
       return id;
     },
+    discountBooking: (booking, discount) => {
+      const head = bookings.need(booking);
+      if (head.status === "cancelled" || head.status === "no_show")
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Kapanan rezervasyona iskonto yapılmaz."
+        );
+      const closed = ofBooking(booking).find(
+        ({ account_id, status }) =>
+          status === "closed" && account_id !== head.payer_id
+      );
+      if (closed !== undefined)
+        throw accommodationError(
+          "WRONG_STATUS",
+          `${closed.code} kapalı; iskonto için önce hesabı yeniden açın.`,
+          undefined,
+          { folio: closed.id }
+        );
+      const target = roomTarget(booking);
+      const isRoomPaid = !isAgencyPaid(booking);
+      const most =
+        (isRoomPaid ? nightsToCome(booking) : 0) +
+        discounted(booking)
+          .filter(({ takes }) => takes === "part")
+          .reduce((sum, { gross }) => sum + gross, 0);
+      if (discount !== null && most <= 0)
+        throw accommodationError(
+          "INVALID",
+          isRoomPaid
+            ? "Bu rezervasyonda iskonto yapılacak ücret yok."
+            : "Oda ücretini acenta ödüyor; misafirin hesabında iskonto yapılacak ücret yok.",
+          "discount"
+        );
+      if (discount !== null && "amount" in discount && discount.amount > most)
+        throw accommodationError(
+          "INVALID",
+          `İskonto, rezervasyonun tutarını aşıyor; en çok ${money(most)} yazılır.`,
+          "discount"
+        );
+      bookings.update(booking, head.version, {
+        discount_rate:
+          discount !== null && "rate" in discount ? discount.rate : null,
+        discount_amount:
+          discount !== null && "amount" in discount ? discount.amount : null,
+      });
+      if (target !== null)
+        for (const folio of applyDiscount(booking, clock.today(), true))
+          settleOne(folio, clock.today());
+      return discountOf(head);
+    },
+    afterDiscount: (booking, part) => {
+      const gross = nightsToCome(booking);
+      const off = discountToCome(booking, roomTarget(booking), gross);
+      return off === 0 ? part : Math.round((part * (gross - off)) / gross);
+    },
     correct: (id, reason, amount) => {
       const line = needLine(id);
       refuseAlone(line);
@@ -833,10 +1101,18 @@ const createFolios = (
       const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
       const heads = data.db
         .prepare(
-          `SELECT id, payer_id, commission_pct FROM accommodation_booking
+          `SELECT id, payer_id, commission_pct, discount_rate, discount_amount
+           FROM accommodation_booking
            WHERE id IN (SELECT value FROM json_each(?))`
         )
-        .all(asked) as Pick<BookingRow, "commission_pct" | "id" | "payer_id">[];
+        .all(asked) as Pick<
+        BookingRow,
+        | "commission_pct"
+        | "discount_amount"
+        | "discount_rate"
+        | "id"
+        | "payer_id"
+      >[];
       const accountsOf = byBooking(
         data.db
           .prepare(
@@ -855,7 +1131,7 @@ const createFolios = (
           .all(asked) as BookingRoomRow[]
       );
       return new Map(
-        heads.map(({ commission_pct, id, payer_id }) => {
+        heads.map(({ commission_pct, id, payer_id, ...head }) => {
           const all = accountsOf.get(id) ?? [];
           const main = all.find(({ is_main }) => is_main === 1);
           const { room } = JSON.parse(main?.route_json ?? "{}") as Partial<
@@ -866,7 +1142,7 @@ const createFolios = (
             payer_id !== null &&
             (target === undefined || target.account_id === payer_id);
           const share = isPaidByPayer ? commission_pct : 0;
-          const coming = (roomsOfAll.get(id) ?? []).reduce(
+          const gross = (roomsOfAll.get(id) ?? []).reduce(
             (sum, row) =>
               sum +
               withLodgingTax(
@@ -880,6 +1156,12 @@ const createFolios = (
               ).total,
             0
           );
+          // Only a booking that has a discount has its lines read.
+          const hasDiscount = discountOf(head) !== null;
+          const toCome = hasDiscount
+            ? discountToCome(id, target?.id ?? null, gross)
+            : 0;
+          const coming = gross - toCome;
           const charged = all.reduce((sum, one) => sum + one.charged, 0);
           const left = all.reduce((sum, one) => sum + one.left, 0) + coming;
           const isOnOwn = !isPaidByPayer && target === main;
@@ -890,6 +1172,10 @@ const createFolios = (
               paid: charged + coming - left,
               left,
               guestLeft: (main?.left ?? 0) + (isOnOwn ? coming : 0),
+              discount: hasDiscount
+                ? discounted(id).reduce((sum, { posted }) => sum + posted, 0) +
+                  toCome
+                : 0,
             },
           ];
         })
@@ -898,34 +1184,24 @@ const createFolios = (
     coming: (folio) => {
       const main = mainOf(folio.booking_id) as FolioRow;
       if (targetOf(main, "room").id !== folio.id) return 0;
-      const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
-      return bookings
-        .rowsOf(folio.booking_id)
-        .filter(({ status }) => status === "active" || status === "in_house")
-        .reduce((sum, row) => {
-          const from = row.posted_until ?? "";
-          return (
-            sum +
-            withLodgingTax(
-              billed(row).filter(({ on }) => on >= from),
-              rates
-            ).total
-          );
-        }, 0);
+      const coming = nightsToCome(folio.booking_id);
+      return coming - discountToCome(folio.booking_id, folio.id, coming);
     },
     due: (rows) => {
       const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
-      const found = new Map<string | null, number>();
-      for (const row of rows) {
-        const main = mainOf(row.booking_id);
-        const target = main === undefined ? null : targetOf(main, "room").id;
-        found.set(
-          target,
-          (found.get(target) ?? 0) +
+      const byBookings = new Map<string, number>();
+      for (const row of rows)
+        byBookings.set(
+          row.booking_id,
+          (byBookings.get(row.booking_id) ?? 0) +
             withLodgingTax(dueOf(row, true), rates).total
         );
-      }
-      return found;
+      return new Map(
+        [...byBookings].map(([booking, due]) => {
+          const target = roomTarget(booking);
+          return [target, due - discountToCome(booking, target, due)];
+        })
+      );
     },
     writeMoney: (folio, line) => {
       if (need(folio).kind !== "guest") needOpen(folio);

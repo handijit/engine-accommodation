@@ -71,6 +71,14 @@ const method = z.enum(
   { error: "Ödeme türünü seçin." }
 );
 
+/** The discount of a whole record: an amount, or a rate in hundredths of a percent; null: none. */
+const discount = z
+  .union([
+    z.strictObject({ amount }),
+    z.strictObject({ rate: z.number().int().min(1).max(10_000) }),
+  ])
+  .nullable();
+
 /** The questions already answered with yes (`details.accept` of a refusal). */
 const accept = z.array(z.string().max(40)).max(10).default([]);
 
@@ -79,6 +87,7 @@ export {
   amount,
   board,
   day,
+  discount,
   id,
   isStay,
   kurus,

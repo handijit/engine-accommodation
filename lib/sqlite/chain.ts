@@ -22,6 +22,7 @@ import {
   ENGINE,
   ACCOMMODATION_SCHEMA_V1_SQL,
   ACCOMMODATION_SCHEMA_V2_SQL,
+  ACCOMMODATION_SCHEMA_V4_SQL,
   ACCOMMODATION_TABLES,
 } from "./schema";
 
@@ -53,6 +54,7 @@ const ACCOMMODATION_MODULE: EngineModule = defineEngineModule({
       followRenamedCards(db);
       forgetWrittenReasons(db);
     },
+    ACCOMMODATION_SCHEMA_V4_SQL,
   ],
 });
 

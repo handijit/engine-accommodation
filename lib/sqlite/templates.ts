@@ -55,6 +55,8 @@ ${field("Giriş ve çıkış", "{{folio.days}}", WIDE)}
 {{#each lines as line}}
 <tr><td>{{line.date | day}}</td><td>{{line.description}}</td><td class="num">{{#if line.hasCharge}}{{line.charge | money}}{{/if}}</td><td class="num">{{#if line.hasPaid}}{{line.paid | money}}{{/if}}</td></tr>
 {{/each}}
+{{#if hasDiscount}}<tr><td></td><td>Ara toplam</td><td class="num">{{subtotal | money}}</td><td></td></tr>
+<tr><td></td><td>{{discountLabel}}</td><td class="num">{{discount | money}}</td><td></td></tr>{{/if}}
 <tr><td></td><td><strong>Toplam</strong></td><td class="num"><strong>{{charged | money}}</strong></td><td class="num"><strong>{{paid | money}}</strong></td></tr>
 <tr><td></td><td><strong>{{leftLabel}}</strong></td><td class="num"><strong>{{left | money}}</strong></td><td></td></tr>
 </tbody>
@@ -92,7 +94,7 @@ const CONFIRMATION: TemplateDefinition = {
 {{/each}}
 </tbody>
 </table>
-{{#if isPriced}}<p><strong>Bedel (vergiler dahil):</strong> {{total | money}}{{#if paid}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}{{/if}}</p>{{else}}<p><strong>Bedel:</strong> Oda ücretini acentanıza ödersiniz.</p>{{/if}}
+{{#if isPriced}}{{#if hasDiscount}}<p><strong>Ara toplam:</strong> {{subtotal | money}} · <strong>{{discountLabel}}:</strong> {{discount | money}}</p>{{/if}}<p><strong>Bedel (vergiler dahil):</strong> {{total | money}}{{#if paid}} · <strong>Kapora:</strong> {{paid | money}} · <strong>Kalan:</strong> {{left | money}}{{/if}}</p>{{else}}<p><strong>Bedel:</strong> Oda ücretini acentanıza ödersiniz.</p>{{/if}}
 {{#if optionText}}<p><strong>Opsiyon:</strong> Bu rezervasyon {{optionText}} tarihine kadar tutulur; o zamana kadar kesinleştirilmezse geçerli değildir.</p>{{/if}}
 <ul>
 {{#if isPriced}}

@@ -10,6 +10,7 @@ import {
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
+  DISCOUNT_SOURCE,
   FOLIO_KINDS,
   FOLIO_LINE_KINDS,
   FOLIO_STATE_TONES,
@@ -79,8 +80,12 @@ const DUE_DAYS = "folio.companyDueDays";
 /** What moves with the line it is of, never by itself. */
 const isMovable = ({ about, isStanding }: AccountLine): boolean =>
   isStanding && (about === "room" || about === "extra" || about === "fee");
-const isCorrectable = ({ about, isStanding }: AccountLine): boolean =>
-  isStanding && about !== "money" && about !== "lodging_tax";
+const isCorrectable = ({ about, isStanding, ...line }: AccountLine): boolean =>
+  isStanding &&
+  about !== "money" &&
+  about !== "lodging_tax" &&
+  // The whole booking's: it changes on the booking's page.
+  line.source_type !== DISCOUNT_SOURCE;
 
 /** Money taken or given back: put right by taking its receipt back. */
 const isMoney = (

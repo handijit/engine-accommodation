@@ -23,6 +23,7 @@ import {
   BOOKING_STATE_TONES,
   BOOKING_STATES,
   CHANNELS,
+  discountLabel,
   FORM_FIELDS,
 } from "@handijitcom/engine-accommodation";
 import {
@@ -335,6 +336,13 @@ const BookingPage = ({
                           {moneyText(row.total + tax)}
                         </Fact>
                       )}
+                      {row.discount !== null && (
+                        <Fact
+                          label={discountLabel(load.data?.discount ?? null)}
+                        >
+                          {moneyText(-row.discount)}
+                        </Fact>
+                      )}
                       {row.contract_title !== null && (
                         <Fact label="Kontrat">
                           <Reference
@@ -461,7 +469,10 @@ const BookingPage = ({
           to={bookingMessage(
             row,
             rooms,
-            { total: row.total + tax, paid: load.data?.paid ?? 0 },
+            {
+              total: row.total + tax - (load.data?.roomsDiscount ?? 0),
+              paid: load.data?.paid ?? 0,
+            },
             company.data?.address ?? null,
             load.data?.isAgencyPaid === true
           )}

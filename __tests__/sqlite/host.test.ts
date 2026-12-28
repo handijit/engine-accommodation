@@ -61,6 +61,32 @@ describe("the migration chain", () => {
     migrateModules(db, ACCOMMODATION_MIGRATION_CHAIN);
     expect(columns()).toContain("off_sale_json");
   });
+
+  it("brings the bookings of a file before the discount forward as they are", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateModules(
+      db,
+      ACCOMMODATION_MIGRATION_CHAIN.map((module) =>
+        module.name === "accommodation"
+          ? { ...module, steps: module.steps.slice(0, 3) }
+          : module
+      )
+    );
+    db.exec(`INSERT INTO accommodation_booking
+      (id, version, created_at, updated_at, code, code_key, status, contact_name, channel, booked_at,
+       arrival_on, departure_on, room_count, total)
+      VALUES ('b1', 1, '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z', 'RZ-000001', 'rz-000001',
+       'confirmed', 'Ayşe Yılmaz', 'phone', '2026-12-01T09:00:00.000Z', '2026-12-22', '2026-12-24', 1, 600000)`);
+    const read = () =>
+      db.prepare("SELECT * FROM accommodation_booking").get() as object;
+    const before = read();
+    migrateModules(db, ACCOMMODATION_MIGRATION_CHAIN);
+    expect(read()).toEqual({
+      ...before,
+      discount_rate: null,
+      discount_amount: null,
+    });
+  });
 });
 
 describe("the data process", () => {

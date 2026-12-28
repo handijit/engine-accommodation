@@ -25,6 +25,10 @@ import {
   accommodationError,
   BOOKING,
   CONTRACT,
+  DISCOUNT_SOURCE,
+  discountLabel,
+  discountOf,
+  discountOn,
   FOLIO_RECORD,
   GUEST,
   ID_KINDS,
@@ -270,7 +274,14 @@ const registerOutputs = (
       const row = folios.need(id);
       const shown = need(FOLIO_RECORD.id, id, "Hesap bulunamadı.");
       const booking = bookings.need(row.booking_id);
-      const lines = folios.standing(id);
+      const standing = folios.standing(id);
+      // The whole booking's discount is said once, under the lines.
+      const isDiscount = ({ source_type }: { source_type: string }): boolean =>
+        source_type === DISCOUNT_SOURCE;
+      const lines = standing.filter((line) => !isDiscount(line));
+      const discount = standing
+        .filter(isDiscount)
+        .reduce((sum, { amount }) => sum - amount, 0);
       const coming = row.status === "open" ? folios.coming(row) : 0;
       return {
         company,
@@ -294,6 +305,10 @@ const registerOutputs = (
           hasPaid: about === "money",
           paid: -amount,
         })),
+        hasDiscount: discount !== 0,
+        subtotal: row.charged + discount,
+        discountLabel: discountLabel(discountOf(booking)),
+        discount: -discount,
         charged: row.charged,
         paid: row.paid,
         leftLabel: leftLabel(row.charged - row.paid, coming),
@@ -386,7 +401,10 @@ const registerOutputs = (
           ).total,
         };
       });
-      const total = rooms.reduce((sum, room) => sum + room.total, 0);
+      const subtotal = rooms.reduce((sum, room) => sum + room.total, 0);
+      const given = discountOf(bookings.need(id));
+      const discount = discountOn(given, subtotal);
+      const total = subtotal - discount;
       const paid = folios
         .ofBooking(id)
         .reduce((sum, folio) => sum + folio.paid, 0);
@@ -407,6 +425,10 @@ const registerOutputs = (
         checkOut: setting<string>("core.checkOutTime"),
         rooms: rooms.map((room) => ({ ...room, isPriced })),
         isPriced,
+        hasDiscount: discount > 0,
+        subtotal,
+        discountLabel: discountLabel(given),
+        discount: -discount,
         total,
         paid,
         left: total - paid,

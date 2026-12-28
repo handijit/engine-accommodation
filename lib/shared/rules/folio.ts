@@ -204,7 +204,10 @@ const invoicedLines = (
   let discount = -sumOf(discounts);
   // The tax a discount took back goes with the discount, room by room.
   let taxBack = -sumOf(
-    taxes.filter(({ sourceId }) => discounts.some(({ id }) => id === sourceId))
+    taxes.filter(
+      ({ sourceId }) =>
+        sourceId === null || discounts.some(({ id }) => id === sourceId)
+    )
   );
   const nights = [...rooms].map(([room, unsorted]) => {
     const own = [...unsorted].sort((one, other) =>
