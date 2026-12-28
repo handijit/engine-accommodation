@@ -96,6 +96,33 @@ const dayText = (day: string | null | undefined): string | null =>
 const moneyText = (kurus: number | null | undefined): string | null =>
   kurus === null || kurus === undefined ? null : formatMoney(kurus as never);
 
+/** An amount of a list's cell; nothing is written where there is none. */
+const amountText = (kurus: number | null | undefined): string =>
+  kurus === 0 ? "–" : (moneyText(kurus) ?? "–");
+/** What is still to be paid, which stands out of its row. */
+const LeftText = ({ kurus }: { readonly kurus: number }): ReactElement =>
+  kurus > 0 ? <strong>{moneyText(kurus)}</strong> : <>{amountText(kurus)}</>;
+
+/** The money of a record under its name: what it comes to, what is paid of it, what is left. */
+const MoneyLine = ({
+  amount,
+  paid,
+  left,
+}: {
+  readonly amount: number;
+  readonly paid: number;
+  readonly left: number;
+}): ReactElement => (
+  <>
+    {"Tutar "}
+    <strong>{amountText(amount)}</strong>
+    {" · Ödenen "}
+    <strong>{amountText(paid)}</strong>
+    {" · Kalan "}
+    <strong>{amountText(left)}</strong>
+  </>
+);
+
 /** An act outside a form: what it is refused for is said in a message. */
 const act = async (work: () => Promise<unknown>): Promise<void> => {
   try {
@@ -444,6 +471,9 @@ const countText = (page: Page<unknown> | null, noun: string): string => {
 
 export type { Named, Option, Page };
 export {
+  amountText,
+  LeftText,
+  MoneyLine,
   DayField,
   act,
   AttachmentsContext,

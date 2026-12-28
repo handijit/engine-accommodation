@@ -36,7 +36,14 @@ import { useState } from "react";
 import { AutoAssignDialog } from "../booking/room-dialogs";
 import { partyText } from "../booking/stay";
 import type { BookingRoomRow } from "../booking/types";
-import { dayText, labelIn, plusDays, saveCell, TextField } from "../kit";
+import {
+  dayText,
+  labelIn,
+  LeftText,
+  plusDays,
+  saveCell,
+  TextField,
+} from "../kit";
 import { PostDialog } from "../money/line-dialogs";
 import { listTab, TabbedList } from "../parts/list";
 import type { OccupantsTab, Route } from "../routes";
@@ -240,16 +247,16 @@ const OccupantsPage = ({
   ): readonly DataTableColumn<BookingRoomRow>[] =>
     readOnlyAs("page", [
       {
-        key: "room",
-        label: "Oda",
-        isAlwaysVisible: true,
-        render: (row) => row.room_title ?? "Atanmadı",
-      },
-      {
         key: "name",
         label: "Ad soyad",
         isAlwaysVisible: true,
         render: (row) => row.contact_name,
+      },
+      {
+        key: "room",
+        label: "Oda",
+        isAlwaysVisible: true,
+        render: (row) => row.room_title ?? "Atanmadı",
       },
       { key: "type", label: "Oda tipi", render: (row) => row.type_name },
       {
@@ -282,10 +289,22 @@ const OccupantsPage = ({
         render: (row) => partyText(row.adults, row.children),
       },
       {
+        key: "board",
+        label: "Pansiyon tipi",
+        render: (row) => labelIn(BOARDS, row.board),
+      },
+      {
+        key: "left",
+        label: "Kalan",
+        isMoney: true,
+        render: (row) => <LeftText kurus={row.left} />,
+      },
+      {
         key: "phone",
         label: "Telefon",
         render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
       },
+      { key: "code", label: "Rezervasyon no", render: (row) => row.code },
       {
         key: "actions",
         srLabel: "İşlemler",

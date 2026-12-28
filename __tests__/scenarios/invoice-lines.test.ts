@@ -364,3 +364,74 @@ it("no reason is written for a line the user sold without VAT; the lodging tax i
     [0, null],
   ]);
 });
+
+it("reports the invoices issued with their VAT by rate: a cancelled one nothing, a return less", () => {
+  const house = smallHotel();
+  /** A night with a massage beside it, its invoice issued. */
+  const issued = (at: number): Row => {
+    const booking = house.book([house.want(house.standard, 0, 1)]);
+    const stay = house.checkIn(booking, house.rooms[at] as Row);
+    house.call("folio.post", {
+      booking: booking.id,
+      description: "Masaj",
+      unitPrice: 1_200_0000,
+    });
+    const [draft] = house.checkOut([stay], { withInvoice: true }).invoices as [
+      Row,
+    ];
+    house.call("billing.invoice.issue", {
+      invoice: draft.id,
+      version: draft.version,
+    });
+    return draft;
+  };
+  const rows = () => house.report("issued-invoices");
+  const [first, second] = [issued(0), issued(1)];
+  const {
+    document: { totals: document },
+  } = house.call<{
+    document: {
+      totals: { grandTotal: number; vatTotal: number; otherTaxTotal: number };
+    };
+  }>("billing.invoice.detail", { invoice: first.id });
+  const whole = {
+    kind: "Fatura",
+    vat_100: 0,
+    vat_1000: 272_73,
+    vat_2000: 200_00,
+    vat: document.vatTotal,
+    lodging: document.otherTaxTotal,
+    total: document.grandTotal,
+  };
+  expect(document.vatTotal).toBe(472_73);
+  expect(rows().rows).toMatchObject([whole, whole]);
+  for (const row of rows().rows)
+    expect(
+      Number(row["base"]) + Number(row["vat"]) + Number(row["lodging"])
+    ).toBe(row["total"]);
+  expect(rows().totals).toMatchObject({
+    vat: 2 * 472_73,
+    total: 2 * document.grandTotal,
+  });
+  house.call("billing.invoice.cancel", { invoice: first.id });
+  const back = house.call<Row>("billing.invoice.return", {
+    invoice: second.id,
+  });
+  // A draft is no invoice yet.
+  expect(rows().rows).toHaveLength(2);
+  house.call("billing.invoice.issue", {
+    invoice: back.id,
+    version: back.version,
+  });
+  expect(rows().rows.map(({ kind, total }) => [kind, total])).toEqual([
+    ["İptal", 0],
+    ["Fatura", document.grandTotal],
+    ["İade", -document.grandTotal],
+  ]);
+  expect(rows().totals).toMatchObject({
+    base: 0,
+    vat: 0,
+    lodging: 0,
+    total: 0,
+  });
+});

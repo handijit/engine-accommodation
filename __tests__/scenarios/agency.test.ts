@@ -697,6 +697,12 @@ it("prints what was agreed, and tells the agency's guest no price", () => {
       .call<{ html: string }>("outputs.render", { output, record })
       .html.replace(/<[^>]*>/g, " ");
   const summary = print("contract-summary", contract.id);
+  expect(
+    house.call<{ fileName: object }>("outputs.render", {
+      output: "contract-summary",
+      record: contract.id,
+    }).fileName
+  ).toMatchObject({ of: "Örnek Tur", document: "Kontrat özeti" });
   for (const text of ["Örnek Tur", "Standart", "2.000,00 TL", "%15", "%10"])
     expect(summary).toContain(text);
   // A net contract with a season of its own, one price alone and the house's rule for children.

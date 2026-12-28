@@ -44,9 +44,10 @@ const FOLIO_STATEMENT: TemplateDefinition = {
 ${field("Hesap", "{{folio.code}}", " hd-field--key")}
 ${field("Ad", "{{folio.name}}", WIDE)}
 ${field("Tarih", "{{today | day}}")}
-${field("Rezervasyon", '{{folio.booking | default:"–"}}')}
-${field("Oda", '{{folio.rooms | default:"–"}}')}
-${field("Giriş ve çıkış", '{{folio.days | default:"–"}}', WIDE)}
+{{#if folio.phone}}${field("Telefon", "{{folio.phone}}")}{{/if}}
+${field("Rezervasyon", "{{folio.booking}}")}
+{{#if folio.rooms}}${field("Oda", "{{folio.rooms}}")}{{/if}}
+${field("Giriş ve çıkış", "{{folio.days}}", WIDE)}
 </div>
 <table class="hd-table">
 <thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Tutar</th><th class="num">Ödenen</th></tr></thead>
@@ -60,6 +61,7 @@ ${field("Giriş ve çıkış", '{{folio.days | default:"–"}}', WIDE)}
 </table>
 {{#if hasComing}}<p class="hd-note">Gelecek geceler için hesaba {{coming | money}} daha eklenecek.</p>{{/if}}
 <p class="hd-note">Bu döküm fatura yerine geçmez.</p>
+{{> payment}}
 {{> footer}}`,
 };
 
@@ -107,6 +109,7 @@ const CONFIRMATION: TemplateDefinition = {
 {{/if}}
 <li>Girişte bütün misafirlerin kimliği istenir.</li>
 </ul>
+{{#if isPriced}}{{> payment}}{{/if}}
 {{> footer}}`,
 };
 

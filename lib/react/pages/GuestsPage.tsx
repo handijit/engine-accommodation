@@ -5,7 +5,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
-import { GUEST_KINDS } from "@handijitcom/engine-accommodation";
+import { GUEST_KINDS, NATIONALITIES } from "@handijitcom/engine-accommodation";
 import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -25,6 +25,12 @@ type GuestRow = {
   readonly phone: string | null;
   readonly balance: number | null;
   readonly last_stay: string | null;
+  readonly last_room: string | null;
+  /** The bookings they stayed by. */
+  readonly stays: number;
+  readonly nationality: string | null;
+  readonly city: string | null;
+  readonly tax_number: string | null;
   readonly blacklisted: boolean;
 };
 /** A row of `party.account.debtors`. */
@@ -33,41 +39,87 @@ type Debtor = Omit<DebtorRow, "account"> & {
   readonly guest: string;
 };
 
-const COLUMNS: readonly DataTableColumn<GuestRow>[] = [
-  {
-    key: "name",
-    label: "Ad",
-    isAlwaysVisible: true,
-    render: (row) => row.name,
-  },
-  {
-    key: "kind",
-    label: "Tür",
-    render: (row) => labelIn(GUEST_KINDS, row.kind) ?? "–",
-  },
-  {
-    key: "phone",
-    label: "Telefon",
-    render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
-  },
-  {
-    key: "last_stay",
-    label: "Son konaklama",
-    render: (row) => dayText(row.last_stay) ?? "–",
-  },
-  {
-    key: "blacklisted",
-    label: "Kara listede",
-    render: (row) =>
-      row.blacklisted ? <StatusBadge tone="danger">Evet</StatusBadge> : "Hayır",
-  },
-  {
-    key: "balance",
-    label: "Hesap",
-    isNumeric: true,
-    render: (row) => formatBalance(row.balance ?? 0),
-  },
-];
+/** What tells a card of each tab apart: a tab of one kind does not repeat it on every row. */
+const columnsOf = (tab: GuestsTab): readonly DataTableColumn<GuestRow>[] => {
+  const isMixed = tab === "all" || tab === "blacklisted";
+  const isBusiness = tab === "company" || tab === "agency";
+  return [
+    {
+      key: "name",
+      label: "Ad",
+      isAlwaysVisible: true,
+      render: (row) => row.name,
+    },
+    {
+      key: "balance",
+      label: "Hesap",
+      isNumeric: true,
+      render: (row) =>
+        (row.balance ?? 0) === 0 ? (
+          "–"
+        ) : (
+          <strong>{formatBalance(row.balance ?? 0)}</strong>
+        ),
+    },
+    {
+      key: "phone",
+      label: "Telefon",
+      render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
+    },
+    {
+      key: "last_stay",
+      label: "Son konaklama",
+      render: (row) => dayText(row.last_stay) ?? "–",
+    },
+    {
+      key: "last_room",
+      label: "Son oda",
+      render: (row) => row.last_room ?? "–",
+    },
+    {
+      key: "stays",
+      label: "Konaklama",
+      isNumeric: true,
+      render: (row) => (row.stays === 0 ? "–" : row.stays),
+    },
+    ...(isMixed
+      ? [
+          {
+            key: "kind",
+            label: "Tür",
+            render: (row: GuestRow) => labelIn(GUEST_KINDS, row.kind) ?? "–",
+          },
+        ]
+      : []),
+    isBusiness
+      ? {
+          key: "tax_number",
+          label: "Vergi no",
+          render: (row: GuestRow) => row.tax_number ?? "–",
+        }
+      : {
+          key: "nationality",
+          label: "Uyruk",
+          render: (row: GuestRow) =>
+            labelIn(NATIONALITIES, row.nationality) ?? "–",
+        },
+    { key: "city", label: "Şehir", render: (row) => row.city ?? "–" },
+    ...(tab === "blacklisted"
+      ? []
+      : [
+          {
+            key: "blacklisted",
+            label: "Kara listede",
+            render: (row: GuestRow) =>
+              row.blacklisted ? (
+                <StatusBadge tone="danger">Evet</StatusBadge>
+              ) : (
+                "Hayır"
+              ),
+          },
+        ]),
+  ];
+};
 
 const IMPORT =
   "Tek tek ekleyin ya da Ayarlar › İçe ve dışa aktarma'dan Excel listenizi alın.";
@@ -102,7 +154,7 @@ const GuestsPage = ({
       filters,
       noun: "kayıt",
       placeholder: "Ad, telefon ya da vergi no",
-      columns: COLUMNS,
+      columns: columnsOf(id),
       onOpen: (row) => navigation.navigate({ view: "guest", id: row.id }),
       empty: {
         title,

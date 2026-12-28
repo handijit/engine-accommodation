@@ -12,6 +12,16 @@ const STATEMENT_SOURCES = new Map<string, StatementSource>([
       label: row.documentLabel,
     }),
   ],
+  [
+    ACCOMMODATION_RECORD_TYPES.charge,
+    // What the row opens is the debt itself, to put it right.
+    (documentId) => ({
+      document: "charge",
+      documentId,
+      number: "",
+      label: "Borç",
+    }),
+  ],
 ]);
 
 export { STATEMENT_SOURCES };

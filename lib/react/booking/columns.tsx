@@ -1,13 +1,13 @@
-import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
+import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   BOOKING_STATE_TONES,
   BOOKING_STATES,
   CHANNELS,
 } from "@handijitcom/engine-accommodation";
-import { StatusBadge } from "@handijitcom/ui";
+import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 
-import { labelIn, wallText } from "../kit";
+import { amountText, labelIn, LeftText, wallText } from "../kit";
 import type { Booking } from "./types";
 
 /** Where a booking is still to be changed. */
@@ -31,7 +31,6 @@ const bookingColumns = ({
   hasReason = false,
   isOfGuest = false,
 } = {}): readonly DataTableColumn<Booking>[] => [
-  { key: "code", label: "No", readOnly: "computed", render: (row) => row.code },
   ...(isOfGuest
     ? []
     : [
@@ -43,6 +42,12 @@ const bookingColumns = ({
           render: (row: Booking) => row.contact_name,
         },
       ]),
+  {
+    key: "room_codes",
+    label: "Oda",
+    readOnly: "page",
+    render: (row) => row.room_codes ?? `${String(row.room_count)} oda, no yok`,
+  },
   {
     key: "arrival_on",
     readOnly: "page",
@@ -63,42 +68,22 @@ const bookingColumns = ({
     render: (row) => row.nights,
   },
   {
-    key: "room_count",
-    label: "Oda",
-    isNumeric: true,
-    render: (row) => row.room_count,
-  },
-  ...(hasOption
-    ? [
-        {
-          key: "option_until",
-          label: "Opsiyon bitişi",
-          render: (row: Booking) =>
-            row.option_until === null ? "–" : wallText(row.option_until),
-        },
-      ]
-    : []),
-  ...(hasReason
-    ? [
-        {
-          key: "cancel_reason",
-          readOnly: "log" as const,
-          label: "Neden",
-          render: (row: Booking) => row.cancel_reason ?? "–",
-        },
-      ]
-    : [
-        {
-          key: "channel",
-          label: "Nereden geldi",
-          render: (row: Booking) => labelIn(CHANNELS, row.channel) ?? "–",
-        },
-      ]),
-  {
-    key: "total",
+    key: "amount",
     label: "Tutar",
     isMoney: true,
-    render: (row) => formatMoney(row.total as never),
+    render: (row) => amountText(row.amount),
+  },
+  {
+    key: "paid",
+    label: "Ödenen",
+    isMoney: true,
+    render: (row) => amountText(row.paid),
+  },
+  {
+    key: "left",
+    label: "Kalan",
+    isMoney: true,
+    render: (row) => <LeftText kurus={row.left} />,
   },
   {
     key: "state",
@@ -124,6 +109,46 @@ const bookingColumns = ({
       </StatusBadge>
     ),
   },
+  ...(hasOption
+    ? [
+        {
+          key: "option_until",
+          label: "Opsiyon bitişi",
+          render: (row: Booking) =>
+            row.option_until === null ? "–" : wallText(row.option_until),
+        },
+      ]
+    : []),
+  ...(hasReason
+    ? [
+        {
+          key: "cancel_reason",
+          readOnly: "log" as const,
+          label: "Neden",
+          render: (row: Booking) => row.cancel_reason ?? "–",
+        },
+      ]
+    : []),
+  ...(isOfGuest
+    ? []
+    : [
+        {
+          key: "phone",
+          label: "Telefon",
+          render: (row: Booking) =>
+            row.phone === null ? "–" : formatPhone(row.phone),
+        },
+      ]),
+  {
+    key: "channel",
+    label: "Nereden geldi",
+    render: (row) =>
+      row.channel_name ??
+      row.contract_title ??
+      labelIn(CHANNELS, row.channel) ??
+      "–",
+  },
+  { key: "code", label: "No", readOnly: "computed", render: (row) => row.code },
 ];
 
 export { bookingColumns, isBookingClosed, OPEN_STATES };

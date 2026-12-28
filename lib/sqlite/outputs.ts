@@ -44,6 +44,7 @@ import type {
   LodgingTaxRate,
   Season,
 } from "@handijitcom/engine-accommodation";
+import type { OutputName } from "@handijitcom/doc-template/sqlite";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { formatPhoneInput } from "@handijitcom/tr";
 
@@ -83,6 +84,20 @@ const INVOICE_TEXTS = mergeCommercialDocumentTexts({
 
 type Params = Readonly<Record<string, unknown>>;
 const nameOf = (code: string): string => OUTPUT_NAMES[code] as string;
+type Printed = Readonly<Record<string, unknown>>;
+/** A paper as a file: whose it is as it was printed, the paper, its number or its days. */
+const fileOf = (
+  document: string,
+  of: unknown,
+  detail: unknown
+): OutputName => ({
+  of: of as string | null,
+  document,
+  detail: detail as string | null,
+});
+/** The name in a part of what is printed (`guest`, `party`, `folio`). */
+const nameIn = (printed: Printed, part: string): unknown =>
+  (printed[part] as Readonly<Record<string, unknown>>)["name"];
 const heading = (code: string) => ({
   document: {
     title: nameOf(code).toLocaleUpperCase("tr-TR"),
@@ -131,6 +146,8 @@ const registerOutputs = (
       "A5-landscape": templates.receipt,
     },
     title: title("payment"),
+    fileName: (_id, _params, printed) =>
+      fileOf(nameOf("payment"), printed["party"], printed["number"]),
     data: (movement, company) =>
       receiptPrintData(treasury.receiptData(movement as never), { company }),
     frozen: () => true,
@@ -143,6 +160,8 @@ const registerOutputs = (
       "A5-landscape": downPayment(false),
     },
     title: title("down-payment"),
+    fileName: (_id, _params, printed) =>
+      fileOf(nameOf("down-payment"), printed["party"], printed["number"]),
     data: (movement, company) => {
       const { amount, sourceId } = treasury.getMovement(movement as never);
       const booking = bookings.need(folios.need(sourceId as string).booking_id);
@@ -160,6 +179,12 @@ const registerOutputs = (
   outputs.register({
     code: "cash-close",
     layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
+    fileName: (_id, _params, printed) =>
+      fileOf(
+        nameOf("cash-close"),
+        printed["account"],
+        printed["closingDate"] ?? printed["openingDate"]
+      ),
     data: (session, company) =>
       sessionPrintData(treasury.sessionSummary(session as never), { company }),
     frozen: (session) =>
@@ -184,6 +209,8 @@ const registerOutputs = (
     const paid = totals.payable - left;
     return { isPaidFor: paid > 0, paidFor: paid, leftOver: left };
   };
+  const invoiceName = ({ type }: CommercialDocument): string =>
+    type === SALES_INVOICE ? "Fatura" : "İade faturası";
   outputs.register({
     code: "invoice",
     layouts: {
@@ -192,10 +219,16 @@ const registerOutputs = (
       }).invoice,
     },
     title: (id) => {
-      const { number, type } = documentOf(id);
-      return [type === SALES_INVOICE ? "Fatura" : "İade faturası", number]
-        .filter(Boolean)
-        .join(" ");
+      const document = documentOf(id);
+      return [invoiceName(document), document.number].filter(Boolean).join(" ");
+    },
+    fileName: (id, _params, printed) => {
+      const document = documentOf(id);
+      return fileOf(
+        invoiceName(document),
+        nameIn(printed, "party"),
+        document.number ?? "taslak"
+      );
     },
     data: (id, company) => {
       const document = documentOf(id);
@@ -227,6 +260,12 @@ const registerOutputs = (
     code: "folio-statement",
     layouts: { A4: FOLIO_STATEMENT },
     title: (id) => `${nameOf("folio-statement")} ${folios.need(id).code}`,
+    fileName: (id, _params, printed) =>
+      fileOf(
+        nameOf("folio-statement"),
+        nameIn(printed, "folio"),
+        folios.need(id).code
+      ),
     data: (id, company) => {
       const row = folios.need(id);
       const shown = need(FOLIO_RECORD.id, id, "Hesap bulunamadı.");
@@ -240,6 +279,9 @@ const registerOutputs = (
         folio: {
           code: row.code,
           name: shown["party_name"],
+          phone: formatPhoneInput(
+            world.record(GUEST.id).get(row.account_id)?.["phone"]
+          ),
           booking: booking.code,
           rooms: shown["rooms"],
           days: `${shownDay(booking["arrival_on"] as string)} – ${shownDay(booking["departure_on"] as string)}`,
@@ -284,6 +326,16 @@ const registerOutputs = (
   outputs.register({
     code: "account-statement",
     layouts: { A4: accountStatementTemplate() },
+    title: (id) =>
+      `${nameOf("account-statement")} · ${need(GUEST.id, id, "Misafir bulunamadı.")["name"] as string}`,
+    fileName: (_id, { from, to }, printed) =>
+      fileOf(
+        nameOf("account-statement"),
+        nameIn(printed, "customer"),
+        [from, to ?? clock.today()]
+          .filter((day) => typeof day === "string")
+          .join(" ")
+      ),
     data: (id, company, params) => ({
       company,
       ...accountStatementData(statementOf(id, params)),
@@ -299,6 +351,8 @@ const registerOutputs = (
     code: "confirmation",
     layouts: { A4: CONFIRMATION },
     title: (id) => `${nameOf("confirmation")} ${bookings.need(id).code}`,
+    fileName: (_id, _params, printed) =>
+      fileOf(nameOf("confirmation"), nameIn(printed, "guest"), printed["code"]),
     data: (id, company) => {
       const booking = need(BOOKING.id, id, "Rezervasyon bulunamadı.");
       const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
@@ -370,6 +424,12 @@ const registerOutputs = (
     layouts: { A4: CONTRACT_SUMMARY },
     title: (id) =>
       `${nameOf("contract-summary")} ${needContract(world, id).code}`,
+    fileName: (id, _params, printed) =>
+      fileOf(
+        nameOf("contract-summary"),
+        (printed["contract"] as RecordServiceRow)["agency"],
+        needContract(world, id).code
+      ),
     data: (id, company) => {
       const { childRates, commission, early, releaseDays } = needContract(
         world,
@@ -445,6 +505,13 @@ const registerOutputs = (
   outputs.register({
     code: "registration-card",
     layouts: { A5: REGISTRATION_CARD },
+    title: () => nameOf("registration-card"),
+    fileName: (_id, _params, printed) =>
+      fileOf(
+        nameOf("registration-card"),
+        printed["signer"],
+        `oda ${printed["room"] as string} ${printed["from"] as string}`
+      ),
     data: (id, company) => {
       const stay = data.db
         .prepare(
@@ -491,6 +558,8 @@ const registerOutputs = (
   outputs.register({
     code: "guest-list",
     layouts: { A4: GUEST_LIST },
+    title: () => `${nameOf("guest-list")} ${shownDay(clock.today())}`,
+    fileName: () => fileOf(nameOf("guest-list"), null, clock.today()),
     data: (_day, company) => ({
       company,
       ...heading("guest-list"),
@@ -531,6 +600,7 @@ const registerOutputs = (
     code: "breakfast-list",
     layouts: { A4: BREAKFAST_LIST },
     title: (on) => `${nameOf("breakfast-list")} ${shownDay(on)}`,
+    fileName: (on) => fileOf(nameOf("breakfast-list"), null, on),
     data: (on, company) => {
       const rows = breakfastOf(world, on);
       const sum = (of: "adults" | "children"): number =>
@@ -549,6 +619,9 @@ const registerOutputs = (
   outputs.register({
     code: "hk-list",
     layouts: { A4: CLEANING_LIST },
+    title: () => `${nameOf("hk-list")} ${shownDay(clock.today())}`,
+    fileName: (_staff, _params, printed) =>
+      fileOf(nameOf("hk-list"), printed["staff"], clock.today()),
     // One sheet for each member of the staff; `none` is what nobody was given.
     data: (staff, company) => {
       const rows = boardOf(world).filter(
@@ -584,6 +657,8 @@ const registerOutputs = (
     layouts: { A4: AUDIT_REPORT },
     title: (id) =>
       `${nameOf("audit-report")} ${shownDay(closing.need(id).day)}`,
+    fileName: (id) =>
+      fileOf(nameOf("audit-report"), null, closing.need(id).day),
     data: (id, company) => {
       const { closedAt, closedBy, day, pendingNotices } = closing.need(id);
       const figures = closing.figuresOf(day);
@@ -622,6 +697,10 @@ const registerOutputs = (
     layouts: { A5: LOST_ITEM_RECORD },
     title: (id) =>
       `${nameOf("lost-item")} ${String(need(LOST_ITEM.id, id, "Kayıp eşya bulunamadı.")["code"])}`,
+    fileName: (_id, _params, printed) => {
+      const { code, returned_to } = printed["item"] as Printed;
+      return fileOf(nameOf("lost-item"), returned_to, code);
+    },
     data: (id, company) => {
       const item = need(LOST_ITEM.id, id, "Kayıp eşya bulunamadı.");
       if (item["state"] !== "returned")
@@ -638,6 +717,9 @@ const registerOutputs = (
   outputs.register({
     code: "privacy-notice",
     layouts: { A4: PRIVACY_NOTICE },
+    title: () => nameOf("privacy-notice"),
+    fileName: (_id, _params, printed) =>
+      fileOf(nameOf("privacy-notice"), printed["person"], printed["today"]),
     data: (id, company) => ({
       company,
       ...firmOf(company),

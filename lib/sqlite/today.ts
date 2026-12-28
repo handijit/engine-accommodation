@@ -8,7 +8,7 @@ import {
 import type { Closing } from "./closing";
 import type { Housekeeping } from "./housekeeping";
 import { roomTitle } from "./modules/rooms";
-import { LEFT } from "./modules/folio";
+import { FOLIO_LEFT } from "./folios";
 import { money, shownDay } from "./money";
 import type { AccommodationWorld } from "./world";
 
@@ -128,7 +128,7 @@ const readToday = (
     counted(
       db
         .prepare(
-          `SELECT t.id AS id, t.code AS code, t.title AS name, t.due_on AS due, ${LEFT} AS "left", ${MANY}
+          `SELECT t.id AS id, t.code AS code, t.title AS name, t.due_on AS due, ${FOLIO_LEFT} AS "left", ${MANY}
            FROM accommodation_folio t WHERE t.deleted_at IS NULL AND ${condition}
            ORDER BY t.opened_on, t.id LIMIT ${String(MOST)}`
         )
@@ -239,7 +239,7 @@ const readToday = (
     }),
     ...accounts(
       "overdue",
-      `t.status = 'closed' AND t.due_on < ?1 AND ${LEFT} > 0`,
+      `t.status = 'closed' AND t.due_on < ?1 AND ${FOLIO_LEFT} > 0`,
       (left, due) => `${money(left)} kaldı; ödeme tarihi ${shownDay(due)} idi.`,
       today
     ),

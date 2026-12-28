@@ -5,13 +5,18 @@ import {
   customerStatement,
 } from "@handijitcom/domain-party/sqlite";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
-import { GUEST, accommodationError } from "@handijitcom/engine-accommodation";
+import {
+  ACCOMMODATION_RECORD_TYPES,
+  accommodationError,
+  GUEST,
+} from "@handijitcom/engine-accommodation";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { cardOf, followLiving } from "../card";
-import { day, id } from "../input";
+import { createCharges } from "../charges";
+import { accept, amount, day, id } from "../input";
 import { ACCOMMODATION_TABLE } from "../schema";
 import { STATEMENT_SOURCES } from "../statement";
 import type { AccommodationWorld } from "../world";
@@ -31,6 +36,14 @@ const LAST_STAY = `(SELECT MAX(s.entered_on) FROM accommodation_booking lb
   JOIN accommodation_booking_room lr ON lr.booking_id = lb.id
   JOIN accommodation_stay s ON s.booking_room_id = lr.id AND s.deleted_at IS NULL
   WHERE lb.account_id = a.id AND lb.deleted_at IS NULL)`;
+
+/** One value of the stays of an account's bookings. */
+const ofStays = (value: string, last = ""): string =>
+  `(SELECT ${value} FROM accommodation_booking lb
+    JOIN accommodation_booking_room lr ON lr.booking_id = lb.id AND lr.deleted_at IS NULL
+      AND lr.status IN ('in_house','checked_out')
+    LEFT JOIN accommodation_room lm ON lm.id = lr.room_id
+    WHERE lb.account_id = a.id AND lb.deleted_at IS NULL ${last})`;
 
 /** A guest's card as the engine's record keeps it; the record's id is the account's. */
 const guestRecord = ({
@@ -64,6 +77,8 @@ const guestRecord = ({
         ...FLAG_FIELDS.map((field) => `g.${field} AS ${field}`),
         ...TEXT_FIELDS.map((field) => `NULLIF(g.${field}, '') AS ${field}`),
         `${LAST_STAY} AS last_stay`,
+        `${ofStays("lm.code", "ORDER BY lr.arrival_on DESC, lr.id DESC LIMIT 1")} AS last_room`,
+        `${ofStays("COUNT(DISTINCT lb.id)")} AS stays`,
       ].join(", "),
       read: (row) => ({
         blacklisted: row["blacklisted"] === 1,
@@ -150,6 +165,12 @@ const guestRecord = ({
 const partyModule = (world: AccommodationWorld): OperationTable => {
   const { bridge, clock, data, operations, services } = world;
   const { party } = services;
+  const charges = createCharges(world);
+  const written = {
+    amount,
+    date: day,
+    description: z.string().trim().max(200).default(""),
+  };
   const guestOps = bridge(GUEST, guestRecord(world));
   const need = (guest: string): RecordServiceRow => {
     const row = world.record(GUEST.id).get(guest);
@@ -262,7 +283,10 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
             .openDebts({ accountId, today })
             .map(({ movement, dueOn, overdue }) => ({
               movement: movement.id,
-              label: movement.reference === "" ? "Devir" : movement.reference,
+              label:
+                movement.sourceType === ACCOMMODATION_RECORD_TYPES.charge
+                  ? movement.description || "Borç"
+                  : movement.reference || "Devir",
               // A night added to an account leaves its debt the age of the first.
               date: movement.countsFrom ?? movement.date,
               open: movement.openAmount,
@@ -293,6 +317,25 @@ const partyModule = (world: AccommodationWorld): OperationTable => {
             need(guest).id as AccountId,
             range as { from?: string }
           ),
+      }),
+      "party.charge": operation({
+        input: z.object({ guest: id, ...written }),
+        write: true,
+        run: ({ guest, ...charge }) => ({
+          id: charges.write(need(guest).id, charge),
+        }),
+      }),
+      "party.charge.change": operation({
+        input: z.object({ charge: id, ...written, accept }),
+        write: true,
+        run: ({ charge, accept: yes, ...right }) =>
+          charges.change(charge, right, yes),
+      }),
+      "party.charge.reverse": operation({
+        input: z.object({ charge: id, accept }),
+        write: true,
+        run: ({ charge, accept: yes }) =>
+          charges.change(charge, { amount: 0 }, yes),
       }),
       "party.account.debtors": operation({
         input: z.object({

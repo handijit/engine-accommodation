@@ -634,9 +634,9 @@ const billingModule = (
         },
       }),
       "treasury.session.close": operation({
-        input: z.object({ counts: tillCounts.min(1) }),
+        input: z.object({ counts: tillCounts.min(1), accept }),
         write: true,
-        run: ({ counts }) => closeTills(world, counts),
+        run: ({ accept: yes, counts }) => closeTills(world, counts, yes),
       }),
       "treasury.session.list": operation({
         input: z.object({

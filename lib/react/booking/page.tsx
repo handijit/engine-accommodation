@@ -24,7 +24,6 @@ import {
   BOOKING_STATES,
   CHANNELS,
   FORM_FIELDS,
-  SEGMENTS,
 } from "@handijitcom/engine-accommodation";
 import {
   Alert,
@@ -58,6 +57,7 @@ import {
   useLanding,
   useOpen,
   wallText,
+  MoneyLine,
 } from "../kit";
 import { useContracts } from "../pages/contracts";
 import { filesTab } from "../parts/files";
@@ -245,14 +245,20 @@ const BookingPage = ({
                 label: labelIn(BOOKING_STATES, row.state) ?? "",
                 tone: BOOKING_STATE_TONES[row.state] ?? "neutral",
               },
-              meta: [
-                row.code,
-                `${formatDay(row.arrival_on)} – ${formatDay(row.departure_on)}`,
-                `${String(row.nights)} gece`,
-                rooms.length === 1
-                  ? (rooms[0]?.room_title ?? rooms[0]?.type_name)
-                  : `${String(row.room_count)} oda`,
-              ].join(" · "),
+              meta: (
+                <>
+                  {[
+                    row.code,
+                    `${formatDay(row.arrival_on)} – ${formatDay(row.departure_on)}`,
+                    `${String(row.nights)} gece`,
+                    rooms.length === 1
+                      ? (rooms[0]?.room_title ?? rooms[0]?.type_name)
+                      : `${String(row.room_count)} oda`,
+                  ].join(" · ")}
+                  {" · "}
+                  <MoneyLine {...row} />
+                </>
+              ),
             })}
         back={{
           label: term("booking.plural"),
@@ -321,7 +327,7 @@ const BookingPage = ({
                     <FormGrid>
                       <Fact label="Giriş">{formatDay(row.arrival_on)}</Fact>
                       <Fact label="Çıkış">{formatDay(row.departure_on)}</Fact>
-                      <Fact label="Tutar (KDV dahil)">
+                      <Fact label="Oda tutarı (KDV dahil)">
                         {moneyText(row.total)}
                       </Fact>
                       {tax > 0 && (
@@ -346,9 +352,6 @@ const BookingPage = ({
                       )}
                       <Fact label="Nereden geldi">
                         {row.channel_name ?? labelIn(CHANNELS, row.channel)}
-                      </Fact>
-                      <Fact label="Segment">
-                        {labelIn(SEGMENTS, row.segment)}
                       </Fact>
                       <Fact label="Voucher no">{row.voucher_no}</Fact>
                       {row.group_name !== null && (

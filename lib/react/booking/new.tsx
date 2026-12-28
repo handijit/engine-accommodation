@@ -6,7 +6,7 @@ import {
 import type { FormRead, PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { useAccept } from "@handijitcom/domain-treasury/react";
-import { CHANNELS, SEGMENTS } from "@handijitcom/engine-accommodation";
+import { CHANNELS } from "@handijitcom/engine-accommodation";
 import {
   ChipGroup,
   DateField,
@@ -61,7 +61,6 @@ type Draft = RoomDraft & {
   readonly guest: Named | null;
   readonly channel: string;
   readonly voucherNo: string;
-  readonly segment: string;
   readonly groupName: string;
   readonly isOption: boolean;
   readonly optionUntil: string;
@@ -118,7 +117,6 @@ const MORE_FIELDS: ReadonlySet<string> = new Set([
   "email",
   "channel",
   "voucherNo",
-  "segment",
   "groupName",
   "optionUntil",
   "note",
@@ -155,7 +153,6 @@ const firstDraft = (
   guest: card === null ? null : { id: card.id, name: card.name },
   channel: start?.contract === undefined ? "phone" : "agency",
   voucherNo: "",
-  segment: "",
   groupName: "",
   isOption: false,
   optionUntil: nowWallTime(optionHours),
@@ -315,7 +312,6 @@ const BookingForm = ({
       contract: draft.contract,
       channel: draft.channel,
       voucherNo: draft.voucherNo,
-      segment: draft.segment,
       groupName: draft.groupName,
       optionUntil: draft.isOption ? draft.optionUntil : null,
       note: draft.note,
@@ -460,7 +456,7 @@ const BookingForm = ({
                 </Field>
               ) : null}
             </FormGridItem>
-            <FormGridItem span={4}>
+            <FormGridItem span={6}>
               <ChoiceField<string>
                 label="Nereden geldi"
                 isRequired
@@ -474,16 +470,7 @@ const BookingForm = ({
                 onChange={(channel) => set({ channel })}
               />
             </FormGridItem>
-            <FormGridItem span={4}>
-              <ChoiceField<string>
-                label="Segment"
-                options={[{ value: "", label: "Seçilmedi" }, ...SEGMENTS]}
-                value={draft.segment}
-                error={errors["segment"]}
-                onChange={(segment) => set({ segment })}
-              />
-            </FormGridItem>
-            <FormGridItem span={4}>
+            <FormGridItem span={6}>
               <TextField
                 label="Voucher no"
                 value={draft.voucherNo}

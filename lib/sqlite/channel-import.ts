@@ -352,7 +352,6 @@ const createChannelImport = (
             channel: "online",
             source: { channel: seller, said },
             voucherNo: reference,
-            segment: "online",
             groupName: "",
             optionUntil: null,
             note: listed.note,

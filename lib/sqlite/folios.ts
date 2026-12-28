@@ -87,6 +87,15 @@ type NewLine = {
   readonly reason?: string;
 };
 
+/** What a booking comes to on all its accounts, its nights still to come and the taxes in it. */
+type BookingMoney = {
+  readonly amount: number;
+  readonly paid: number;
+  readonly left: number;
+  /** What is left on its own account: not what an agency pays for the rooms. */
+  readonly guestLeft: number;
+};
+
 type Folios = {
   /** The account of the card with this name at this number; null when there is none. */
   readonly knownCard: (person: {
@@ -155,6 +164,10 @@ type Folios = {
   readonly postHouse: () => number;
   /** What is still to be written on an account for its booking's rooms. */
   readonly coming: (folio: FolioRow) => number;
+  /** The money of the bookings of a list, read for all of them at once. */
+  readonly moneyOf: (
+    bookings: readonly string[]
+  ) => ReadonlyMap<string, BookingMoney>;
   /** The nights that would be written now, by the account they go to. */
   readonly due: (
     rows: readonly BookingRoomRow[]
@@ -175,6 +188,34 @@ type Folios = {
 };
 
 const FOLIO = ACCOMMODATION_RECORD_TYPES.folio;
+
+/** What a payer's ledger still has open of an account. */
+const OPEN_DEBT = `COALESCE((SELECT o.open_amount FROM party_movement m
+  JOIN party_open_item o ON o.movement_id = m.id
+  WHERE m.source_type = '${FOLIO}' AND m.source_id = t.id LIMIT 1), 0)`;
+/**
+ * What is left to pay: a guest's is on the account itself; a company pays its closed account
+ * from its own page, so its ledger says it.
+ */
+const FOLIO_LEFT = `(CASE WHEN t.kind = 'guest' OR t.charged = 0 THEN t.charged - t.paid ELSE ${OPEN_DEBT} END)`;
+/** The rows of many bookings, by the booking they are of. */
+const byBooking = <One extends { readonly booking_id: string }>(
+  rows: readonly One[]
+): ReadonlyMap<string, readonly One[]> => {
+  const found = new Map<string, One[]>();
+  for (const row of rows) {
+    const known = found.get(row.booking_id);
+    if (known === undefined) found.set(row.booking_id, [row]);
+    else known.push(row);
+  }
+  return found;
+};
+/** The rooms of a booking, by their numbers. */
+const roomsOfBooking = (booking: string): string =>
+  `(SELECT group_concat(code, ', ') FROM (SELECT DISTINCT m.code AS code
+    FROM accommodation_booking_room r JOIN accommodation_room m ON m.id = r.room_id
+    WHERE r.booking_id = ${booking} AND r.deleted_at IS NULL
+      AND r.status NOT IN ('cancelled','no_show') ORDER BY m.code_key))`;
 
 const balanceOf = ({ charged, paid }: FolioRow): number => charged - paid;
 const nightsOfRow = (row: BookingRoomRow): readonly AgreedNight[] =>
@@ -787,6 +828,73 @@ const createFolios = (
         0
       );
     },
+    moneyOf: (ids) => {
+      const asked = JSON.stringify(ids);
+      const rates = setting<readonly LodgingTaxRate[]>("folio.lodgingTax");
+      const heads = data.db
+        .prepare(
+          `SELECT id, payer_id, commission_pct FROM accommodation_booking
+           WHERE id IN (SELECT value FROM json_each(?))`
+        )
+        .all(asked) as Pick<BookingRow, "commission_pct" | "id" | "payer_id">[];
+      const accountsOf = byBooking(
+        data.db
+          .prepare(
+            `SELECT t.*, ${FOLIO_LEFT} AS "left" FROM accommodation_folio t
+             WHERE t.booking_id IN (SELECT value FROM json_each(?)) AND t.deleted_at IS NULL`
+          )
+          .all(asked) as (FolioRow & { left: number })[]
+      );
+      const roomsOfAll = byBooking(
+        data.db
+          .prepare(
+            `SELECT booking_id, nights_json, posted_until FROM accommodation_booking_room
+             WHERE booking_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL
+               AND status IN ('active','in_house')`
+          )
+          .all(asked) as BookingRoomRow[]
+      );
+      return new Map(
+        heads.map(({ commission_pct, id, payer_id }) => {
+          const all = accountsOf.get(id) ?? [];
+          const main = all.find(({ is_main }) => is_main === 1);
+          const { room } = JSON.parse(main?.route_json ?? "{}") as Partial<
+            Record<RouteKind, string>
+          >;
+          const target = all.find((one) => one.id === room) ?? main;
+          const isPaidByPayer =
+            payer_id !== null &&
+            (target === undefined || target.account_id === payer_id);
+          const share = isPaidByPayer ? commission_pct : 0;
+          const coming = (roomsOfAll.get(id) ?? []).reduce(
+            (sum, row) =>
+              sum +
+              withLodgingTax(
+                nightsOfRow(row)
+                  .filter(({ on }) => on >= (row.posted_until ?? ""))
+                  .map(({ on, amount }) => ({
+                    on,
+                    amount: lessShare(amount, share),
+                  })),
+                rates
+              ).total,
+            0
+          );
+          const charged = all.reduce((sum, one) => sum + one.charged, 0);
+          const left = all.reduce((sum, one) => sum + one.left, 0) + coming;
+          const isOnOwn = !isPaidByPayer && target === main;
+          return [
+            id,
+            {
+              amount: charged + coming,
+              paid: charged + coming - left,
+              left,
+              guestLeft: (main?.left ?? 0) + (isOnOwn ? coming : 0),
+            },
+          ];
+        })
+      );
+    },
     coming: (folio) => {
       const main = mainOf(folio.booking_id) as FolioRow;
       if (targetOf(main, "room").id !== folio.id) return 0;
@@ -890,5 +998,12 @@ const createFolios = (
   };
 };
 
-export type { FolioLineRow, FolioRow, Folios, NewLine, RouteKind };
-export { balanceOf, createFolios, FOLIO };
+export type {
+  BookingMoney,
+  FolioLineRow,
+  FolioRow,
+  Folios,
+  NewLine,
+  RouteKind,
+};
+export { balanceOf, createFolios, FOLIO, FOLIO_LEFT, roomsOfBooking };

@@ -4,7 +4,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Closing } from "../closing";
-import { day, id, nothing } from "../input";
+import { accept, day, id, nothing } from "../input";
 import { closeTills, tillCounts } from "../till-days";
 import type { AccommodationWorld } from "../world";
 
@@ -32,9 +32,10 @@ const nightauditModule = (
         keeper: id.nullable().default(null),
         /** The till counted on the same page: closed with the day, or neither is. */
         counts: tillCounts.default([]),
+        accept,
       }),
       write: true,
-      run: ({ counts, day: on, keeper }) => {
+      run: ({ accept: yes, counts, day: on, keeper }) => {
         if (
           keeper !== null &&
           db
@@ -48,7 +49,7 @@ const nightauditModule = (
             "Görevli bulunamadı.",
             "keeper"
           );
-        if (counts.length > 0) closeTills(world, counts);
+        if (counts.length > 0) closeTills(world, counts, yes);
         return { id: closing.close(on, keeper), left: days.waiting() };
       },
     }),

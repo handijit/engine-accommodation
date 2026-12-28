@@ -15,7 +15,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { FOLIO } from "../folios";
+import { FOLIO_LEFT, roomsOfBooking } from "../folios";
 import type { FolioRow, Folios } from "../folios";
 import { amount, day, id, nothing, reason } from "../input";
 import type { Invoicing } from "../invoicing";
@@ -30,25 +30,11 @@ import {
 } from "../search";
 import type { AccommodationWorld } from "../world";
 
-/** What a payer's ledger still has open of an account. */
-const OPEN_DEBT = `COALESCE((SELECT o.open_amount FROM party_movement m
-  JOIN party_open_item o ON o.movement_id = m.id
-  WHERE m.source_type = '${FOLIO}' AND m.source_id = t.id LIMIT 1), 0)`;
-/**
- * What is left to pay: a guest's is on the account itself; a company pays its closed account
- * from its own page, so its ledger says it.
- */
-const LEFT = `(CASE WHEN t.kind = 'guest' OR t.charged = 0 THEN t.charged - t.paid ELSE ${OPEN_DEBT} END)`;
 const stateSql = (
   today: string
 ): string => `(CASE WHEN t.status = 'open' THEN 'open'
-  WHEN ${LEFT} <= 0 THEN 'paid' WHEN t.due_on < '${today}' THEN 'overdue' ELSE 'waiting' END)`;
+  WHEN ${FOLIO_LEFT} <= 0 THEN 'paid' WHEN t.due_on < '${today}' THEN 'overdue' ELSE 'waiting' END)`;
 const CLOSED_STATES = ["waiting", "overdue", "paid"] as const;
-/** The rooms of the booking, by their numbers. */
-const ROOMS = `(SELECT group_concat(code, ', ') FROM (SELECT DISTINCT m.code AS code
-  FROM accommodation_booking_room r JOIN accommodation_room m ON m.id = r.room_id
-  WHERE r.booking_id = t.booking_id AND r.deleted_at IS NULL
-    AND r.status NOT IN ('cancelled','no_show') ORDER BY m.code_key))`;
 const FOLIO_SEARCH = [
   inText("t.search"),
   bookedRoomHas("t.booking_id"),
@@ -65,10 +51,10 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
       LEFT JOIN accommodation_booking bk ON bk.id = t.booking_id`,
     select:
       () => `t.code AS code, t.title AS title, t.account_id AS guest, pc.name AS party_name,
-      t.kind AS folio_kind, t.booking_id AS booking, bk.code AS booking_code, ${ROOMS} AS rooms,
+      t.kind AS folio_kind, t.booking_id AS booking, bk.code AS booking_code, ${roomsOfBooking("t.booking_id")} AS rooms,
       t.opened_on AS opened_on, t.due_on AS due_on, t.charged AS charged,
-      t.charged - ${LEFT} AS paid, ${LEFT} AS "left", ${state()} AS state,
-      t.status = 'closed' AS is_closed, ${LEFT} <> 0 AS is_owing`,
+      t.charged - ${FOLIO_LEFT} AS paid, ${FOLIO_LEFT} AS "left", ${state()} AS state,
+      t.status = 'closed' AS is_closed, ${FOLIO_LEFT} <> 0 AS is_owing`,
     booleans: ["is_closed", "is_owing"],
     name: "t.title",
     sorts: { code: "t.code", opened_on: "t.opened_on" },
@@ -98,7 +84,7 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
       kind: "t.kind",
       opened: between("t.opened_on"),
       owing: (value) => ({
-        sql: `${LEFT} ${value === true ? "<>" : "="} 0`,
+        sql: `${FOLIO_LEFT} ${value === true ? "<>" : "="} 0`,
         params: [],
       }),
       guest: "t.account_id",
@@ -400,4 +386,4 @@ const folioModule = (
   };
 };
 
-export { folioModule, LEFT, OPEN_DEBT };
+export { folioModule };

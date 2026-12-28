@@ -38,10 +38,12 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import {
+  amountText,
   DayField,
   dayText,
   Fact,
   labelIn,
+  LeftText,
   METHOD_OF,
   MoneyField,
   moneyText,
@@ -75,7 +77,6 @@ type InvoiceRow = SalesInvoiceRow & {
 /** The columns of accounts; the closed ones say the day they are paid in. */
 const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] =>
   readOnlyAs("computed", [
-    { key: "code", label: "No", render: (row) => row.code },
     {
       key: "title",
       label: "Hesap",
@@ -84,17 +85,26 @@ const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] =>
     },
     { key: "rooms", label: "Oda", render: (row) => row.rooms ?? "–" },
     {
-      key: "kind",
-      label: "Kim ödüyor",
-      render: (row) => labelIn(FOLIO_KINDS, row.folio_kind) ?? "–",
+      key: "charged",
+      label: "Toplam",
+      isMoney: true,
+      render: (row) => amountText(row.charged),
+    },
+    {
+      key: "paid",
+      label: "Ödenen",
+      isMoney: true,
+      render: (row) => amountText(row.paid),
+    },
+    {
+      key: "left",
+      label: "Kalan",
+      isMoney: true,
+      isAlwaysVisible: true,
+      render: (row) => <LeftText kurus={row.left} />,
     },
     ...(isClosed
       ? [
-          {
-            key: "due",
-            label: "Ödeme tarihi",
-            render: (row: Account) => dayText(row.due_on) ?? "–",
-          },
           {
             key: "state",
             label: "Durum",
@@ -104,45 +114,37 @@ const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] =>
               </StatusBadge>
             ),
           },
-        ]
-      : [
           {
-            key: "opened",
-            label: "Açılış",
-            render: (row: Account) => formatDay(row.opened_on),
+            key: "due",
+            label: "Ödeme tarihi",
+            render: (row: Account) => dayText(row.due_on) ?? "–",
           },
-        ]),
+        ]
+      : []),
     {
-      key: "charged",
-      label: "Toplam",
-      isMoney: true,
-      render: (row) => moneyText(row.charged),
+      key: "party",
+      label: "Kim ödüyor",
+      render: (row) =>
+        row.folio_kind === "guest"
+          ? row.party_name
+          : `${row.party_name} · ${labelIn(FOLIO_KINDS, row.folio_kind) ?? ""}`,
     },
     {
-      key: "paid",
-      label: "Ödenen",
-      isMoney: true,
-      render: (row) => moneyText(row.paid),
+      key: "opened",
+      label: "Açılış",
+      render: (row) => formatDay(row.opened_on),
     },
     {
-      key: "left",
-      label: "Kalan",
-      isMoney: true,
-      isAlwaysVisible: true,
-      render: (row) => moneyText(row.left),
+      key: "booking",
+      label: "Rezervasyon no",
+      render: (row) => row.booking_code,
     },
+    { key: "code", label: "Hesap no", render: (row) => row.code },
   ]);
 
 const usePaymentColumns = (): DataTableColumn<PaymentRow>[] => {
   const open = useOpen();
   return readOnlyAs("final", [
-    {
-      key: "date",
-      label: "Tarih",
-      isAlwaysVisible: true,
-      render: (row) => formatDay(row.date),
-    },
-    { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
     {
       key: "party",
       label: "Kim",
@@ -153,21 +155,6 @@ const usePaymentColumns = (): DataTableColumn<PaymentRow>[] => {
         ) : (
           <Reference text={row.party_name} onOpen={open("guest", row.guest)} />
         ),
-    },
-    {
-      key: "kind",
-      label: "Tür",
-      render: (row) =>
-        row.is_taken_back ? (
-          <StatusBadge tone="neutral">Geri alındı</StatusBadge>
-        ) : (
-          (labelIn(MOVEMENT_KINDS, row.movement_kind) ?? "–")
-        ),
-    },
-    {
-      key: "method",
-      label: "Ödeme türü",
-      render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
     },
     {
       key: "description",
@@ -181,6 +168,28 @@ const usePaymentColumns = (): DataTableColumn<PaymentRow>[] => {
       isAlwaysVisible: true,
       render: (row) => moneyText(row.amount),
     },
+    {
+      key: "method",
+      label: "Ödeme türü",
+      render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
+    },
+    {
+      key: "kind",
+      label: "Tür",
+      render: (row) =>
+        row.is_taken_back ? (
+          <StatusBadge tone="neutral">Geri alındı</StatusBadge>
+        ) : (
+          (labelIn(MOVEMENT_KINDS, row.movement_kind) ?? "–")
+        ),
+    },
+    {
+      key: "date",
+      label: "Tarih",
+      isAlwaysVisible: true,
+      render: (row) => formatDay(row.date),
+    },
+    { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
   ]);
 };
 

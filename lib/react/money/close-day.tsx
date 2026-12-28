@@ -13,6 +13,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
+import { useAccept } from "@handijitcom/domain-treasury/react";
 import {
   Alert,
   DataTable,
@@ -215,6 +216,7 @@ const CloseDayForm = ({
 }): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
+  const accept = useAccept();
   const [keeper, setKeeper] = useState<string | null>(null);
   const [count, setCount] = useState(NOT_COUNTED);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
@@ -247,7 +249,7 @@ const CloseDayForm = ({
     const [card] = till?.comparisons ?? [];
     let closed: { readonly id: string; readonly left: number };
     try {
-      closed = await call("nightaudit.close", {
+      const asked = {
         day,
         keeper,
         counts:
@@ -264,7 +266,10 @@ const CloseDayForm = ({
                   note: count.note.trim() || null,
                 },
               ],
-      });
+      };
+      closed = await accept(asked, (yes) =>
+        call("nightaudit.close", { ...asked, ...yes })
+      );
     } catch (cause) {
       onStale();
       throw cause;

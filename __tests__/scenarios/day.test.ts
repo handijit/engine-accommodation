@@ -442,6 +442,12 @@ describe("Günü kapat", () => {
       paper.indexOf("Tahsilat ve kasa")
     );
     expect(paper).toContain("fark <strong>-10,00 TL</strong>");
+    expect(
+      house.call<{ fileName: object }>("outputs.render", {
+        output: "audit-report",
+        record: id,
+      }).fileName
+    ).toEqual({ of: null, document: "Yönetici raporu", detail: DAY });
     // Twice is once.
     expect(refusal(house, DAY).code).toBe("CONFLICT");
     expect(
@@ -490,6 +496,46 @@ describe("Günü kapat", () => {
     expect(closedTills()).toBe(1);
     expect(report(house, id)).toContain("fark <strong>0,00 TL</strong>");
   });
+
+  it.each(["nightaudit.close", "treasury.session.close"])(
+    "asks before a till 1.000 TL or more away is closed: %s",
+    (channel) => {
+      const house = smallHotel();
+      const booking = house.book([house.want(house.standard, 0, 3)]);
+      house.checkIn(booking, house.rooms[0]);
+      house.call("billing.collect", {
+        booking: booking.id,
+        amount: tl(1_250),
+        method: "cash",
+      });
+      afterMidnight(house);
+      read(house);
+      const {
+        tills: [till],
+      } = house.call<{ tills: { summary: { session: { id: string } } }[] }>(
+        "treasury.session.read"
+      );
+      const closing = (counted: number, more = {}) => ({
+        day: DAY,
+        counts: [
+          {
+            sessionId: till?.summary.session.id,
+            counted: tl(counted),
+            note: "Sayım",
+          },
+        ],
+        ...more,
+      });
+      // A nought too many.
+      expect(house.issue(channel, closing(12_500)).details).toMatchObject({
+        accept: "large_difference",
+      });
+      expect(house.issue(channel, closing(250)).details).toMatchObject({
+        accept: "large_difference",
+      });
+      house.call(channel, closing(250, { accept: ["large_difference"] }));
+    }
+  );
 
   it("closes two forgotten days one after the other", () => {
     const house = smallHotel();

@@ -56,10 +56,15 @@ const closeTills = (
     outputs,
     services: { treasury },
   }: Pick<AccommodationWorld, "clock" | "outputs" | "services">,
-  counts: z.output<typeof tillCounts>
+  counts: z.output<typeof tillCounts>,
+  yes: readonly string[]
 ): readonly { readonly id: string; readonly difference: number | null }[] => {
   const closed = treasury.closeSessions(
-    counts.map((count) => ({ ...count, date: clock.today() })) as never
+    counts.map((count) => ({
+      ...count,
+      date: clock.today(),
+      accept: yes,
+    })) as never
   );
   for (const session of closed)
     outputs.render({ output: "cash-close", record: session.id });

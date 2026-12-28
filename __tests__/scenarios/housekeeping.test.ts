@@ -349,6 +349,13 @@ describe("what a guest left behind", () => {
       found_by: "Ayla",
     });
     expect(
+      house.call<{ fileName: object }>("outputs.render", paper).fileName
+    ).toEqual({
+      of: "Zeynep Demir",
+      document: "Bulunan eşya teslim tutanağı",
+      detail: "KE-00001",
+    });
+    expect(
       house.call<{ html: string }>("outputs.render", paper).html
     ).toContain(
       "bulunan <strong>Siyah cüzdan</strong> (bulunduğu yer: Oda 101, banyo)"

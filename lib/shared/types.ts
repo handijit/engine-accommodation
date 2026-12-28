@@ -7,6 +7,8 @@ const ACCOMMODATION_RECORD_TYPES = Object.freeze({
   room: "accommodation.room",
   folio: "accommodation.folio",
   folioLine: "accommodation.folio_line",
+  /** A debt written by hand on a card's account. */
+  charge: "accommodation.charge",
 } as const);
 
 /** A state's colour on the screens (`ux/accommodation.md` section 2). */

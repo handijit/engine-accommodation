@@ -544,6 +544,7 @@ it.runIf(process.env["VOLUME"] === "1")(
       ["the book, a year", 2_000, read("billing.book.read", year.period)],
       ["income, a year", 2_000, report("income", year)],
       ["collections, a year", 2_000, report("collections", year)],
+      ["issued invoices, a year", 2_000, report("issued-invoices", year)],
       ["open accounts, all", 2_000, report("open-accounts")],
       ["seasons, a year", 2_000, report("seasons", year)],
       ["today", 1_000, read("dashboard.today")],

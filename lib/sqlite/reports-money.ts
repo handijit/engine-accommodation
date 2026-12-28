@@ -9,7 +9,7 @@ import {
 import type { Season } from "@handijitcom/engine-accommodation";
 import type { ReportDefinition } from "@handijitcom/report";
 
-import { LEFT } from "./modules/folio";
+import { FOLIO_LEFT } from "./folios";
 import {
   choices,
   MOVED,
@@ -169,12 +169,12 @@ const openAccounts = (today: () => string): ReportDefinition => ({
   source: () => ({
     sql: `SELECT t.id AS id, t.code AS code, c.name AS name, ${words("t.kind", FOLIO_KINDS)} AS kind,
         CASE t.status WHEN 'open' THEN 'Açık' ELSE 'Kapalı' END AS state, t.charged AS charged,
-        CASE WHEN ${LEFT} > 0 THEN ${LEFT} END AS "left",
-        CASE WHEN ${LEFT} < 0 THEN -(${LEFT}) END AS over, t.due_on AS due_on,
+        CASE WHEN ${FOLIO_LEFT} > 0 THEN ${FOLIO_LEFT} END AS "left",
+        CASE WHEN ${FOLIO_LEFT} < 0 THEN -(${FOLIO_LEFT}) END AS over, t.due_on AS due_on,
         CASE WHEN t.due_on < ?1 THEN CAST(julianday(?1) - julianday(t.due_on) AS INTEGER) END AS late
       FROM accommodation_folio t JOIN party_account a ON a.id = t.account_id
       JOIN party_contact c ON c.id = a.contact_id
-      WHERE t.deleted_at IS NULL AND (t.status = 'open' OR t.kind <> 'guest') AND ${LEFT} <> 0`,
+      WHERE t.deleted_at IS NULL AND (t.status = 'open' OR t.kind <> 'guest') AND ${FOLIO_LEFT} <> 0`,
     params: [today()],
   }),
   rowKey: "id",
@@ -191,6 +191,64 @@ const openAccounts = (today: () => string): ReportDefinition => ({
   ],
   filters: [],
   sort: { key: "left", direction: "desc" },
+});
+
+/** The VAT rates an invoice's own column is given for, in hundredths of a percent. */
+const VAT_COLUMNS = [100, 1_000, 2_000] as const;
+/** Kesilen faturalar: what the accountant asks for, invoice by invoice and added up below. */
+const issuedInvoices = (): ReportDefinition => ({
+  id: "issued-invoices",
+  group: "billing",
+  title: "Kesilen faturalar",
+  description:
+    "Kesilen her fatura: matrah, orana göre KDV, konaklama vergisi ve toplam. İptal edilen sıfır, iade faturası eksi yazılır; taslaklar sayılmaz.",
+  keywords: "fatura kdv matrah konaklama vergisi muhasebe iade iptal beyan",
+  source: (values) => {
+    const { from, to } = periodOf(values);
+    // A cancelled one has its number and its row, and comes to nothing.
+    const signed = (amount: string): string =>
+      `COALESCE(CASE WHEN d.is_cancelled THEN 0 WHEN d.type = 'sales_return' THEN -${amount} ELSE ${amount} END, 0)`;
+    return {
+      sql: `WITH issued AS MATERIALIZED (SELECT d.id, d.date, d.number, d.party_name, d.type, d.grand_total,
+            EXISTS (SELECT 1 FROM commercialdocument_event e WHERE e.document_id = d.id AND e.kind = 'cancelled') AS is_cancelled
+          FROM commercialdocument_document d
+          WHERE d.type IN ('sales_invoice','sales_return') AND d.deleted_at IS NULL
+            AND d.status = 'final' AND ${within("d.date")}),
+        taxes AS MATERIALIZED (SELECT x.document_id,
+            SUM(CASE x.tax_type WHEN 'kdv' THEN x.base_amount END) AS base,
+            SUM(CASE x.tax_type WHEN 'kdv' THEN x.amount END) AS vat,
+            ${VAT_COLUMNS.map((rate) => `SUM(CASE WHEN x.tax_type = 'kdv' AND x.tax_rate = ${String(rate)} THEN x.amount END) AS vat_${String(rate)}`).join(", ")},
+            SUM(CASE x.tax_type WHEN 'diger' THEN x.amount END) AS lodging
+          FROM issued i JOIN commercialdocument_tax x ON x.document_id = i.id GROUP BY x.document_id)
+        SELECT d.id AS id, d.date AS date, d.number AS number, d.party_name AS buyer,
+          CASE WHEN d.is_cancelled THEN 'İptal' WHEN d.type = 'sales_return' THEN 'İade' ELSE 'Fatura' END AS kind,
+          ${["base", ...VAT_COLUMNS.map((rate) => `vat_${String(rate)}`), "vat", "lodging"].map((key) => `${signed(`x.${key}`)} AS ${key}`).join(", ")},
+          ${signed("d.grand_total")} AS total
+        FROM issued d LEFT JOIN taxes x ON x.document_id = d.id`,
+      params: [from, to],
+    };
+  },
+  rowKey: "id",
+  columns: [
+    { key: "date", label: "Tarih", kind: "date", sort: true },
+    { key: "number", label: "No", kind: "text" },
+    { key: "buyer", label: "Alıcı", kind: "text" },
+    { key: "kind", label: "Tür", kind: "text" },
+    { key: "base", label: "Matrah", kind: "money", total: "sum" },
+    ...VAT_COLUMNS.map((rate) => ({
+      key: `vat_${String(rate)}`,
+      label: `KDV %${String(rate / 100)}`,
+      kind: "money" as const,
+      total: "sum" as const,
+    })),
+    { key: "vat", label: "KDV toplamı", kind: "money", total: "sum" },
+    { key: "lodging", label: "Konaklama vergisi", kind: "money", total: "sum" },
+    { key: "total", label: "Toplam", kind: "money", total: "sum", sort: true },
+  ],
+  filters: [
+    { key: "period", label: "Dönem", type: "dateRange", default: "month" },
+  ],
+  sort: { key: "date", direction: "asc" },
 });
 
 /** Sezon özeti: what each season of the price list slept, earned and cost. */
@@ -268,4 +326,4 @@ const seasons = ({
   sort: { key: "income", direction: "desc" },
 });
 
-export { collections, income, openAccounts, seasons };
+export { collections, income, issuedInvoices, openAccounts, seasons };

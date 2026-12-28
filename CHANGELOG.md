@@ -17,9 +17,19 @@ All notable changes to this package are documented here. The format follows
 - A check-out takes up to three payments for an account, and what is left can be written as the guest's debt; so can
   closing an account.
 - An issued return is cancelled as an invoice is, and an entry of the book takes a day behind.
+- `party.charge`, `party.charge.change` and `party.charge.reverse`: a debt written by hand on a card's account, with no
+  sale, no money and no booking of its own. One put right below what was collected of it asks first (`collected`); that
+  money stays the guest's. A change and a removal answer what the debt was, to be written again.
+- The report "Kesilen faturalar": base, VAT by rate, lodging tax and total of each invoice issued, a cancelled one at
+  nothing and a return less than nothing, added up below.
+- The bookings' list says each one's amount, what is paid and what is left, all its accounts and the nights to come
+  counted; the arrivals and the guests inside say what is left. A guest's row has the last room and how often they
+  stayed. A booking's and an account's page have the three amounts under the name.
 
 ### Changed
 
+- The confirmation of a guest who pays and the statement of a stay say where to pay: the IBANs written in the company's
+  settings. A saved PDF is named after the guest, the paper and its number or day.
 - An invoice writes a stay's nights from the day in to the day out, as the confirmation does. A confirmation without a
   deposit says none, and the registration card and the privacy notice send nobody to an address that is not written.
 - Giving up a booking that was paid for asks whether the money was given back or stays on the account; given back, it
@@ -27,6 +37,9 @@ All notable changes to this package are documented here. The format follows
   correction, a price typed by hand, a move or money taken back.
 - The day a company pays in may be left empty; such a debt is never late.
 - A payment on a guest's closed account is taken back without opening it: it becomes their debt again.
+- A till 1.000 TL or more away from what it should hold is asked about before it is closed.
+- "Segment" is asked by no form and written on no page: "Nereden geldi" says it. What was written stays in the file.
+- The lists have their columns in the order they are asked for: who, which room, when, how much, what is left.
 - An invoice ends with what was paid for it and what is left. The guest's other debts are on the statement alone.
 - "Pansiyon tipi" and the room given are under "Diğer bilgiler" of a new booking.
 - More than what is owed is asked about instead of refused, at an account, a card's page and a payment we make; so is

@@ -38,6 +38,7 @@ import {
   moneyText,
   useLanding,
   useOpen,
+  MoneyLine,
 } from "../kit";
 import type { Route } from "../routes";
 import { CollectFor } from "./collect";
@@ -184,14 +185,24 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                 label: labelIn(FOLIO_STATES, row.state) ?? "",
                 tone: FOLIO_STATE_TONES[row.state] ?? "neutral",
               },
-              meta: [
-                row.code,
-                labelIn(FOLIO_KINDS, row.folio_kind),
-                row.booking_code,
-                row.rooms === null ? null : `Oda ${row.rooms}`,
-              ]
-                .filter(Boolean)
-                .join(" · "),
+              meta: (
+                <>
+                  {[
+                    row.code,
+                    labelIn(FOLIO_KINDS, row.folio_kind),
+                    row.booking_code,
+                    row.rooms === null ? null : `Oda ${row.rooms}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  {" · "}
+                  <MoneyLine
+                    amount={row.charged}
+                    paid={row.paid}
+                    left={row.left}
+                  />
+                </>
+              ),
             })}
         back={{
           label: "Hesaplar ve kasa",

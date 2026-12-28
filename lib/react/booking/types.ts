@@ -17,12 +17,18 @@ type Booking = Readonly<Record<string, unknown>> & {
   readonly room_count: number;
   readonly channel: string;
   readonly voucher_no: string | null;
-  readonly segment: string | null;
   readonly group_name: string | null;
   readonly option_until: string | null;
   readonly note: string | null;
   readonly state: string;
+  /** What its rooms come to. */
   readonly total: number;
+  /** Everything on its accounts, the nights still to come and the tax in it. */
+  readonly amount: number;
+  readonly paid: number;
+  readonly left: number;
+  /** The numbers of its rooms; null: none is given yet. */
+  readonly room_codes: string | null;
   readonly cancel_reason: string | null;
   readonly is_room_missing: boolean;
   readonly is_overbooked: boolean;
@@ -48,6 +54,8 @@ type BookingRoomRow = {
   readonly state: string;
   readonly is_option: boolean;
   readonly total: number;
+  /** What the guest still has to pay on the whole booking. */
+  readonly left: number;
   readonly stay: string | null;
 };
 type Sleeper = {

@@ -26,6 +26,7 @@ import {
   createFollowupService,
   createSqliteReminderStore,
 } from "@handijitcom/domain-reminder/sqlite";
+import type { Kurus } from "@handijitcom/decimal";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import {
@@ -69,6 +70,9 @@ type AccommodationServices = {
   readonly employee: EmployeeService;
 };
 
+/** A till this far from what it should hold (1.000 TL) is asked about before it is closed. */
+const LARGE_DIFFERENCE = 100_000;
+
 /** Makes the domain packages' services over the file, each told what the others need. */
 const createServices = (
   { data, events }: EngineContext,
@@ -89,6 +93,8 @@ const createServices = (
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
+    // A slip of the hand: 42.500 counted for 4.250.
+    ask: { largeDifference: LARGE_DIFFERENCE as Kurus },
   });
   const party = createPartyStore(data, {
     cash: treasury.cashBridge,

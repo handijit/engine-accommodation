@@ -30,7 +30,8 @@ import type {
   Bookings,
   NightAmount,
 } from "../bookings";
-import type { Folios } from "../folios";
+import { roomsOfBooking } from "../folios";
+import type { BookingMoney, Folios } from "../folios";
 import {
   accept,
   amount,
@@ -122,9 +123,39 @@ const ROOM_FIELDS = [
   "board",
 ] as const;
 
+/** The rows of a list, each with the money of its booking, read for the whole page at once. */
+const withMoney =
+  (
+    { moneyOf }: Folios,
+    bookingOf: (row: RecordServiceRow) => string,
+    shown: (money: BookingMoney) => Readonly<Record<string, number>>
+  ) =>
+  <Row extends RecordServiceRow>(rows: readonly Row[]): Row[] => {
+    const money = moneyOf(rows.map(bookingOf));
+    return rows.map((row) => ({
+      ...row,
+      ...shown(money.get(bookingOf(row)) as BookingMoney),
+    }));
+  };
+/** The same over a record's list and its card. */
+const moneyView = <View extends Pick<RecordService, "get" | "list">>(
+  view: View,
+  add: ReturnType<typeof withMoney>
+): Pick<RecordService, "get" | "list"> => ({
+  list: (query) => {
+    const page = view.list(query);
+    return { ...page, rows: add(page.rows) };
+  },
+  get: (id) => {
+    const row = view.get(id);
+    return row === null ? null : (add([row])[0] as RecordServiceRow);
+  },
+});
+
 const bookingRecord = (
   world: AccommodationWorld,
-  bookings: Bookings
+  bookings: Bookings,
+  folios: Folios
 ): RecordService => {
   const { data, wallNow } = world;
   const text = searchIn(BOOKING_SEARCH);
@@ -146,7 +177,7 @@ const bookingRecord = (
       NULLIF(t.voucher_no, '') AS voucher_no, NULLIF(t.segment, '') AS segment,
       NULLIF(t.group_name, '') AS group_name, t.option_until AS option_until,
       NULLIF(t.note, '') AS note, ${state()} AS state, ${daysTo(HEAD_LEFT_ON, "t")} AS nights,
-      t.room_count AS room_count, ${ofStayed(`SUM(${stayedTotal("s")})`, "t.total")} AS total, t.contact_name || ' · ' || t.code AS title,
+      t.room_count AS room_count, ${roomsOfBooking("t.id")} AS room_codes, ${ofStayed(`SUM(${stayedTotal("s")})`, "t.total")} AS total, t.contact_name || ' · ' || t.code AS title,
       NULLIF(t.cancel_reason, '') AS cancel_reason, t.cancelled_on AS cancelled_on,
       ${ROOM_MISSING} AS is_room_missing, ${OVERBOOKED} AS is_overbooked`,
     booleans: ["is_room_missing", "is_overbooked"],
@@ -165,7 +196,14 @@ const bookingRecord = (
   });
   return {
     ...view,
-    list: text.list(view.list),
+    ...moneyView(
+      { ...view, list: text.list(view.list) },
+      withMoney(
+        folios,
+        ({ id: booking }) => booking,
+        ({ amount: all, left, paid }) => ({ amount: all, paid, left })
+      )
+    ),
     save: ({ id: booking, values, version: seen }, previous) => {
       const value = <T>(field: string): T =>
         ((Object.hasOwn(values, field) ? values[field] : previous?.[field]) ??
@@ -178,7 +216,6 @@ const bookingRecord = (
         contract: value("contract"),
         channel: value("channel"),
         voucherNo: value<string | null>("voucher_no") ?? "",
-        segment: value<string | null>("segment") ?? "",
         groupName: value<string | null>("group_name") ?? "",
         optionUntil: value("option_until"),
         note: value<string | null>("note") ?? "",
@@ -216,7 +253,6 @@ const bookingRecord = (
         voucher_no: head.voucherNo,
         // An agency's booking came from the agency.
         channel: head.contract === null ? head.channel : "agency",
-        segment: head.segment,
         group_name: head.groupName,
         // Only an option has an end.
         ...(bookings.need(booking).status === "option" &&
@@ -251,7 +287,10 @@ const bookingRecord = (
   };
 };
 
-const bookingRoomRecord = ({ data }: AccommodationWorld): RecordService => {
+const bookingRoomRecord = (
+  { data }: AccommodationWorld,
+  folios: Folios
+): RecordService => {
   const text = searchIn([bookingHas("t.booking_id"), roomHas("t.room_id")]);
   const view = tableView(data, {
     table: ACCOMMODATION_TABLE.booking_room,
@@ -283,7 +322,19 @@ const bookingRoomRecord = ({ data }: AccommodationWorld): RecordService => {
       "Oda, rezervasyonun kendi işlemleriyle değişir."
     );
   };
-  return { ...view, list: text.list(view.list), save: final, remove: final };
+  return {
+    ...view,
+    ...moneyView(
+      { ...view, list: text.list(view.list) },
+      withMoney(
+        folios,
+        ({ booking }) => booking as string,
+        ({ guestLeft }) => ({ left: guestLeft })
+      )
+    ),
+    save: final,
+    remove: final,
+  };
 };
 
 const roomRequest = z.object({
@@ -307,7 +358,6 @@ const head = z.object({
     { error: "Nereden geldiğini seçin." }
   ),
   voucherNo: z.string().trim().max(40).default(""),
-  segment: z.string().max(20).default(""),
   groupName: z.string().trim().max(80).default(""),
   optionUntil: z
     .string()
@@ -425,8 +475,8 @@ const bookingsModule = (
     ).tax;
 
   return {
-    ...bridge(BOOKING, bookingRecord(world, bookings)),
-    ...bridge(BOOKING_ROOM, bookingRoomRecord(world)),
+    ...bridge(BOOKING, bookingRecord(world, bookings, folios)),
+    ...bridge(BOOKING_ROOM, bookingRoomRecord(world, folios)),
     ...operationTable(operations, "bookings", {
       "bookings.create": operation({
         input: newBooking,

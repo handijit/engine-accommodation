@@ -16,7 +16,13 @@ import { nightsSql } from "./modules/bookings";
 import { roomTitle } from "./modules/rooms";
 import { choices, periodOf, within, words } from "./report-parts";
 import { agencySales } from "./reports-agency";
-import { collections, income, openAccounts, seasons } from "./reports-money";
+import {
+  collections,
+  income,
+  issuedInvoices,
+  openAccounts,
+  seasons,
+} from "./reports-money";
 import type { AccommodationWorld } from "./world";
 
 /** Raporlar's headings: the modules that have reports, in order. */
@@ -320,6 +326,7 @@ const accommodationReports = (
   income(),
   openAccounts(world.clock.today),
   collections(),
+  issuedInvoices(),
   seasons(world),
   nationalities(world.clock.today),
 ];

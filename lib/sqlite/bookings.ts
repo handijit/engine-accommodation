@@ -49,7 +49,6 @@ type BookingHead = {
     readonly said: string;
   } | null;
   readonly voucherNo: string;
-  readonly segment: string;
   readonly groupName: string;
   /** The wall time an option ends; null: a firm booking. */
   readonly optionUntil: string | null;
@@ -649,7 +648,6 @@ const createBookings = (world: AccommodationWorld): Bookings => {
               commission_pct: head.source.channel.commission,
             }
           : {}),
-        segment: head.segment,
         group_name: head.groupName,
         option_until: head.optionUntil,
         booked_at: new Date(clock.now()).toISOString(),

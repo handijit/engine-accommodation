@@ -164,7 +164,12 @@ describe("the money taken after a guest's new name", () => {
 
     // On a booking's account, and on the guest's own.
     for (const on of [{ booking: next.id }, { guest: guest.id }])
-      call("billing.collect", { ...on, amount: tl(50), method: "cash" });
+      call("billing.collect", {
+        ...on,
+        amount: tl(50),
+        method: "cash",
+        accept: ["over_debt"],
+      });
 
     const added = paid().filter(({ id }) => !known.has(id));
     expect(added).toHaveLength(2);

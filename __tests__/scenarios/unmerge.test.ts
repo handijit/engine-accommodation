@@ -59,6 +59,7 @@ const twoPairs = () => {
       guest: guest.id,
       amount: tl(40),
       method: "cash",
+      accept: ["over_debt"],
     });
     call("messaging.task.add", {
       of: { guest: guest.id },
@@ -279,6 +280,7 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
       guest: guests[0].id,
       amount: tl(10),
       method: "cash",
+      accept: ["over_debt"],
     });
     const after = rows();
     expect(

@@ -51,6 +51,8 @@ const FIELDS: FieldMap = {
     default: false,
   },
   last_stay: { kind: "date", label: "Son konaklama", readOnly: true },
+  last_room: { kind: "text", label: "Son oda", readOnly: true },
+  stays: { kind: "integer", label: "Konaklama sayısı", readOnly: true },
 };
 
 /**
@@ -68,10 +70,12 @@ const GUEST = defineRecord({
   list: {
     columns: [
       { field: "name" },
-      { field: "kind", priority: 2 },
-      { field: "phone", priority: 1 },
-      { field: "last_stay", sortable: false, priority: 3 },
       { field: "balance" },
+      { field: "phone" },
+      { field: "last_stay", sortable: false },
+      { field: "last_room", sortable: false },
+      { field: "stays", sortable: false },
+      { field: "kind" },
     ],
     defaultSort: { field: "name", direction: "asc" },
     filters: [
@@ -111,6 +115,8 @@ const GUEST = defineRecord({
       "blacklisted",
       "deposit_required",
       "last_stay",
+      "last_room",
+      "stays",
       "balance",
     ],
   },
