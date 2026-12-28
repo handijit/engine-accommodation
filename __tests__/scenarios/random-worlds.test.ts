@@ -1,6 +1,7 @@
 // Houses that nobody planned: random days of random desk work, and after every step what must
 // hold of a house (engine document section 3.4).
 import {
+  DISCOUNT_SOURCE,
   freeByNight,
   lessShare,
   lodgingTax,
@@ -343,6 +344,22 @@ const STEPS: Readonly<Record<string, Step>> = {
         random.pick(["bookings.cancel", "bookings.noShow", "bookings.confirm"]),
         { booking: row.id, reason: "Vazgeçti" }
       );
+  },
+  "bookings.discount": (world, random) => {
+    const row = pickRow<Id>(
+      world,
+      random,
+      "SELECT id FROM accommodation_booking WHERE deleted_at IS NULL AND status NOT IN ('cancelled','no_show')"
+    );
+    if (row !== undefined)
+      attempt(world, "bookings.discount", {
+        booking: row.id,
+        discount: random.pick([
+          { rate: random.int(1, 10_000) },
+          { amount: random.int(1, 300_000) },
+          null,
+        ]),
+      });
   },
   // One given up comes back: whole, or one of its rooms.
   "bookings.reopen": (world, random) => {
@@ -974,21 +991,62 @@ const INVARIANTS: readonly {
            GROUP BY 1, 2 HAVING COUNT(*) > 1`
         )
       ).toEqual([]);
+      // The discount of a whole booking is shared between the price and its tax: seen below.
+      const ownPrice = `l.source_type <> '${DISCOUNT_SOURCE}'`;
       const taxes = new Map(
         readAll<{ source_id: string; amount: number }>(
           world,
-          `SELECT l.source_id, l.amount FROM ${standing} AND l.about = 'lodging_tax'`
+          `SELECT l.source_id, l.amount FROM ${standing} AND l.about = 'lodging_tax' AND ${ownPrice}`
         ).map(({ source_id, amount }) => [source_id, amount])
       );
       const priced = readAll<{ id: string; amount: number }>(
         world,
-        `SELECT l.id, l.amount FROM ${standing} AND l.about IN ('room','room_discount')`
+        `SELECT l.id, l.amount FROM ${standing} AND l.about IN ('room','room_discount') AND ${ownPrice}`
       );
       for (const { id, amount } of priced)
         expect(taxes.get(id) ?? 0, id).toBe(lodgingTax(amount, 100) + 0);
       expect(
         [...taxes.keys()].filter((id) => !priced.some((one) => one.id === id))
       ).toEqual([]);
+    },
+  },
+  {
+    name: "the discount of a whole booking is all on its open accounts",
+    check: (world) => {
+      const accounts = readAll<{
+        booking: string;
+        rate: number | null;
+        amount: number | null;
+        closed: number;
+        gross: number;
+        off: number;
+      }>(
+        world,
+        `SELECT b.id AS booking, b.discount_rate AS rate, b.discount_amount AS amount, f.status = 'closed' AS closed,
+           COALESCE(SUM(CASE WHEN l.source_type <> '${DISCOUNT_SOURCE}' AND l.about <> 'fee' THEN l.amount END), 0) AS gross,
+           COALESCE(SUM(CASE WHEN l.source_type = '${DISCOUNT_SOURCE}' THEN -l.amount END), 0) AS off
+         FROM accommodation_booking b JOIN accommodation_folio f ON f.booking_id = b.id
+         LEFT JOIN accommodation_folio_line l ON l.folio_id = f.id AND l.about <> 'money'
+         WHERE f.account_id IS NOT b.payer_id GROUP BY f.id`
+      );
+      for (const { amount, booking, closed, gross, off, rate } of accounts) {
+        expect(off, booking).toBeGreaterThanOrEqual(0);
+        if (closed === 1) continue;
+        if (rate !== null)
+          // Each part is rounded by itself.
+          expect(Math.abs(off - (gross * rate) / 10_000), booking).toBeLessThan(
+            20
+          );
+        else if (amount === null) expect(off, booking).toBe(0);
+      }
+      for (const booking of new Set(accounts.map((one) => one.booking))) {
+        const own = accounts.filter((one) => one.booking === booking);
+        const [{ amount }] = own as [{ amount: number | null }];
+        if (amount === null || own.some(({ closed }) => closed === 1)) continue;
+        const sum = (of: "gross" | "off"): number =>
+          own.reduce((total, one) => total + one[of], 0);
+        expect(sum("off"), booking).toBe(Math.min(amount, sum("gross")));
+      }
     },
   },
   {
@@ -1110,6 +1168,7 @@ it("keeps every random house whole", () => {
     "bookings.changeRoom",
     "bookings.confirm",
     "bookings.create",
+    "bookings.discount",
     "bookings.noShow",
     "bookings.reopen",
     "channels.import.commit",
