@@ -266,6 +266,14 @@ describe("a discount of a whole booking", () => {
       contract: contract.id,
     });
     const ask = { booking: booking.id, discount: { rate: 1_000 } };
+    const room = () =>
+      house.call<{ discountable: unknown }>("bookings.detail", {
+        booking: booking.id,
+      }).discountable;
+    expect(room()).toEqual({
+      most: 0,
+      refusal: expect.stringMatching(/^Oda ücretini acenta ödüyor/u) as string,
+    });
     expect(house.issue("bookings.discount", ask).message).toMatch(/acenta/u);
     house.call("folio.post", {
       booking: booking.id,
@@ -274,6 +282,16 @@ describe("a discount of a whole booking", () => {
     });
     const amount = () => house.get("bookings.booking", booking.id)["amount"];
     const before = amount() as number;
+    expect(room()).toEqual({ most: tl(100), refusal: null });
+    // The guest's own share is the limit, not what the agency pays.
+    expect(
+      house.issue("bookings.discount", {
+        booking: booking.id,
+        discount: { amount: tl(100) + 1 },
+      }).message
+    ).toBe(
+      "Oda ücretini acenta ödüyor; iskonto misafirin ödeyeceği 100,00 TL'yi geçemez."
+    );
     house.call("bookings.discount", ask);
     expect(amount()).toBe(before - tl(10));
   });

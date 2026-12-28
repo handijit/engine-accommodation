@@ -116,6 +116,15 @@ type BookingMoney = {
   readonly discount: number;
 };
 
+/** The room a booking has for a discount of the whole of it. */
+type Discountable = {
+  /** The most it can be: the guest's own share, never the agency's. */
+  readonly most: number;
+  /** Why it takes none, as the user reads it; null: it does. */
+  readonly refusal: string | null;
+  /** The booking or its account is closed: one given already stays too. */
+  readonly closed: boolean;
+};
 type Folios = {
   /** The account of the card with this name at this number; null when there is none. */
   readonly knownCard: (person: {
@@ -167,6 +176,8 @@ type Folios = {
    * Gives a whole booking a discount, or takes it off: what is written already is put right today,
    * what comes later has it on its own day. Answers the one before.
    */
+  /** How much discount a booking takes, and the sentence of one that takes none. */
+  readonly discountable: (booking: string) => Discountable;
   readonly discountBooking: (
     booking: string,
     discount: Discount | null
@@ -884,6 +895,39 @@ const createFolios = (
     );
   };
 
+  const discountable: Folios["discountable"] = (booking) => {
+    const head = bookings.need(booking);
+    const none = (refusal: string, closed: boolean): Discountable => ({
+      most: 0,
+      refusal,
+      closed,
+    });
+    if (head.status === "cancelled" || head.status === "no_show")
+      return none("Kapanan rezervasyona iskonto yapılmaz.", true);
+    const closed = ofBooking(booking).find(
+      ({ account_id, status }) =>
+        status === "closed" && account_id !== head.payer_id
+    );
+    if (closed !== undefined)
+      return none(
+        `${closed.code} kapalı; iskonto için önce hesabı yeniden açın.`,
+        true
+      );
+    const isRoomPaid = !isAgencyPaid(booking);
+    const most =
+      (isRoomPaid ? nightsToCome(booking) : 0) +
+      discounted(booking)
+        .filter(({ takes }) => takes === "part")
+        .reduce((sum, { gross }) => sum + gross, 0);
+    if (most > 0) return { most, refusal: null, closed: false };
+    return none(
+      isRoomPaid
+        ? "Bu rezervasyonda iskonto yapılacak ücret yok."
+        : "Oda ücretini acenta ödüyor; misafirin hesabında iskonto yapılacak ücret yok.",
+      false
+    );
+  };
+
   return {
     knownCard,
     need,
@@ -967,45 +1011,26 @@ const createFolios = (
       settle(folio);
       return id;
     },
+    discountable,
     discountBooking: (booking, discount) => {
       const head = bookings.need(booking);
-      if (head.status === "cancelled" || head.status === "no_show")
+      const { closed, most, refusal } = discountable(booking);
+      // One given already may be taken off where nothing is left to discount.
+      if (refusal !== null && (discount !== null || closed))
         throw accommodationError(
-          "WRONG_STATUS",
-          "Kapanan rezervasyona iskonto yapılmaz."
-        );
-      const closed = ofBooking(booking).find(
-        ({ account_id, status }) =>
-          status === "closed" && account_id !== head.payer_id
-      );
-      if (closed !== undefined)
-        throw accommodationError(
-          "WRONG_STATUS",
-          `${closed.code} kapalı; iskonto için önce hesabı yeniden açın.`,
-          undefined,
-          { folio: closed.id }
-        );
-      const target = roomTarget(booking);
-      const isRoomPaid = !isAgencyPaid(booking);
-      const most =
-        (isRoomPaid ? nightsToCome(booking) : 0) +
-        discounted(booking)
-          .filter(({ takes }) => takes === "part")
-          .reduce((sum, { gross }) => sum + gross, 0);
-      if (discount !== null && most <= 0)
-        throw accommodationError(
-          "INVALID",
-          isRoomPaid
-            ? "Bu rezervasyonda iskonto yapılacak ücret yok."
-            : "Oda ücretini acenta ödüyor; misafirin hesabında iskonto yapılacak ücret yok.",
-          "discount"
+          closed ? "WRONG_STATUS" : "INVALID",
+          refusal,
+          closed ? undefined : "discount"
         );
       if (discount !== null && "amount" in discount && discount.amount > most)
         throw accommodationError(
           "INVALID",
-          `İskonto, rezervasyonun tutarını aşıyor; en çok ${money(most)} yazılır.`,
+          isAgencyPaid(booking)
+            ? `Oda ücretini acenta ödüyor; iskonto misafirin ödeyeceği ${money(most)}'yi geçemez.`
+            : `İskonto, rezervasyonun tutarını aşıyor; en çok ${money(most)} yazılır.`,
           "discount"
         );
+      const target = roomTarget(booking);
       bookings.update(booking, head.version, {
         discount_rate:
           discount !== null && "rate" in discount ? discount.rate : null,

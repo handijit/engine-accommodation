@@ -97,6 +97,11 @@ type BookingDetail = {
   readonly discount: Discount | null;
   /** What it takes off the rooms with their tax. */
   readonly roomsDiscount: number;
+  /** The most a discount can be: the guest's own share; `refusal` says why there is none. */
+  readonly discountable: {
+    readonly most: number;
+    readonly refusal: string | null;
+  };
   /** Added to the rooms' price on the account. */
   readonly lodgingTax: number;
   readonly rooms: readonly BookingRoom[];

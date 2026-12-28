@@ -532,6 +532,7 @@ const bookingsModule = (
             .reduce((sum, each) => sum + taxOf(shownNights(each)), 0);
           const isAgencyPaid = folios.isAgencyPaid(booking);
           const given = discountOf(bookings.need(booking));
+          const room = folios.discountable(booking);
           return {
             booking: row,
             /** The discount of the whole booking as it was given; null: none. */
@@ -540,6 +541,7 @@ const bookingsModule = (
             roomsDiscount: isAgencyPaid
               ? 0
               : discountOn(given, (row["total"] as number) + lodgingTax),
+            discountable: { most: room.most, refusal: room.refusal },
             /** The day its price is of: a contract's early booking discount goes by it. */
             bookedOn: world
               .wallTime(bookings.need(booking).booked_at)
