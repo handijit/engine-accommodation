@@ -638,7 +638,8 @@ describe("a question instead of a refusal", () => {
     const house = smallHotel();
     const booking = house.book([house.want(house.standard, 0, 1)]);
     house.checkIn(booking, house.rooms[0]);
-    const { id: folio, account_id: guest } = accountOf(house, booking);
+    house.call("folio.open", { booking: booking.id });
+    const { id: folio, guest } = accountOf(house, booking);
     const owed = Number(
       house.issue("billing.collect", {
         folio,
@@ -702,10 +703,13 @@ describe("a question instead of a refusal", () => {
     const cancel = {
       booking: booking.id,
       reason: "",
+      fee: 0,
       isGivenBack: true,
     };
     const asked = house.issue("bookings.cancelWithFee", cancel);
-    expect(asked.details).toMatchObject({ accept: "insufficient_balance" });
+    expect(asked).toMatchObject({
+      details: { accept: "insufficient_balance" },
+    });
     expect(stateOf(house, booking)).not.toBe("cancelled");
     house.call("bookings.cancelWithFee", {
       ...cancel,

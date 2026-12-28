@@ -24,7 +24,7 @@ const linesOf = (html: string) =>
     const cells = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gsu)].map(
       ([, cell = ""]) => cell
     );
-    const [, , name = "", quantity = "", price = "", off = "", , amount = ""] =
+    const [, , name = "", quantity = "", price = "", off = "", amount = ""] =
       cells;
     return {
       name,
@@ -99,8 +99,8 @@ it("nights are counted as nights, and a discount stands on its line", () => {
     withInvoice: true,
   });
   const [nights, extra] = expectSums(print(house, invoices[0]?.id as string));
-  // 3.000 TL a night with its VAT of 10 %.
-  expect(nights).toMatchObject({ unit: "gece", quantity: 2, price: 272_727.5 });
+  // 3.000 TL a night, as it was agreed: the VAT in it is told at the bottom only.
+  expect(nights).toMatchObject({ unit: "gece", quantity: 2, price: tl(3_000) });
   expect(extra?.discount).toBeGreaterThan(0);
   // The e-document's unit is still one of its list.
   const { document } = house.call<{
