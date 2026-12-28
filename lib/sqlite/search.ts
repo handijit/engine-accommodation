@@ -50,28 +50,38 @@ const searchIn = (
 ): {
   readonly filter: Readonly<Record<string, (value: unknown) => Clause>>;
   readonly list: (list: RecordService["list"]) => RecordService["list"];
-} => ({
-  filter: {
-    [TEXT]: (value: unknown) => {
-      const search = (value as readonly string[]).join(" ");
-      return allOf([
-        digitsOver(places, search),
-        searchOver(
-          places.map((place) => place(hasWord)),
-          search
-        ),
-      ]);
+  readonly totals: (
+    totals: NonNullable<RecordService["totals"]>
+  ) => NonNullable<RecordService["totals"]>;
+} => {
+  /** What was typed, asked for as the filter over the places. */
+  const asked = <Query extends Pick<RecordServiceQuery, "filters" | "search">>(
+    query: Query
+  ): Query =>
+    query.search === ""
+      ? query
+      : {
+          ...query,
+          search: "",
+          filters: { ...query.filters, [TEXT]: [query.search] },
+        };
+  return {
+    filter: {
+      [TEXT]: (value: unknown) => {
+        const search = (value as readonly string[]).join(" ");
+        return allOf([
+          digitsOver(places, search),
+          searchOver(
+            places.map((place) => place(hasWord)),
+            search
+          ),
+        ]);
+      },
     },
-  },
-  list:
-    (list: RecordService["list"]): RecordService["list"] =>
-    ({ search, filters, ...query }: RecordServiceQuery) =>
-      list({
-        ...query,
-        search: "",
-        filters: search === "" ? filters : { ...filters, [TEXT]: [search] },
-      }),
-});
+    list: (list) => (query) => list(asked(query)),
+    totals: (totals) => (query) => totals(asked(query)),
+  };
+};
 
 /** The row's own text. */
 const inText =

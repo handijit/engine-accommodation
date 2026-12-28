@@ -142,56 +142,49 @@ const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] =>
     { key: "code", label: "Hesap no", render: (row) => row.code },
   ]);
 
-const usePaymentColumns = (): DataTableColumn<PaymentRow>[] => {
-  const open = useOpen();
-  return readOnlyAs("final", [
-    {
-      key: "party",
-      label: "Kim",
-      isAlwaysVisible: true,
-      render: (row) =>
-        row.party_name === null ? (
-          "–"
-        ) : (
-          <Reference text={row.party_name} onOpen={open("guest", row.guest)} />
-        ),
-    },
-    {
-      key: "description",
-      label: "Açıklama",
-      render: (row) => row.description || "–",
-    },
-    {
-      key: "amount",
-      label: "Tutar",
-      isMoney: true,
-      isAlwaysVisible: true,
-      render: (row) => moneyText(row.amount),
-    },
-    {
-      key: "method",
-      label: "Ödeme türü",
-      render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
-    },
-    {
-      key: "kind",
-      label: "Tür",
-      render: (row) =>
-        row.is_taken_back ? (
-          <StatusBadge tone="neutral">Geri alındı</StatusBadge>
-        ) : (
-          (labelIn(MOVEMENT_KINDS, row.movement_kind) ?? "–")
-        ),
-    },
-    {
-      key: "date",
-      label: "Tarih",
-      isAlwaysVisible: true,
-      render: (row) => formatDay(row.date),
-    },
-    { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
-  ]);
-};
+const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
+  {
+    key: "party",
+    label: "Kim",
+    isAlwaysVisible: true,
+    // The first column opens the row's own receipt; who paid is opened from there.
+    render: (row) => row.party_name ?? "–",
+  },
+  {
+    key: "description",
+    label: "Açıklama",
+    render: (row) => row.description || "–",
+  },
+  {
+    key: "amount",
+    label: "Tutar",
+    isMoney: true,
+    isAlwaysVisible: true,
+    render: (row) => moneyText(row.amount),
+  },
+  {
+    key: "method",
+    label: "Ödeme türü",
+    render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
+  },
+  {
+    key: "kind",
+    label: "Tür",
+    render: (row) =>
+      row.is_taken_back ? (
+        <StatusBadge tone="neutral">Geri alındı</StatusBadge>
+      ) : (
+        (labelIn(MOVEMENT_KINDS, row.movement_kind) ?? "–")
+      ),
+  },
+  {
+    key: "date",
+    label: "Tarih",
+    isAlwaysVisible: true,
+    render: (row) => formatDay(row.date),
+  },
+  { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
+]);
 
 /** The invoices' columns: the package's, the name opening the card. */
 const useInvoiceColumns = (): DataTableColumn<InvoiceRow>[] => {
@@ -241,7 +234,6 @@ const AccountsPage = ({
   readonly tab?: AccountsTab;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const payments = usePaymentColumns();
   const invoices = useInvoiceColumns();
   const [round, setRound] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -267,6 +259,8 @@ const AccountsPage = ({
       noun: "hesap",
       placeholder: "Ad, oda, hesap no ya da rezervasyon no",
       columns: accountColumns(id === "closed"),
+      totals: ({ charged, left, paid }) =>
+        `Toplam ${moneyText(charged) ?? ""} · ödenen ${moneyText(paid) ?? ""} · kalan ${moneyText(left) ?? ""}`,
       onOpen: (row) => navigation.navigate({ view: "account", id: row.id }),
       empty,
     });
@@ -356,7 +350,7 @@ const AccountsPage = ({
             channel: "billing.payment",
             noun: "hareket",
             placeholder: "Makbuz no ya da ad",
-            columns: payments,
+            columns: PAYMENT_COLUMNS,
             onOpen: (row) => setMovement(row.id),
             hint: "Satıra tıklayınca makbuzu açılır; yanlışsa oradan geri alınır",
             above: <Balances round={round} />,

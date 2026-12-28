@@ -10,6 +10,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
+  barLists,
   ID_KINDS,
   NATIONALITIES,
   nationalityName,
@@ -158,6 +159,7 @@ const OccupantsPage = ({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const today = todayIso();
+  const lists = barLists(today);
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
@@ -378,7 +380,7 @@ const OccupantsPage = ({
           rooms(
             "arriving",
             "Gelecekler",
-            { state: ["active"], arrival: { from: null, to: today } },
+            lists.arriving.filters,
             {
               title: "Bugün gelecek misafir yok.",
               description:
@@ -394,7 +396,7 @@ const OccupantsPage = ({
           rooms(
             "in",
             "İçeride",
-            { state: ["in_house"] },
+            lists.occupied.filters,
             {
               title: "İçeride misafir yok.",
               description: "Girişi yapılan odalar burada durur.",
@@ -413,7 +415,7 @@ const OccupantsPage = ({
           rooms(
             "leaving",
             "Çıkacaklar",
-            { state: ["in_house"], departure: { from: null, to: today } },
+            lists.leaving.filters,
             {
               title: "Bugün çıkacak misafir yok.",
               description: "Çıkış günü gelen ve geçen odalar burada durur.",

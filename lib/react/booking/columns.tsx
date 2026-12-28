@@ -7,7 +7,7 @@ import {
 import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 
-import { amountText, labelIn, LeftText, wallText } from "../kit";
+import { amountText, labelIn, LeftText, moneyText, wallText } from "../kit";
 import type { Booking } from "./types";
 
 /** Where a booking is still to be changed. */
@@ -66,6 +66,21 @@ const bookingColumns = ({
     label: "Gece",
     isNumeric: true,
     render: (row) => row.nights,
+  },
+  {
+    key: "discount",
+    label: "İskonto",
+    isMoney: true,
+    readOnly: "page",
+    render: ({ discount, discount_rate: rate }) =>
+      discount === null
+        ? "–"
+        : [
+            rate === null ? null : `%${(rate / 100).toLocaleString("tr-TR")}`,
+            moneyText(discount),
+          ]
+            .filter(Boolean)
+            .join(" · "),
   },
   {
     key: "amount",

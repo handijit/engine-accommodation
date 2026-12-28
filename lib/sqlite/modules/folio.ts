@@ -58,6 +58,11 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
     booleans: ["is_closed", "is_owing"],
     name: "t.title",
     sorts: { code: "t.code", opened_on: "t.opened_on" },
+    totals: {
+      charged: "t.charged",
+      paid: `t.charged - ${FOLIO_LEFT}`,
+      left: FOLIO_LEFT,
+    },
     filters: {
       ...text.filter,
       // What is asked for whole is on the row itself; only a part of the closed ones is reckoned.
@@ -97,7 +102,13 @@ const folioRecord = ({ clock, data }: AccommodationWorld): RecordService => {
       "Hesap kendi işlemleriyle değişir."
     );
   };
-  return { ...view, list: text.list(view.list), save: final, remove: final };
+  return {
+    ...view,
+    list: text.list(view.list),
+    totals: text.totals(view.totals as NonNullable<RecordService["totals"]>),
+    save: final,
+    remove: final,
+  };
 };
 
 const lines = z.array(id).min(1, "Hareket seçin.").max(200);

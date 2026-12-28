@@ -29,6 +29,8 @@ type Booking = Readonly<Record<string, unknown>> & {
   readonly amount: number;
   /** What the discount of all of it takes off; null: none. */
   readonly discount: number | null;
+  /** In hundredths of a percent; null: an amount was given, or nothing. */
+  readonly discount_rate: number | null;
   readonly paid: number;
   readonly left: number;
   /** The numbers of its rooms; null: none is given yet. */

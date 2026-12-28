@@ -104,6 +104,7 @@ const FOLIO_RECORD = defineRecord({
       { field: "state", sortable: false },
     ],
     defaultSort: { field: "opened_on", direction: "desc" },
+    totals: ["charged", "paid", "left"],
     filters: [
       { id: "state", label: "Durum", field: "state", kind: "choice" },
       { id: "kind", label: "Tür", field: "folio_kind", kind: "choice" },

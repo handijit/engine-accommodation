@@ -5,6 +5,8 @@ export {
   ATTACHMENT_RECORDS_CHANNEL,
   ATTACHMENTS_CHANNEL,
 } from "./shared/channels";
+export { barLists } from "./shared/bar";
+export type { BarFigure } from "./shared/bar";
 export { accommodationError } from "./shared/errors";
 export { FORM_FIELDS, FORM_RECORDS } from "./shared/forms";
 export { PER_NIGHT, PER_PERSON, READY_EXTRAS } from "./shared/lists";

@@ -22,8 +22,12 @@ import {
   operation,
   operationTable,
   tableView,
+  withColumns,
 } from "@handijitcom/engine-kit/sqlite";
-import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type {
+  ListColumns,
+  OperationTable,
+} from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type {
@@ -126,34 +130,17 @@ const ROOM_FIELDS = [
   "board",
 ] as const;
 
-/** The rows of a list, each with the money of its booking, read for the whole page at once. */
-const withMoney =
+/** The money of the bookings of a page's rows, read for all of them at once. */
+const moneyReader =
   (
     { moneyOf }: Folios,
-    bookingOf: (row: RecordServiceRow) => string,
     shown: (money: BookingMoney) => Readonly<Record<string, number | null>>
-  ) =>
-  <Row extends RecordServiceRow>(rows: readonly Row[]): Row[] => {
-    const money = moneyOf(rows.map(bookingOf));
-    return rows.map((row) => ({
-      ...row,
-      ...shown(money.get(bookingOf(row)) as BookingMoney),
+  ): ListColumns["read"] =>
+  (bookings) =>
+    [...moneyOf(JSON.parse(bookings) as string[])].map(([id, money]) => ({
+      id,
+      ...shown(money),
     }));
-  };
-/** The same over a record's list and its card. */
-const moneyView = <View extends Pick<RecordService, "get" | "list">>(
-  view: View,
-  add: ReturnType<typeof withMoney>
-): Pick<RecordService, "get" | "list"> => ({
-  list: (query) => {
-    const page = view.list(query);
-    return { ...page, rows: add(page.rows) };
-  },
-  get: (id) => {
-    const row = view.get(id);
-    return row === null ? null : (add([row])[0] as RecordServiceRow);
-  },
-});
 
 const bookingRecord = (
   world: AccommodationWorld,
@@ -200,19 +187,21 @@ const bookingRecord = (
   });
   return {
     ...view,
-    ...moneyView(
-      { ...view, list: text.list(view.list) },
-      withMoney(
-        folios,
-        ({ id: booking }) => booking,
-        ({ amount: all, discount: off, left, paid }) => ({
-          amount: all,
-          paid,
-          left,
-          // No discount is an empty box, not a nought.
-          discount: off === 0 ? null : off,
-        })
-      )
+    ...withColumns(
+      { get: view.get, list: text.list(view.list) },
+      {
+        columns: ["amount", "paid", "left", "discount"],
+        read: moneyReader(
+          folios,
+          ({ amount: all, discount: off, left, paid }) => ({
+            amount: all,
+            paid,
+            left,
+            // No discount is an empty box, not a nought.
+            discount: off === 0 ? null : off,
+          })
+        ),
+      }
     ),
     save: ({ id: booking, values, version: seen }, previous) => {
       const value = <T>(field: string): T =>
@@ -334,13 +323,13 @@ const bookingRoomRecord = (
   };
   return {
     ...view,
-    ...moneyView(
-      { ...view, list: text.list(view.list) },
-      withMoney(
-        folios,
-        ({ booking }) => booking as string,
-        ({ guestLeft }) => ({ left: guestLeft })
-      )
+    ...withColumns(
+      { get: view.get, list: text.list(view.list) },
+      {
+        columns: ["left"],
+        of: ({ booking }) => booking,
+        read: moneyReader(folios, ({ guestLeft }) => ({ left: guestLeft })),
+      }
     ),
     save: final,
     remove: final,

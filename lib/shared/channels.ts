@@ -131,6 +131,7 @@ const ACCOMMODATION_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "messaging.task.change": "write",
     "messaging.task.complete": "write",
     "messaging.task.reopen": "write",
+    "dashboard.bar": "read",
     "dashboard.today": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",

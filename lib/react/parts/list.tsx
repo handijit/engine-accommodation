@@ -36,6 +36,8 @@ type TabOf<Row> = {
   readonly isClosed?: (row: Row, key: string) => boolean;
   readonly onOpen?: (row: Row) => void;
   readonly hint?: string;
+  /** What stands under the tab of the record's `list.totals`, over every row and not the page's. */
+  readonly totals?: (sums: Readonly<Record<string, number>>) => string;
   /** What stands over the rows (what is in the till). */
   readonly above?: ReactElement;
   /** What is done with several rows at once: rows are then ticked, and these stand over them. */
@@ -125,6 +127,25 @@ const TabbedList = ({
         : null,
     [panel?.id ?? current.id, search, round]
   );
+  const { totals } = current;
+  const sums = useLoad(
+    async () =>
+      panel !== undefined || totals === undefined
+        ? null
+        : totals(
+            (
+              await call<{ sums: Readonly<Record<string, number>> }>(
+                `${current.channel}:totals`,
+                {
+                  filters: current.filters ?? {},
+                  ...(search === "" ? {} : { search }),
+                }
+              )
+            ).sums
+          ),
+    [panel?.id ?? current.id, search, round]
+  );
+  const hint = totals === undefined ? current.hint : (sums.data ?? undefined);
   const items = [
     ...first.map(({ id, label }) => ({ id, label })),
     ...tabs.map(({ id, label }) => ({
@@ -198,7 +219,7 @@ const TabbedList = ({
       }}
       footer={{
         count: countText(shown, current.noun),
-        ...(current.hint === undefined ? {} : { hint: current.hint }),
+        ...(hint === undefined ? {} : { hint }),
       }}
       isLoading={shown === null && list.error === null}
       error={list.error}
@@ -217,6 +238,7 @@ const TabbedList = ({
           onChanged={() => {
             list.reload();
             counts.reload();
+            sums.reload();
           }}
           label={current.label}
           rows={rows}

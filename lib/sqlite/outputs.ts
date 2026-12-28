@@ -50,11 +50,12 @@ import type {
 } from "@handijitcom/engine-accommodation";
 import type { OutputName } from "@handijitcom/doc-template/sqlite";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
-import { formatPhoneInput } from "@handijitcom/tr";
+import { formatPhone } from "@handijitcom/tr";
 
 import { breakfastOf } from "./breakfast";
 import type { Closing } from "./closing";
 import type { Bookings } from "./bookings";
+import { FOLIO } from "./folios";
 import type { Folios } from "./folios";
 import { LODGING_TAX_CODE, SALES_INVOICE } from "./invoicing";
 import { money, shownDay } from "./money";
@@ -137,6 +138,56 @@ const registerOutputs = (
     return { firm: legalName ? legalName : name };
   };
 
+  /** The stay the accounts are of, as a paper says what it is for. */
+  const stayOf = (
+    accounts: readonly string[]
+  ): {
+    readonly purpose?: string;
+    readonly about?: readonly { label: string; value: string }[];
+  } => {
+    const booked = [
+      ...new Set(accounts.map((folio) => folios.need(folio).booking_id)),
+    ].map((booking) => need(BOOKING.id, booking, "Rezervasyon bulunamadı."));
+    if (booked.length === 0) return {};
+    return {
+      purpose: booked
+        .map(({ arrival_on: from, departure_on: to, room_codes: rooms }) =>
+          [
+            ...(rooms === null ? [] : [`Oda ${rooms as string}`]),
+            `${shownDay(from as string)} – ${shownDay(to as string)} konaklaması`,
+          ].join(", ")
+        )
+        .join("; "),
+      about: [
+        {
+          label: "Rezervasyon",
+          value: booked.map(({ code }) => code as string).join(", "),
+        },
+      ],
+    };
+  };
+  /** What a receipt says beside its money: whose phone, and the stay it was paid for. */
+  const receiptOf = (movement: string) => {
+    const { partyAccountId } = treasury.getMovement(movement as never);
+    const phone =
+      partyAccountId === null
+        ? null
+        : world.record(GUEST.id).get(partyAccountId)?.["phone"];
+    return {
+      ...(typeof phone === "string" ? { partyPhone: formatPhone(phone) } : {}),
+      ...stayOf(
+        (
+          data.db
+            .prepare(
+              `SELECT DISTINCT folio_id AS folio FROM accommodation_folio_line
+               WHERE source_id = ? AND about = 'money' AND reverses_id IS NULL`
+            )
+            .all(movement) as { folio: string }[]
+        ).map(({ folio }) => folio)
+      ),
+    };
+  };
+
   // --- Money ---------------------------------------------------------------------------------
   const templates = treasuryTemplates();
   const title = (code: string) => (movement: string) =>
@@ -153,7 +204,10 @@ const registerOutputs = (
     fileName: (_id, _params, printed) =>
       fileOf(nameOf("payment"), printed["party"], printed["number"]),
     data: (movement, company) =>
-      receiptPrintData(treasury.receiptData(movement as never), { company }),
+      receiptPrintData(treasury.receiptData(movement as never), {
+        company,
+        ...receiptOf(movement),
+      }),
     frozen: () => true,
     live,
   });
@@ -172,6 +226,7 @@ const registerOutputs = (
       return {
         ...receiptPrintData(treasury.receiptData(movement as never), {
           company,
+          ...receiptOf(movement),
         }),
         subject: `${booking.code} numaralı rezervasyon (${shownDay(booking["arrival_on"] as string)} – ${shownDay(booking["departure_on"] as string)})`,
         amount,
@@ -239,6 +294,13 @@ const registerOutputs = (
       const printed = commercialDocumentPrintData(document, {
         company,
         texts: INVOICE_TEXTS,
+        ...stayOf(
+          document.lines
+            .slice(0, 1)
+            .flatMap(({ origin }) =>
+              origin?.type === FOLIO ? [origin.id as string] : []
+            )
+        ),
       });
       return {
         ...printed,
@@ -290,7 +352,7 @@ const registerOutputs = (
         folio: {
           code: row.code,
           name: shown["party_name"],
-          phone: formatPhoneInput(
+          phone: formatPhone(
             world.record(GUEST.id).get(row.account_id)?.["phone"]
           ),
           booking: booking.code,
@@ -419,7 +481,7 @@ const registerOutputs = (
         today: clock.today(),
         guest: {
           name: booking["contact_name"],
-          phone: formatPhoneInput(booking["phone"]),
+          phone: formatPhone(booking["phone"]),
         },
         checkIn: setting<string>("core.checkInTime"),
         checkOut: setting<string>("core.checkOutTime"),

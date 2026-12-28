@@ -30,6 +30,7 @@ import type { Folios } from "../folios";
 import { accept, amount, day, id, method, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
+import { cashAndBank } from "../money";
 import type { Payments } from "../payments";
 import { MOVED, MOVED_KIND, wayOf } from "../report-parts";
 import { closedSessions, closeTills, tillCounts } from "../till-days";
@@ -341,6 +342,7 @@ const billingModule = (
             currency: row.currency,
             date: row.date,
             partyName: row.partyName,
+            guest: row.partyAccountId,
             description: row.description,
             accountName: row.accountName,
             // Offered only while it can be done: a closed account takes no line.
@@ -408,14 +410,7 @@ const billingModule = (
       /** What is in the till and at the bank now. */
       "billing.balances": operation({
         input: nothing,
-        run: () => {
-          const all = treasury.balances().rows;
-          const of = (kind: string): number =>
-            all
-              .filter(({ account }) => account.kind === kind)
-              .reduce((sum, { balance }) => sum + balance, 0);
-          return { cash: of("cash"), bank: of("bank") };
-        },
+        run: () => cashAndBank(treasury),
       }),
       /** Gelir-gider defteri: what came in and went out between two days, by its kind. */
       "billing.book.read": operation({

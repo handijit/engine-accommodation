@@ -1041,7 +1041,7 @@ const INVARIANTS: readonly {
       }
       for (const booking of new Set(accounts.map((one) => one.booking))) {
         const own = accounts.filter((one) => one.booking === booking);
-        const [{ amount }] = own as [{ amount: number | null }];
+        const amount = own[0]?.amount ?? null;
         if (amount === null || own.some(({ closed }) => closed === 1)) continue;
         const sum = (of: "gross" | "off"): number =>
           own.reduce((total, one) => total + one[of], 0);

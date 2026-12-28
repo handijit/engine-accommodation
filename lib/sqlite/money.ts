@@ -1,5 +1,6 @@
 import { formatMoney } from "@handijitcom/app-kit";
 import type { Kurus } from "@handijitcom/decimal";
+import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 
 /** One of anything, in the four decimals quantities are kept in. */
 const ONE = 10_000;
@@ -12,4 +13,16 @@ const money = (amount: number): string => formatMoney(amount as Kurus);
 /** A day as it is written: `22.12.2026`. */
 const shownDay = (day: string): string => day.split("-").reverse().join(".");
 
-export { money, ONE, PRICE_OF_KURUS, shownDay };
+/** What stands in the tills and in the banks. */
+const cashAndBank = (
+  treasury: Pick<TreasuryService, "balances">
+): { readonly cash: number; readonly bank: number } => {
+  const all = treasury.balances().rows;
+  const of = (kind: string): number =>
+    all
+      .filter(({ account }) => account.kind === kind)
+      .reduce((sum, { balance }) => sum + balance, 0);
+  return { cash: of("cash"), bank: of("bank") };
+};
+
+export { cashAndBank, money, ONE, PRICE_OF_KURUS, shownDay };

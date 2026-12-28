@@ -19,7 +19,7 @@ const downPayment = (isRoll: boolean): TemplateDefinition => ({
   paper: isRoll ? "receipt-80" : "A5-landscape",
   source: `{{> letterhead}}
 {{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
-<p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}</p>
+<p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}{{#if partyPhone}} · Telefon: {{partyPhone}}{{/if}}</p>
 <p>{{party}} adlı müşteriden, {{subject}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
 <p>Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.</p>
 <div class="hd-signs"><div><span class="hd-sign__title">Teslim alan: {{company.name}}</span></div></div>

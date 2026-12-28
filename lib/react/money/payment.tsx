@@ -1,6 +1,7 @@
 import { formatDay } from "@handijitcom/app-kit";
 import {
   PatternState,
+  Reference,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -15,13 +16,15 @@ import { FormGrid, formatMoney, toast, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { Fact, labelIn } from "../kit";
+import { Fact, labelIn, useOpen } from "../kit";
 
 /** A movement of the till as `billing.payment.detail` answers it. */
 type Payment = Omit<ReverseMovementDialogProps["movement"], "undo"> & {
   readonly number: string | null;
   readonly method: string | null;
   readonly partyName: string | null;
+  /** The card of who paid; null: it is of nobody's. */
+  readonly guest: string | null;
   readonly description: string | null;
   /** Null: nothing of it is left to take back. */
   readonly undo: ReverseMovementDialogProps["movement"]["undo"] | null;
@@ -45,6 +48,7 @@ const PaymentDialog = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call, print } = useEngine();
+  const open = useOpen();
   const [isReversing, setReversing] = useState(false);
   const load = useLoad(
     () => call<Payment>("billing.payment.detail", { movement }),
@@ -122,7 +126,12 @@ const PaymentDialog = ({
               {formatDay(payment.date)}
             </Fact>
             <Fact label="Kim" span={6}>
-              {payment.partyName}
+              {payment.partyName === null ? null : (
+                <Reference
+                  text={payment.partyName}
+                  onOpen={open("guest", payment.guest)}
+                />
+              )}
             </Fact>
             <Fact label="Ödeme türü" span={6}>
               {labelIn(PAYMENT_WAYS, payment.method)}
