@@ -8,7 +8,7 @@ import { afterEach } from "vitest";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 // A whole program answers in a moment, on a busy machine in a few seconds.
-configure({ asyncUtilTimeout: 5_000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 // jsdom lacks what ui's components lean on: a modal <dialog>, scrolling an option into view and
 // media queries. Each stand-in is the browser's quiet default.
