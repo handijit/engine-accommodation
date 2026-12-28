@@ -149,8 +149,9 @@ describe("who pays what (engine document section 9, S05, S14 and S15)", () => {
       output: "invoice",
       record: invoices[0]?.id,
     });
-    for (const said of ["500,00", "6.300,00", "Önceki borcunuz"])
-      expect(html).toContain(said);
+    // The old debt is the statement's to say.
+    expect(html).toContain("6.300,00");
+    expect(html).not.toMatch(/borcunuz|500,00 TL borçlu/u);
   });
 
   it("S15: leaves the agency's nights as its debt with a day to pay", () => {
@@ -361,7 +362,7 @@ describe("the lines of an account", () => {
     const house = plainHotel();
     const spa = house.add("pricing.extra", {
       name: "Masaj",
-      sale_price: tl(900),
+      sale_price: 900 * 10_000,
       vat_rate: 2_000,
     });
     const booking = house.book([house.want(house.standard, 0, 1)]);

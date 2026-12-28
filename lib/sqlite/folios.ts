@@ -149,6 +149,8 @@ type Folios = {
   ) => void;
   /** Writes the nights of a room that are over; a guest who leaves has at least one. */
   readonly postNights: (row: BookingRoomRow, isLeaving?: boolean) => number;
+  /** Takes a room's nights off the accounts: the guest never came in. */
+  readonly unpostNights: (row: BookingRoomRow) => void;
   /** Every night of the house that is over and on no account yet. */
   readonly postHouse: () => number;
   /** What is still to be written on an account for its booking's rooms. */
@@ -157,7 +159,17 @@ type Folios = {
   readonly due: (
     rows: readonly BookingRoomRow[]
   ) => ReadonlyMap<string | null, number>;
-  readonly close: (folio: string, dueOn: string | null) => void;
+  /** A payment or its taking back; a guest's closed account that is still owed takes it too. */
+  readonly writeMoney: (folio: string, line: NewLine) => void;
+  readonly close: (
+    folio: string,
+    how: {
+      /** The day a company pays in; null: none was given. */
+      readonly dueOn: string | null;
+      /** What a guest still owes stays as their debt. */
+      readonly asDebt: boolean;
+    }
+  ) => void;
   readonly reopen: (folio: string) => void;
   readonly invoiced: (folio: string) => readonly InvoicedLine[];
 };
@@ -466,14 +478,25 @@ const createFolios = (
       share === 0
         ? ""
         : `, %${(share / 100).toLocaleString("tr-TR")} komisyon düşülmüş`;
+    // A night written before a check-in was taken back is written again today, as a correction.
+    const again = new Set(
+      (
+        data.db
+          .prepare(
+            "SELECT night_on FROM accommodation_folio_line WHERE source_id = ? AND kind = 'room' AND reverses_id IS NULL"
+          )
+          .all(row.id) as { night_on: string }[]
+      ).map(({ night_on }) => night_on)
+    );
     for (const { on, amount } of nights) {
+      const isAgain = again.has(on);
       withTax(
         target,
         {
-          kind: "room",
+          kind: isAgain ? "correction" : "room",
           about: "room",
           description: `${name}, ${shownDay(on)} gecesi${off}`,
-          business_date: on,
+          business_date: isAgain ? clock.today() : on,
           amount,
           unit_price: amount * PRICE_OF_KURUS,
           vat_rate: ROOM_VAT,
@@ -483,7 +506,7 @@ const createFolios = (
         },
         on
       );
-      settle(target, on);
+      settle(target, isAgain ? clock.today() : on);
     }
     bookings.updateRoom(bookings.needRoom(row.id), {
       posted_until: addDays(last.on, 1),
@@ -500,6 +523,20 @@ const createFolios = (
         (about === "lodging_tax" || about === "extra_discount")
     ),
   ];
+  /** Takes lines back today, what belongs to them too. */
+  const takeOff = (folio: string, line: FolioLineRow, why: string): void => {
+    for (const one of withCompanions(line))
+      insert(
+        folio,
+        reversal(
+          one,
+          // A line that came from another account is put right here, not sent back.
+          one.kind === "transfer_in" ? "correction" : one.kind,
+          `${one.description} (geri alındı)`,
+          why
+        )
+      );
+  };
   const refuseAlone = ({ about }: FolioLineRow): void => {
     if (about === "money")
       throw accommodationError(
@@ -689,17 +726,7 @@ const createFolios = (
           "İndirim yalnız geri alınır; doğrusunu yeniden yazın.",
           "amount"
         );
-      for (const one of withCompanions(line))
-        insert(
-          line.folio_id,
-          reversal(
-            one,
-            // A line that came from another account is put right here, not sent back.
-            one.kind === "transfer_in" ? "correction" : one.kind,
-            `${one.description} (geri alındı)`,
-            reason
-          )
-        );
+      takeOff(line.folio_id, line, reason);
       if (amount > 0) {
         const entry: NewLine = {
           kind: "correction",
@@ -731,6 +758,19 @@ const createFolios = (
     },
     route,
     postNights,
+    unpostNights: (row) => {
+      if (row.posted_until === null) return;
+      for (const { id } of ofBooking(row.booking_id)) {
+        const nights = standing(id).filter(
+          ({ about, source_id }) => about === "room" && source_id === row.id
+        );
+        if (nights.length === 0) continue;
+        needOpen(id);
+        for (const night of nights) takeOff(id, night, "Giriş geri alındı");
+        settle(id);
+      }
+      bookings.updateRoom(row, { posted_until: null });
+    },
     postHouse: () => {
       const today = clock.today();
       const rows = data.db
@@ -779,7 +819,12 @@ const createFolios = (
       }
       return found;
     },
-    close: (folio, dueOn) => {
+    writeMoney: (folio, line) => {
+      if (need(folio).kind !== "guest") needOpen(folio);
+      insert(folio, line);
+      settle(folio);
+    },
+    close: (folio, { asDebt, dueOn }) => {
       const row = needOpen(folio);
       if (isWritten(row))
         throw accommodationError(
@@ -789,20 +834,16 @@ const createFolios = (
           { reason: "inHouse" }
         );
       const balance = balanceOf(row);
-      if (row.kind === "guest" && balance !== 0)
+      if (row.kind === "guest" && (asDebt ? balance < 0 : balance !== 0))
         throw accommodationError(
           "BLOCKED",
           balance > 0
-            ? "Hesapta kalan borç var; önce tahsil edin."
+            ? "Hesapta kalan borç var; tahsil edin ya da borç yazın."
             : "Misafirin fazla ödemesi var; önce iade edin.",
           undefined,
           { reason: "openBalance", balance }
         );
-      const due =
-        row.kind === "guest"
-          ? null
-          : (dueOn ??
-            addDays(clock.today(), setting<number>("folio.companyDueDays")));
+      const due = row.kind === "guest" ? null : dueOn;
       folios.update(folio, row.version, {
         status: "closed",
         closed_on: clock.today(),

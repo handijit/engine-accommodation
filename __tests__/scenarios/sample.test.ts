@@ -411,7 +411,7 @@ describe("the sample (engine document section 10)", { timeout: 60_000 }, () => {
 
   it("writes an extra the house has a card of without a second card", () => {
     const house = open();
-    house.add("pricing.extra", { name: "Minibar", sale_price: tl(90) });
+    house.add("pricing.extra", { name: "Minibar", sale_price: 90 * 10_000 });
     house.call("sample.load");
     expect(count(house, "pricing.extra")).toBe(3);
     house.call("sample.clear");

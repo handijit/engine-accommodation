@@ -3,10 +3,11 @@ import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
 import { Alert, FormGrid, FormGridItem } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
+import { useState } from "react";
 
 import { ChoiceField, MoneyField, moneyText, TextField } from "../kit";
 import type { House } from "./house";
-import { askedOf } from "./stay";
+import { agesOf, askedOf } from "./stay";
 import type { Errors, StayDraft } from "./stay";
 import type { TypePlace } from "./types";
 
@@ -118,85 +119,75 @@ const roomIssues = (
     : draft.total === null && price === null
       ? { total: "Fiyat listesinde yok; tutarı yazın." }
       : {}),
-  ...(draft.total !== null &&
-  draft.total !== price &&
-  draft.manualReason.trim().length < 3
-    ? { manualReason: "Fiyatı neden değiştirdiğinizi yazın." }
-    : {}),
 });
 
 /** Why a type cannot be sold on the days asked. */
 const fullText = ({ allotment, isHeld }: TypePlace): string =>
   isHeld ? "acenta kontenjanında" : allotment === 0 ? "kontenjan dolu" : "dolu";
 
-/** Oda tipi, pansiyon tipi, oda ve tutar. */
-const RoomFields = ({
-  draft,
-  house: { boards, isByRoom },
-  choices,
+/**
+ * The price of the stay. Cleared, the box stays empty for what is typed next; the list's price comes
+ * back only when it is left empty.
+ */
+const TotalField = ({
+  total,
   price,
-  priceHint,
-  errors,
-  isRoomAsked = true,
-  isFull,
-  isByContract = false,
+  hint,
+  error,
   onChange,
 }: {
+  readonly total: number | null;
+  readonly price: number | null;
+  readonly hint: string;
+  readonly error: string | undefined;
+  readonly onChange: (total: number | null) => void;
+}): ReactElement => {
+  const [isCleared, setCleared] = useState(false);
+  return (
+    <MoneyField
+      label="Tutar (KDV dahil)"
+      isRequired
+      value={total ?? (isCleared ? null : price)}
+      error={error}
+      hint={hint}
+      onChange={(next) => {
+        setCleared(next === null);
+        onChange(next);
+      }}
+      onLeave={(isEmpty) => {
+        if (isEmpty) setCleared(false);
+      }}
+    />
+  );
+};
+
+type RoomFieldsProps = {
   readonly draft: RoomDraft;
   readonly house: House;
   readonly choices: Choices;
-  /** What it costs unless another price is agreed. */
-  readonly price: number | null;
-  readonly priceHint: string;
   readonly errors: Errors;
+  readonly onChange: (patch: Partial<RoomDraft>) => void;
+};
+
+/** Pansiyon tipi ve verilecek oda: chosen seldom, so a new booking keeps them closed. */
+const RoomMoreFields = ({
+  draft,
+  house: { boards, isByRoom },
+  choices,
+  errors,
+  isRoomAsked = true,
+  onChange,
+}: RoomFieldsProps & {
   /** Several rooms at once get their numbers later. */
   readonly isRoomAsked?: boolean;
-  /** The type has no place left: it is sold only with a reason. */
-  readonly isFull: boolean;
-  /** It is sold by an agency's contract: full may be the agency's own rooms. */
-  readonly isByContract?: boolean;
-  readonly onChange: (patch: Partial<RoomDraft>) => void;
 }): ReactElement => {
   const type = choices.types.find(({ id }) => id === draft.roomType);
-  const isAgreed = draft.total !== null && draft.total !== price;
   const rooms = choices.rooms ?? [];
   // A room chosen for other days is said, not hidden: it is what would be saved.
   const isRoomListed =
     draft.room === null || rooms.some(({ id }) => id === draft.room);
   return (
     <FormGrid>
-      <FormGridItem span={6}>
-        <ChoiceField<string>
-          label={isByRoom ? "Oda" : "Oda tipi"}
-          isRequired
-          options={choices.types.map((each) => {
-            const { id, name, free, prices, issue } = each;
-            return {
-              value: id,
-              label: [
-                name,
-                issue !== null
-                  ? "kişi sayısı sığmaz"
-                  : free === 0
-                    ? fullText(each)
-                    : isByRoom
-                      ? "boş"
-                      : `${String(free)} boş`,
-                moneyText(
-                  prices.find(({ board }) => board === draft.board)?.total
-                ),
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            };
-          })}
-          value={draft.roomType}
-          error={errors["roomType"] ?? type?.issue ?? undefined}
-          onChange={(roomType) =>
-            onChange({ roomType, givenType: roomType, room: null, total: null })
-          }
-        />
-      </FormGridItem>
       <FormGridItem span={6}>
         <ChoiceField<string>
           label="Pansiyon tipi"
@@ -253,11 +244,83 @@ const RoomFields = ({
           </FormGridItem>
         </>
       )}
+    </FormGrid>
+  );
+};
+
+/** Oda tipi ve tutar. */
+const RoomFields = ({
+  draft,
+  house: { isByRoom },
+  choices,
+  price,
+  priceHint,
+  errors,
+  isFull,
+  isByContract = false,
+  onChange,
+}: RoomFieldsProps & {
+  /** What it costs unless another price is agreed. */
+  readonly price: number | null;
+  readonly priceHint: string;
+  /** The type has no place left: it is sold only with a reason. */
+  readonly isFull: boolean;
+  /** It is sold by an agency's contract: full may be the agency's own rooms. */
+  readonly isByContract?: boolean;
+}): ReactElement => {
+  const type = choices.types.find(({ id }) => id === draft.roomType);
+  const isAgreed = draft.total !== null && draft.total !== price;
+  const people = (draft.adults ?? 0) + (agesOf(draft.ages) ?? []).length;
+  const isTooMany =
+    choices.types.length > 0 &&
+    choices.types.every(({ issue }) => issue !== null);
+  return (
+    <FormGrid>
+      {isTooMany && (
+        <FormGridItem span={12}>
+          <Alert tone="warning">
+            {`Hiçbir oda ${String(people)} kişi almaz; kişileri odalara bölün.`}
+          </Alert>
+        </FormGridItem>
+      )}
       <FormGridItem span={6}>
-        <MoneyField
-          label="Tutar (KDV dahil)"
+        <ChoiceField<string>
+          label={isByRoom ? "Oda" : "Oda tipi"}
           isRequired
-          value={draft.total ?? price}
+          options={choices.types.map((each) => {
+            const { id, name, free, prices, issue } = each;
+            return {
+              value: id,
+              label: [
+                name,
+                issue !== null
+                  ? "kişi sayısı sığmaz"
+                  : free === 0
+                    ? fullText(each)
+                    : isByRoom
+                      ? "boş"
+                      : `${String(free)} boş`,
+                moneyText(
+                  prices.find(({ board }) => board === draft.board)?.total
+                ),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            };
+          })}
+          value={draft.roomType}
+          error={errors["roomType"] ?? type?.issue ?? undefined}
+          onChange={(roomType) =>
+            onChange({ roomType, givenType: roomType, room: null, total: null })
+          }
+        />
+      </FormGridItem>
+      <FormGridItem span={6}>
+        <TotalField
+          // Another room or board starts from its own price.
+          key={`${draft.roomType ?? ""} ${draft.board}`}
+          total={draft.total}
+          price={price}
           error={errors["total"]}
           hint={priceHint}
           onChange={(total) => onChange({ total })}
@@ -267,7 +330,7 @@ const RoomFields = ({
         {isAgreed ? (
           <TextField
             label="Fiyat neden değişti?"
-            isRequired
+            hint="İsterseniz yazın."
             value={draft.manualReason}
             error={errors["manualReason"]}
             onChange={(manualReason) => onChange({ manualReason })}
@@ -326,6 +389,7 @@ export {
   listPrice,
   requestOf,
   RoomFields,
+  RoomMoreFields,
   roomIssues,
   useRoomChoices,
   WhenRead,

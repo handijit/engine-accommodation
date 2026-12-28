@@ -127,7 +127,7 @@ describe("one page", { timeout: 60_000 }, () => {
     const house = smallHotel({ program: PROGRAM });
     const card = house.add("pricing.extra", {
       name: "Tur",
-      sale_price: tl(100),
+      sale_price: 100 * 10_000,
       vat_rate,
     });
     const booking = house.book([house.want(house.standard, 0, 1)]);

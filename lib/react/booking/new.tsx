@@ -40,6 +40,7 @@ import {
   listPrice,
   requestOf,
   RoomFields,
+  RoomMoreFields,
   roomIssues,
   useRoomChoices,
   WhenRead,
@@ -120,6 +121,9 @@ const MORE_FIELDS: ReadonlySet<string> = new Set([
   "groupName",
   "optionUntil",
   "note",
+  "board",
+  "contract",
+  "room",
 ]);
 /** A refusal's field as the page names it: `rooms.0.manual.reason` is the reason of the price. */
 const ownField = (field: string): string => {
@@ -364,7 +368,11 @@ const BookingForm = ({
         each === 0
           ? undefined
           : [
-              draft.count > 1 ? `${String(draft.count)} oda` : null,
+              draft.count > 1
+                ? `${String(draft.count)} oda`
+                : (choices.data?.rooms?.find(({ id }) => id === draft.room)
+                    ?.title ?? null),
+              house.boards.find(({ value }) => value === draft.board)?.label,
               isByContract
                 ? `Oda ücretini ${contracts.rows.find(({ id }) => id === draft.contract)?.agency ?? "acenta"} öder`
                 : null,
@@ -375,128 +383,140 @@ const BookingForm = ({
               .join(" · ")
       }
       more={
-        <FormGrid>
-          <FormGridItem span={6}>
-            <Field label="Durum">
-              {({ id }) => (
-                <ChipGroup<"firm" | "option">
-                  id={id}
-                  label="Durum"
+        <>
+          {choices.data !== null && (
+            <RoomMoreFields
+              draft={draft}
+              house={house}
+              choices={choices.data}
+              errors={errors}
+              isRoomAsked={draft.count === 1}
+              onChange={set}
+            />
+          )}
+          <FormGrid>
+            {contracts.options.length > 0 && (
+              <FormGridItem span={12}>
+                <ChoiceField<string>
+                  label="Acenta kontratı"
                   options={[
-                    { value: "firm", label: "Kesin" },
-                    { value: "option", label: "Opsiyonlu" },
+                    { value: "", label: "Kontratsız, genel fiyat" },
+                    ...contracts.options,
                   ]}
-                  value={draft.isOption ? "option" : "firm"}
-                  onChange={(next) => {
-                    if (next !== null) set({ isOption: next === "option" });
-                  }}
+                  value={draft.contract ?? ""}
+                  error={errors["contract"]}
+                  hint="Seçerseniz fiyat ve kontenjan kontrattan gelir; oda ücretini acenta öder."
+                  onChange={(picked) =>
+                    set({
+                      contract: picked || null,
+                      channel: picked === "" ? "phone" : "agency",
+                      total: null,
+                      overbookReason: "",
+                    })
+                  }
                 />
-              )}
-            </Field>
-          </FormGridItem>
-          <FormGridItem span={6}>
-            {draft.isOption ? (
-              <Field
-                label="Opsiyon bitişi"
-                isRequired
-                error={errors["optionUntil"]}
-              >
-                {(props) => (
-                  <DateField
-                    {...props}
-                    type="datetime-local"
-                    value={draft.optionUntil}
-                    onChange={(event) =>
-                      set({ optionUntil: event.target.value })
-                    }
+              </FormGridItem>
+            )}
+            <FormGridItem span={6}>
+              <Field label="Durum">
+                {({ id }) => (
+                  <ChipGroup<"firm" | "option">
+                    id={id}
+                    label="Durum"
+                    options={[
+                      { value: "firm", label: "Kesin" },
+                      { value: "option", label: "Opsiyonlu" },
+                    ]}
+                    value={draft.isOption ? "option" : "firm"}
+                    onChange={(next) => {
+                      if (next !== null) set({ isOption: next === "option" });
+                    }}
                   />
                 )}
               </Field>
-            ) : null}
-          </FormGridItem>
-          <FormGridItem span={4}>
-            <ChoiceField<string>
-              label="Nereden geldi"
-              isRequired
-              options={
-                isByContract
-                  ? CHANNELS.filter(({ value }) => value === "agency")
-                  : CHANNELS
-              }
-              value={draft.channel}
-              error={errors["channel"]}
-              onChange={(channel) => set({ channel })}
-            />
-          </FormGridItem>
-          <FormGridItem span={4}>
-            <ChoiceField<string>
-              label="Segment"
-              options={[{ value: "", label: "Seçilmedi" }, ...SEGMENTS]}
-              value={draft.segment}
-              error={errors["segment"]}
-              onChange={(segment) => set({ segment })}
-            />
-          </FormGridItem>
-          <FormGridItem span={4}>
-            <TextField
-              label="Voucher no"
-              value={draft.voucherNo}
-              error={errors["voucherNo"]}
-              onChange={(voucherNo) => set({ voucherNo })}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <TextField
-              label="Grup adı"
-              value={draft.groupName}
-              error={errors["groupName"]}
-              onChange={(groupName) => set({ groupName })}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <TextField
-              label="E-posta"
-              value={draft.email}
-              error={errors["email"]}
-              onChange={(email) => set({ email })}
-            />
-          </FormGridItem>
-          <FormGridItem span={12}>
-            <TextField
-              label="Not"
-              rows={2}
-              value={draft.note}
-              error={errors["note"]}
-              onChange={(note) => set({ note })}
-            />
-          </FormGridItem>
-        </FormGrid>
+            </FormGridItem>
+            <FormGridItem span={6}>
+              {draft.isOption ? (
+                <Field
+                  label="Opsiyon bitişi"
+                  isRequired
+                  error={errors["optionUntil"]}
+                >
+                  {(props) => (
+                    <DateField
+                      {...props}
+                      type="datetime-local"
+                      value={draft.optionUntil}
+                      onChange={(event) =>
+                        set({ optionUntil: event.target.value })
+                      }
+                    />
+                  )}
+                </Field>
+              ) : null}
+            </FormGridItem>
+            <FormGridItem span={4}>
+              <ChoiceField<string>
+                label="Nereden geldi"
+                isRequired
+                options={
+                  isByContract
+                    ? CHANNELS.filter(({ value }) => value === "agency")
+                    : CHANNELS
+                }
+                value={draft.channel}
+                error={errors["channel"]}
+                onChange={(channel) => set({ channel })}
+              />
+            </FormGridItem>
+            <FormGridItem span={4}>
+              <ChoiceField<string>
+                label="Segment"
+                options={[{ value: "", label: "Seçilmedi" }, ...SEGMENTS]}
+                value={draft.segment}
+                error={errors["segment"]}
+                onChange={(segment) => set({ segment })}
+              />
+            </FormGridItem>
+            <FormGridItem span={4}>
+              <TextField
+                label="Voucher no"
+                value={draft.voucherNo}
+                error={errors["voucherNo"]}
+                onChange={(voucherNo) => set({ voucherNo })}
+              />
+            </FormGridItem>
+            <FormGridItem span={6}>
+              <TextField
+                label="Grup adı"
+                value={draft.groupName}
+                error={errors["groupName"]}
+                onChange={(groupName) => set({ groupName })}
+              />
+            </FormGridItem>
+            <FormGridItem span={6}>
+              <TextField
+                label="E-posta"
+                value={draft.email}
+                error={errors["email"]}
+                onChange={(email) => set({ email })}
+              />
+            </FormGridItem>
+            <FormGridItem span={12}>
+              <TextField
+                label="Not"
+                rows={2}
+                value={draft.note}
+                error={errors["note"]}
+                onChange={(note) => set({ note })}
+              />
+            </FormGridItem>
+          </FormGrid>
+        </>
       }
     >
       <FormGrid>
         <StayFields stay={draft} errors={errors} onChange={set} />
-        {contracts.options.length > 0 && (
-          <FormGridItem span={12}>
-            <ChoiceField<string>
-              label="Acenta kontratı"
-              options={[
-                { value: "", label: "Kontratsız, genel fiyat" },
-                ...contracts.options,
-              ]}
-              value={draft.contract ?? ""}
-              error={errors["contract"]}
-              hint="Seçerseniz fiyat ve kontenjan kontrattan gelir; oda ücretini acenta öder."
-              onChange={(picked) =>
-                set({
-                  contract: picked || null,
-                  channel: picked === "" ? "phone" : "agency",
-                  total: null,
-                  overbookReason: "",
-                })
-              }
-            />
-          </FormGridItem>
-        )}
       </FormGrid>
       {/* A read that failed is said by the page, with the way to try again. */}
       <WhenRead
@@ -526,7 +546,6 @@ const BookingForm = ({
                       : "Bütün gecelerin toplamı, fiyat listesinden."
               }
               errors={errors}
-              isRoomAsked={draft.count === 1}
               isFull={type !== undefined && type.free < draft.count}
               isByContract={isByContract}
               onChange={set}

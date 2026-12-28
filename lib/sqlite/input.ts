@@ -14,7 +14,8 @@ import type { PayMethod } from "./payments";
 const id = z.string().min(1, "Seçin.");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tarih yazın.");
 const version = z.number().int();
-const reason = z.string().trim().min(3, "Nedenini yazın.").max(300);
+/** Why: written when somebody wants to, never asked for. */
+const reason = z.string().trim().max(300).default("");
 const kurus = z.number().int().min(0).max(100_000_000_000);
 /** Money that moves: never nothing. */
 const amount = kurus.min(1, "Tutarı yazın.");

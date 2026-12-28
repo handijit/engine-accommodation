@@ -9,7 +9,6 @@ import type {
   RecordRef,
 } from "@handijitcom/domain-commercial-document";
 import {
-  ACCOUNT_LINE_PARTIAL,
   accountStatementData,
   accountStatementFile,
   accountStatementTemplate,
@@ -59,7 +58,8 @@ import { needContract } from "./contracts";
 import { priceList } from "./modules/pricing";
 import { boardOf } from "./modules/housekeeping";
 import { roomTitle } from "./modules/rooms";
-import { debtLine, STATEMENT_SOURCES } from "./statement";
+import type { Payments } from "./payments";
+import { STATEMENT_SOURCES } from "./statement";
 import {
   BREAKFAST_LIST,
   AUDIT_REPORT,
@@ -69,6 +69,7 @@ import {
   downPayment,
   FOLIO_STATEMENT,
   GUEST_LIST,
+  INVOICE_PAID_PARTIAL,
   LOST_ITEM_RECORD,
   PRIVACY_NOTICE,
   REGISTRATION_CARD,
@@ -94,7 +95,8 @@ const registerOutputs = (
   world: AccommodationWorld,
   bookings: Bookings,
   folios: Folios,
-  closing: Pick<Closing, "figuresOf" | "need">
+  closing: Pick<Closing, "figuresOf" | "need">,
+  payments: Pick<Payments, "leftOf">
 ): void => {
   const { clock, data, outputs, services, setting } = world;
   const { documents, party, treasury } = services;
@@ -171,11 +173,22 @@ const registerOutputs = (
       throw accommodationError("NOT_FOUND", "Fatura bulunamadı.");
     return document;
   };
+  /** What was paid for an invoice and what is left of it: a paper says nothing of other debts. */
+  const paidOf = ({ lines, totals, type }: CommercialDocument) => {
+    if (type !== SALES_INVOICE) return { isPaidFor: false };
+    const [{ origin }] = lines as [CommercialDocument["lines"][number]];
+    const left = Math.min(
+      totals.payable,
+      Math.max(0, payments.leftOf(folios.need((origin as RecordRef).id)))
+    );
+    const paid = totals.payable - left;
+    return { isPaidFor: paid > 0, paidFor: paid, leftOver: left };
+  };
   outputs.register({
     code: "invoice",
     layouts: {
       A4: commercialDocumentTemplates(undefined, {
-        beforeFooter: ACCOUNT_LINE_PARTIAL,
+        beforeFooter: INVOICE_PAID_PARTIAL,
       }).invoice,
     },
     title: (id) => {
@@ -202,25 +215,7 @@ const registerOutputs = (
             ? { ...tax, label: "Konaklama vergisi" }
             : tax
         ),
-        // An invoice writes no debt of its own: the line is that of the account it is of.
-        account:
-          document.type === SALES_INVOICE &&
-          document.lines.every(
-            ({ origin }) =>
-              folios.need((origin as RecordRef).id).account_id ===
-              document.accountId
-          )
-            ? debtLine(
-                world,
-                document.accountId as string,
-                document.totals.payable,
-                [
-                  ...new Set(
-                    document.lines.map(({ origin }) => (origin as RecordRef).id)
-                  ),
-                ]
-              )
-            : null,
+        ...paidOf(document),
       };
     },
     frozen: (id) => documentOf(id).finalizedAt !== null,

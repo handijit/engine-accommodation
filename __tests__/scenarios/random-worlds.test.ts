@@ -344,6 +344,28 @@ const STEPS: Readonly<Record<string, Step>> = {
         { booking: row.id, reason: "Vazgeçti" }
       );
   },
+  // One given up comes back: whole, or one of its rooms.
+  "bookings.reopen": (world, random) => {
+    const row = pickRow<{ id: string; booking_id: string }>(
+      world,
+      random,
+      `SELECT id, booking_id FROM ${ROOMS} AND status IN ('cancelled', 'no_show')`
+    );
+    if (row !== undefined)
+      attempt(world, "bookings.reopen", {
+        booking: row.booking_id,
+        bookingRoom: random.chance(0.3) ? row.id : null,
+      });
+  },
+  "stays.checkIn.reverse": (world, random) => {
+    const row = pickRow<Id>(
+      world,
+      random,
+      `SELECT id FROM ${ROOMS} AND status = 'in_house'`
+    );
+    if (row !== undefined && random.chance(0.15))
+      attempt(world, "stays.checkIn.reverse", { bookingRoom: row.id });
+  },
   "bookings.cancelRoom": (world, random) => {
     const row = pickRow<Id>(world, random, `SELECT id FROM ${ROOMS}`);
     if (row !== undefined)
@@ -401,10 +423,10 @@ const STEPS: Readonly<Record<string, Step>> = {
       });
   },
   "stays.moveRoom": (world, random) => {
-    const row = pickRow<Id>(
+    const row = pickRow<Id & { booking_room_id: string }>(
       world,
       random,
-      "SELECT id FROM accommodation_stay WHERE left_on IS NULL AND deleted_at IS NULL"
+      "SELECT id, booking_room_id FROM accommodation_stay WHERE left_on IS NULL AND deleted_at IS NULL"
     );
     if (row === undefined) return;
     if (random.chance(0.5))
@@ -420,14 +442,23 @@ const STEPS: Readonly<Record<string, Step>> = {
       attempt(world, "stays.checkOut", {
         stays: [row.id],
         payments: accounts
-          .filter(({ kind, left }) => kind === "guest" && left > 0)
+          .filter(
+            ({ kind, left }) =>
+              kind === "guest" && left > 0 && random.chance(0.8)
+          )
           .map(({ id, left }) => ({
             folio: id,
             amount: left,
             method: random.pick(WAYS),
           })),
         withInvoice: random.chance(0.5),
+        asDebt: random.chance(0.5),
       });
+      // Pressed by mistake: taken back the same day.
+      if (random.chance(0.4))
+        attempt(world, "stays.checkOut.reverse", {
+          bookingRoom: row.booking_room_id,
+        });
     }
   },
   "stays.checkOut.reverse": (world, random) => {
@@ -498,12 +529,21 @@ const STEPS: Readonly<Record<string, Step>> = {
       });
   },
   "folio.close": (world, random) => {
-    const folio = pickRow<Id>(world, random, FOLIOS);
+    const folio = pickRow<Id & { status: string }>(
+      world,
+      random,
+      "SELECT id, status FROM accommodation_folio WHERE deleted_at IS NULL"
+    );
     if (folio !== undefined)
-      attempt(world, random.pick(["folio.close", "folio.reopen"]), {
-        folio: folio.id,
-        withInvoice: random.chance(0.5),
-      });
+      attempt(
+        world,
+        folio.status === "closed" ? "folio.reopen" : "folio.close",
+        {
+          folio: folio.id,
+          withInvoice: random.chance(0.5),
+          asDebt: random.chance(0.5),
+        }
+      );
   },
   "billing.invoice.issue": (world, random) => {
     // Its account closes in the same step: a draft of another step is seldom still there.
@@ -898,7 +938,7 @@ const INVARIANTS: readonly {
             COALESCE((SELECT SUM(CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END) FROM party_movement m
               WHERE m.source_type = 'accommodation.folio' AND m.source_id = f.id), 0) AS debt
           FROM accommodation_folio f) WHERE charged <> written OR paid <> -money OR debt <> charged
-            OR charged < 0 OR (kind = 'guest' AND status = 'closed' AND charged <> paid)`
+            OR charged < 0 OR (kind = 'guest' AND status = 'closed' AND charged < paid)`
         )
       ).toEqual([]);
     },
@@ -1071,6 +1111,7 @@ it("keeps every random house whole", () => {
     "bookings.confirm",
     "bookings.create",
     "bookings.noShow",
+    "bookings.reopen",
     "channels.import.commit",
     "folio.close",
     "folio.correct",
@@ -1089,6 +1130,7 @@ it("keeps every random house whole", () => {
     "rooms.block:save",
     "rooms.room:save",
     "stays.checkIn",
+    "stays.checkIn.reverse",
     "stays.checkOut",
     "stays.checkOut.reverse",
     "stays.moveRoom",

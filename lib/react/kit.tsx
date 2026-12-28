@@ -215,6 +215,7 @@ const MoneyField = ({
   error,
   hint,
   isRequired = false,
+  onLeave,
 }: {
   readonly label: string;
   readonly value: number | null;
@@ -222,6 +223,8 @@ const MoneyField = ({
   readonly error?: string | undefined;
   readonly hint?: string;
   readonly isRequired?: boolean;
+  /** The box is left, with nothing typed in it or with something. */
+  readonly onLeave?: (isEmpty: boolean) => void;
 }): ReactElement => (
   <Field
     label={label}
@@ -236,6 +239,13 @@ const MoneyField = ({
         currency="TL"
         value={value}
         onChange={onChange}
+        {...(onLeave === undefined
+          ? {}
+          : {
+              onBlur: (event) => {
+                onLeave(event.target.value.trim() === "");
+              },
+            })}
       />
     )}
   </Field>
@@ -281,19 +291,28 @@ const ChoiceField = <Value extends string>({
   </Field>
 );
 
-/** A day of a dialog that must be given. */
+/** A day of a dialog; given unless it says otherwise. */
 const DayField = ({
   label,
   value,
   onChange,
   error,
+  hint,
+  isRequired = true,
 }: {
   readonly label: string;
   readonly value: string | null;
   readonly onChange: (day: string | null) => void;
   readonly error?: string | undefined;
+  readonly hint?: string;
+  readonly isRequired?: boolean;
 }): ReactElement => (
-  <Field label={label} isRequired error={error}>
+  <Field
+    label={label}
+    isRequired={isRequired}
+    error={error}
+    {...(hint === undefined ? {} : { hint })}
+  >
     {(props) => (
       <DateField
         {...props}

@@ -208,6 +208,53 @@ const CASES: Readonly<Record<string, Undo>> = {
       };
     },
   },
+  "a check-in": {
+    channel: "stays.checkIn.reverse",
+    open: () => {
+      const house = smallHotel();
+      const booking = house.book([house.want(house.standard, 0, 2)]);
+      const room = () =>
+        house.firstRoom(booking) as unknown as Row & { canUndoEntry: boolean };
+      return {
+        read: () => [
+          room()["state"],
+          room().canUndoEntry,
+          house.list("stays.guest").total,
+          house.list("stays.notice").total,
+        ],
+        run: () => {
+          house.checkIn(booking, house.rooms[0]);
+        },
+        back: () => {
+          expect(room().canUndoEntry).toBe(true);
+          house.call("stays.checkIn.reverse", { bookingRoom: room().id });
+        },
+      };
+    },
+  },
+  "a booking given up": {
+    channel: "bookings.reopen",
+    open: () => {
+      const house = smallHotel();
+      const booking = house.book([
+        house.want(house.standard, 1, 2, { room: house.rooms[0].id }),
+      ]);
+      const of = { booking: booking.id };
+      return {
+        read: () => [
+          house.detail(booking).booking["state"],
+          house.firstRoom(booking).room,
+          house.firstRoom(booking).total,
+        ],
+        run: () => {
+          house.call("bookings.cancel", of);
+        },
+        back: () => {
+          house.call("bookings.reopen", of);
+        },
+      };
+    },
+  },
   "a reminder ticked off": {
     channel: "messaging.task.reopen",
     open: () => {
@@ -287,27 +334,44 @@ describe("what stands offers no reversal", () => {
     );
   });
 
-  it("while the account of a payment is closed", () => {
+  it("while the company's account of a payment is closed", () => {
     const house = inHouse();
-    const total = tl(6_000) + 5_454;
-    const { id: movement } = house.call<{ id: string }>("billing.collect", {
+    const firm = house.add("party.account", {
+      name: "Örnek Yapı",
+      kind: "company",
+      phone: null,
+    });
+    house.call("folio.route", {
       booking: house.booking.id,
+      kind: "extra",
+      guest: firm.id,
+    });
+    const { folio: account } = house.call<{ folio: string }>("folio.post", {
+      booking: house.booking.id,
+      ...EXTRA,
+    });
+    const total = tl(250);
+    const { id: movement } = house.call<{ id: string }>("billing.collect", {
+      folio: account,
       amount: total,
       method: "cash",
     });
     leave(house);
+    house.call("folio.close", { folio: account, withInvoice: false });
+    const company = () =>
+      house.call<{ folio: Folio }>("folio.detail", { folio: account }).folio;
     const shown = () => house.call("billing.payment.detail", { movement });
     expect(shown()).toMatchObject({
       undo: null,
-      closedAccount: house.folio()["code"],
+      closedAccount: company()["code"],
     });
     expect(
       house.refusal("billing.collect.reverse", { movement, reason: "Yanlış" })
     ).toBe("WRONG_STATUS");
-    house.call("folio.reopen", { folio: house.folio().id });
+    house.call("folio.reopen", { folio: account });
     expect(shown()).toMatchObject({ closedAccount: null });
     reversePayment(house, movement);
-    expect(house.folio().left).toBe(total);
+    expect(company().left).toBe(total);
   });
 
   it("once the day is over", () => {

@@ -6,6 +6,41 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `bookings.reopen`: a cancelled booking, one nobody came for, or one of its rooms comes back until its departure
+  day. The fee goes off the account today; money given back stays given back; a room sold since is left to be assigned.
+- `stays.checkIn.reverse`: a check-in of today is taken back with its police notices, its nights and the days it
+  changed; extras and money stay.
+- `stays.moveRoom.read` lists the rooms a guest can move to; `billing.balances` says what the till and the bank hold,
+  written above the till's list.
+- A check-out takes up to three payments for an account, and what is left can be written as the guest's debt; so can
+  closing an account.
+- An issued return is cancelled as an invoice is, and an entry of the book takes a day behind.
+
+### Changed
+
+- Giving up a booking that was paid for asks whether the money was given back or stays on the account; given back, it
+  leaves today from the till or the bank it came into. No reason has to be written for a cancellation, a discount, a
+  correction, a price typed by hand, a move or money taken back.
+- The day a company pays in may be left empty; such a debt is never late.
+- A payment on a guest's closed account is taken back without opening it: it becomes their debt again.
+- An invoice ends with what was paid for it and what is left. The guest's other debts are on the statement alone.
+- "Pansiyon tipi" and the room given are under "Diğer bilgiler" of a new booking.
+
+### Fixed
+
+- A room is not given to a guest while another has not left it, at the check-in or by a move: the refusal says who is
+  in. The same person let into a second room is warned of.
+- An extra put on an account without typing its price was charged a hundred times its card's price.
+- The price of a booking is typed over: clearing the box no longer brings the list's price back while typing.
+- A guest who left early is shown with the nights they stayed, their total and the day they left.
+- An account says what the guest owes on their other accounts as it is today, not as it was at the time.
+- What is wrong is said under its field while it is typed: the days, more than 20 adults or 10 children, and a number
+  of people no room takes.
+- The extras of the sample data had a hundredth of their price.
+- A return of an invoice given back whole names the return there is.
+
 ## [1.0.6] - 2026-12-28
 
 Needs `@handijitcom/domain-party` 1.25.3 and `@handijitcom/domain-commercial-document` 2.28.0.

@@ -37,6 +37,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import {
+  DayField,
   dayText,
   Fact,
   labelIn,
@@ -204,6 +205,22 @@ const useInvoiceColumns = (): DataTableColumn<InvoiceRow>[] => {
 
 type Dialog = "book" | "collect" | "pay";
 
+/** Kasada ve bankada ne var. */
+const Balances = ({ round }: { readonly round: number }): ReactElement => {
+  const { call } = useEngine();
+  const load = useLoad(
+    () => call<{ cash: number; bank: number }>("billing.balances"),
+    [round]
+  );
+  return (
+    <p data-testid="till-balances">
+      {load.data === null
+        ? ""
+        : `Kasada ${moneyText(load.data.cash) ?? ""} · Bankada ${moneyText(load.data.bank) ?? ""}`}
+    </p>
+  );
+};
+
 /** Hesaplar ve kasa: who owes what, the invoices, the money that moved and the day end. */
 const AccountsPage = ({
   tab = "open",
@@ -331,7 +348,8 @@ const AccountsPage = ({
             placeholder: "Makbuz no ya da ad",
             columns: payments,
             onOpen: (row) => setMovement(row.id),
-            hint: "Satıra tıklayınca makbuzu açılır",
+            hint: "Satıra tıklayınca makbuzu açılır; yanlışsa oradan geri alınır",
+            above: <Balances round={round} />,
             empty: {
               title: "Kasada henüz hareket yok.",
               description: "Tahsilat, ödeme ve giderlerin hepsi burada durur.",
@@ -498,7 +516,9 @@ const BookDialog = ({
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<"cash" | "transfer">("cash");
   const [note, setNote] = useState("");
-  const save = useFormSave(["category", "amount", "method", "note"]);
+  const [today] = useState(() => todayIso());
+  const [date, setDate] = useState<string | null>(today);
+  const save = useFormSave(["category", "amount", "method", "note", "date"]);
   const known = categories.data?.[kind] ?? [];
   const own = typed.trim();
   // A name that is not on the list is offered as a new one: it is kept once it is used.
@@ -525,17 +545,22 @@ const BookDialog = ({
       title="Yeni gider ya da gelir"
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
-      isDirty={category !== null || amount !== null || note !== ""}
+      isDirty={
+        category !== null || amount !== null || note !== "" || date !== today
+      }
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("billing.book.add", {
-            kind,
-            category: category ?? "",
-            amount: amount ?? 0,
-            method: METHOD_OF[method],
-            note,
-          })
+        const isDone = await save.run(
+          () =>
+            call("billing.book.add", {
+              kind,
+              category: category ?? "",
+              amount: amount ?? 0,
+              method: METHOD_OF[method],
+              note,
+              date,
+            }),
+          date === null ? [{ field: "date", message: "Tarihini yazın." }] : []
         );
         if (!isDone) return;
         toast.success(
@@ -609,6 +634,14 @@ const BookDialog = ({
             methods={["cash", "transfer"]}
             onChange={(way) => setMethod(way === "cash" ? "cash" : "transfer")}
             error={save.fieldError("method")}
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <DayField
+            label="Tarih"
+            value={date}
+            onChange={setDate}
+            error={save.fieldError("date")}
           />
         </FormGridItem>
         <FormGridItem span={12}>

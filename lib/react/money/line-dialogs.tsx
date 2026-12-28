@@ -101,15 +101,19 @@ const PostDialog = ({
       isDirty={picked !== null}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("folio.post", {
-            ...to,
-            product: isOther ? null : picked,
-            description: isOther ? description : "",
-            quantity: quantity * 10_000,
-            unitPrice: price === null ? null : price * 100,
-            on: servedOn,
-          })
+        const isDone = await save.run(
+          () =>
+            call("folio.post", {
+              ...to,
+              product: isOther ? null : picked,
+              description: isOther ? description : "",
+              quantity: quantity * 10_000,
+              unitPrice: price === null ? null : price * 100,
+              on: servedOn,
+            }),
+          price === null && picked !== null
+            ? [{ field: "unitPrice", message: "Fiyatını yazın." }]
+            : []
         );
         if (!isDone) return;
         toast.success("Hesaba eklendi.");
@@ -287,7 +291,7 @@ const DiscountDialog = ({
         <FormGridItem span={12}>
           <TextField
             label="Nedeni"
-            isRequired
+            hint="İsterseniz yazın."
             value={reason}
             onChange={setReason}
             error={save.fieldError("reason")}
@@ -347,7 +351,7 @@ const CorrectDialog = ({
         <FormGridItem span={12}>
           <TextField
             label="Nedeni"
-            isRequired
+            hint="İsterseniz yazın."
             value={reason}
             onChange={setReason}
             error={save.fieldError("reason")}
@@ -654,7 +658,7 @@ const RefundDialog = ({
         <FormGridItem span={12}>
           <TextField
             label="Nedeni"
-            isRequired
+            hint="İsterseniz yazın."
             value={reason}
             onChange={setReason}
             error={save.fieldError("reason")}
@@ -685,6 +689,8 @@ const CloseDialog = ({
   const firstDue = plusDays(today, dueDays);
   const [due, setDue] = useState<string | null>(isGuest ? null : firstDue);
   const [withInvoice, setWithInvoice] = useState(true);
+  const owed = isGuest ? Math.max(0, account.left) : 0;
+  const [asDebt, setAsDebt] = useState(false);
   const save = useFormSave(["dueOn"]);
   return (
     <WriteFormDialog
@@ -694,18 +700,20 @@ const CloseDialog = ({
       description={
         isGuest
           ? "Kapanan hesaba yeni hareket yazılmaz; gerekirse yeniden açılır."
-          : `${moneyText(account.left) ?? ""} borç ${account.party_name} hesabında kalır ve gününde istenir.`
+          : `${moneyText(account.left) ?? ""} borç ${account.party_name} hesabında kalır.`
       }
       submitLabel="Hesabı kapat"
       isSubmitting={save.isSaving}
-      isDirty={!withInvoice || (!isGuest && due !== firstDue)}
+      isSubmitDisabled={owed > 0 && !asDebt}
+      submitDisabledReason="Kalanı tahsil edin ya da borç yazın."
+      isDirty={!withInvoice || asDebt || (!isGuest && due !== firstDue)}
       error={save.error}
       onSubmit={async () => {
         let invoice: string | null = null;
         const isDone = await save.run(async () => {
           const closed = await call<{ invoice: { id: string } | null }>(
             "folio.close",
-            { folio: account.id, withInvoice, dueOn: due }
+            { folio: account.id, withInvoice, dueOn: due, asDebt }
           );
           invoice = closed.invoice?.id ?? null;
         });
@@ -721,9 +729,20 @@ const CloseDialog = ({
           <FormGridItem span={12}>
             <DayField
               label="Ödeme tarihi"
+              isRequired={false}
+              hint="Belli değilse boş bırakın."
               value={due}
               onChange={setDue}
               error={save.fieldError("dueOn")}
+            />
+          </FormGridItem>
+        )}
+        {owed > 0 && (
+          <FormGridItem span={12}>
+            <Checkbox
+              label={`Kalan ${moneyText(owed) ?? ""} borç yazılsın`}
+              checked={asDebt}
+              onChange={(event) => setAsDebt(event.target.checked)}
             />
           </FormGridItem>
         )}

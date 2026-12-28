@@ -63,6 +63,14 @@ ${field("Giriş ve çıkış", '{{folio.days | default:"–"}}', WIDE)}
 {{> footer}}`,
 };
 
+/** The end of an invoice: what was paid for it and what is left, nothing while nothing was. */
+const INVOICE_PAID_PARTIAL = `{{#if isPaidFor}}
+<table class="hd-totals">
+<tr><td>Ödenen</td><td class="num">{{paidFor | money:facts.currency}}</td></tr>
+<tr><td>Kalan</td><td class="num">{{leftOver | money:facts.currency}}</td></tr>
+</table>
+{{/if}}`;
+
 /** Rezervasyon teyidi (`metinler/accommodation.md` section 1). */
 const CONFIRMATION: TemplateDefinition = {
   key: "accommodation.confirmation",
@@ -307,6 +315,7 @@ export {
   downPayment,
   FOLIO_STATEMENT,
   GUEST_LIST,
+  INVOICE_PAID_PARTIAL,
   LOST_ITEM_RECORD,
   PRIVACY_NOTICE,
   REGISTRATION_CARD,

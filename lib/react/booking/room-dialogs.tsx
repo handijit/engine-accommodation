@@ -1,7 +1,6 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
-  readAll,
   useEngine,
   useFormSave,
   useLoad,
@@ -13,16 +12,25 @@ import {
   FormGridItem,
   toast,
 } from "@handijitcom/ui";
+import { ROOM_STATES } from "@handijitcom/engine-accommodation";
+import type { RoomState } from "@handijitcom/engine-accommodation";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { ChoiceField, moneyText, refusedFields, TextField } from "../kit";
+import {
+  ChoiceField,
+  labelIn,
+  moneyText,
+  refusedFields,
+  TextField,
+} from "../kit";
 import { useHouse } from "./house";
 import type { House } from "./house";
 import {
   listPrice,
   requestOf,
   RoomFields,
+  RoomMoreFields,
   roomIssues,
   useRoomChoices,
   WhenRead,
@@ -167,25 +175,34 @@ const RoomDialog = ({
         error={null}
       >
         {choices.data !== null && (
-          <RoomFields
-            draft={draft}
-            house={house}
-            choices={choices.data}
-            price={price}
-            priceHint={
-              agreed.data?.hint ??
-              (price === null
-                ? "Fiyat listesinde yok; anlaşılan tutarı yazın."
-                : soldBy.contract === null
-                  ? "Bütün gecelerin toplamı, fiyat listesinden."
-                  : "Bütün gecelerin toplamı, kontratın fiyatından.")
-            }
-            errors={errors}
-            isRoomAsked={!isInHouse}
-            isFull={except === undefined && type?.free === 0}
-            isByContract={soldBy.contract !== null}
-            onChange={set}
-          />
+          <>
+            <RoomFields
+              draft={draft}
+              house={house}
+              choices={choices.data}
+              price={price}
+              priceHint={
+                agreed.data?.hint ??
+                (price === null
+                  ? "Fiyat listesinde yok; anlaşılan tutarı yazın."
+                  : soldBy.contract === null
+                    ? "Bütün gecelerin toplamı, fiyat listesinden."
+                    : "Bütün gecelerin toplamı, kontratın fiyatından.")
+              }
+              errors={errors}
+              isFull={except === undefined && type?.free === 0}
+              isByContract={soldBy.contract !== null}
+              onChange={set}
+            />
+            <RoomMoreFields
+              draft={draft}
+              house={house}
+              choices={choices.data}
+              errors={errors}
+              isRoomAsked={!isInHouse}
+              onChange={set}
+            />
+          </>
         )}
       </WhenRead>
     </WriteFormDialog>
@@ -424,12 +441,17 @@ const MoveDialog = ({
   const [overbookReason, setOverbook] = useState("");
   const rooms = useLoad(
     () =>
-      readAll<{ id: string; title: string; type_name: string }>(
-        call,
-        "rooms.room:list",
-        { filters: { sellable: true } }
-      ),
-    []
+      call<
+        readonly {
+          readonly id: string;
+          readonly title: string;
+          readonly type_name: string;
+          /** It takes fewer people than stay. */
+          readonly isSmall: boolean;
+          readonly state: RoomState;
+        }[]
+      >("stays.moveRoom.read", { stay: room.stay }),
+    [room.stay]
   );
   return (
     <WriteFormDialog
@@ -454,9 +476,6 @@ const MoveDialog = ({
             ...(to === null
               ? [{ field: "room", message: "Yeni odayı seçin." }]
               : []),
-            ...(reason.trim().length < 3
-              ? [{ field: "reason", message: "Nedenini yazın." }]
-              : []),
           ]
         );
         if (!isDone) return;
@@ -472,21 +491,33 @@ const MoveDialog = ({
           <ChoiceField<string>
             label="Yeni oda"
             isRequired
-            options={(rooms.data ?? [])
-              .filter(({ id }) => id !== room.room)
-              .map(({ id, title, type_name: type }) => ({
-                value: id,
-                label: `${title} · ${type}`,
-              }))}
+            options={(rooms.data ?? []).map((each) => ({
+              value: each.id,
+              label: [
+                each.title,
+                each.type_name,
+                each.isSmall ? "kişi sayısı sığmaz" : null,
+                each.state === "clean"
+                  ? null
+                  : labelIn(ROOM_STATES, each.state),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            }))}
             value={to}
             error={save.fieldError("room")}
+            hint={
+              rooms.data?.length === 0
+                ? "Kalan gecelerde boş oda yok."
+                : `${formatDay(room.departure_on)} gününe kadar boş olanlar.`
+            }
             onChange={setTo}
           />
         </FormGridItem>
         <FormGridItem span={12}>
           <TextField
             label="Neden"
-            isRequired
+            hint="İsterseniz yazın."
             value={reason}
             placeholder="Klima arızası"
             error={save.fieldError("reason")}

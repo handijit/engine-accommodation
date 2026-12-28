@@ -12,7 +12,6 @@ import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   PhoneWithMessage,
   ProgramRecordDialog,
-  ReasonDialog,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -121,11 +120,19 @@ const bookingMessage = (
 };
 
 type RoomAct =
-  "assign" | "back" | "change" | "checkOut" | "drop" | "move" | "sleeper";
+  | "again"
+  | "assign"
+  | "back"
+  | "change"
+  | "checkOut"
+  | "drop"
+  | "move"
+  | "sleeper"
+  | "unenter";
 type Dialog =
   | {
       readonly kind:
-        "add" | "cancel" | "edit" | "message" | "noShow" | "remove";
+        "add" | "cancel" | "edit" | "message" | "noShow" | "remove" | "reopen";
     }
   | { readonly kind: "leave"; readonly rooms: readonly BookingRoom[] }
   | { readonly kind: "correct"; readonly guest: string; readonly name: string }
@@ -164,6 +171,15 @@ const BookingPage = ({
   };
   const isOpen = row !== null && OPEN_STATES.includes(row.state);
   const isBefore = isOpen && row.state !== "in_house";
+  /** Given up, or nobody came: it can still come again. */
+  const backLabel =
+    row === null || row.departure_on <= today
+      ? null
+      : row.state === "cancelled"
+        ? "İptali geri al"
+        : row.state === "no_show"
+          ? "“Gelmedi”yi geri al"
+          : null;
   const comes = rooms.filter(({ state }) => state === "active");
   const inHouse = rooms.filter(({ state }) => state === "in_house");
   const enter = (room: BookingRoom): void =>
@@ -175,7 +191,10 @@ const BookingPage = ({
       changed();
     });
   const ask =
-    (kind: "add" | "cancel" | "edit" | "message" | "noShow" | "remove") =>
+    (
+      kind:
+        "add" | "cancel" | "edit" | "message" | "noShow" | "remove" | "reopen"
+    ) =>
     (): void =>
       setDialog({ kind });
   const write = (
@@ -242,6 +261,7 @@ const BookingPage = ({
         {...(next === null ? {} : { nextStep: { ...next, isWrite: true } })}
         actions={[
           ...(isOpen ? [write("edit", "Düzenle")] : []),
+          ...(backLabel === null ? [] : [write("reopen", backLabel)]),
           ...(row === null
             ? []
             : [
@@ -512,21 +532,73 @@ const BookingPage = ({
             changed();
           }}
         />
+      ) : dialog.kind === "unenter" ? (
+        <AskFirst
+          title={`Oda ${dialog.room.room_title ?? ""} girişi geri alınsın mı?`}
+          description="Misafir hiç girmemiş sayılır, rezervasyonu bekler. Hesaba yazılan ek hizmet ve alınan para olduğu gibi kalır."
+          confirmLabel="Girişi geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            const { wasTold } = await call<{ wasTold: boolean }>(
+              "stays.checkIn.reverse",
+              { bookingRoom: dialog.room.id }
+            );
+            toast.success(
+              "Giriş geri alındı.",
+              wasTold
+                ? {
+                    description:
+                      "Kimlik bildirimi yapılmıştı; polis ekranındaki girişi de silin.",
+                  }
+                : {}
+            );
+            changed();
+          }}
+        />
+      ) : dialog.kind === "reopen" || dialog.kind === "again" ? (
+        <AskFirst
+          title={
+            dialog.kind === "again"
+              ? "Oda yeniden rezervasyona alınsın mı?"
+              : `${backLabel ?? "Geri al"}: rezervasyon yeniden açılsın mı?`
+          }
+          description="Oda hâlâ boşsa misafir adına yeniden ayrılır, yazılan kesinti kalkar. Misafire geri verdiğiniz para geri verilmiş kalır."
+          confirmLabel="Geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            const { withoutRoom } = await call<{ withoutRoom: number }>(
+              "bookings.reopen",
+              {
+                booking: id,
+                bookingRoom: dialog.kind === "again" ? dialog.room.id : null,
+              }
+            );
+            toast.success(
+              "Rezervasyon yeniden açıldı.",
+              withoutRoom === 0
+                ? {}
+                : {
+                    description:
+                      "Eski odası başkasına verilmiş; yeni oda atayın.",
+                  }
+            );
+            changed();
+          }}
+        />
       ) : dialog.kind === "assign" ? (
         <AssignDialog room={dialog.room} onClose={close} onSaved={changed} />
       ) : dialog.kind === "move" ? (
         <MoveDialog room={dialog.room} onClose={close} onSaved={changed} />
       ) : dialog.kind === "drop" ? (
-        <ReasonDialog
-          title={`Odayı çıkar · ${dialog.room.room_title ?? dialog.room.type_name}`}
-          description="Oda rezervasyondan çıkar ve boşa düşer; öteki odalar olduğu gibi kalır."
-          submitLabel="Odayı çıkar"
+        <AskFirst
+          title={`${dialog.room.room_title ?? dialog.room.type_name} rezervasyondan çıkarılsın mı?`}
+          description="Oda boşa düşer; öteki odalar olduğu gibi kalır. Sonra geri alınabilir."
+          confirmLabel="Odayı çıkar"
           onClose={close}
-          onSubmit={async (reason) => {
-            await call("bookings.cancelRoom", {
-              bookingRoom: dialog.room.id,
-              reason,
-            });
+          onConfirm={async () => {
+            await call("bookings.cancelRoom", { bookingRoom: dialog.room.id });
             toast.success("Oda rezervasyondan çıkarıldı.");
             changed();
           }}
@@ -690,9 +762,19 @@ const RoomsCard = ({
           ? [{ label: "Oda değiştir", run: () => onAct("move", room) }]
           : []),
         change,
+        ...(room.canUndoEntry
+          ? [{ label: "Girişi geri al", run: () => onAct("unenter", room) }]
+          : []),
       ];
     if (room.canReturn)
       return [{ label: "Çıkışı geri al", run: () => onAct("back", room) }];
+    // The last one given up ends the booking, which is then taken back as a whole.
+    if (
+      room.state === "cancelled" &&
+      room.departure_on > today &&
+      rooms.some(isStanding)
+    )
+      return [{ label: "Geri al", run: () => onAct("again", room) }];
     if (room.state !== "active") return [];
     return [
       ...(room.arrival_on <= today && !room.is_option

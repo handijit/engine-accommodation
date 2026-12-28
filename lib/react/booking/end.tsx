@@ -4,7 +4,13 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { FormGrid, FormGridItem, toast } from "@handijitcom/ui";
+import {
+  ChipGroup,
+  Field,
+  FormGrid,
+  FormGridItem,
+  toast,
+} from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -35,11 +41,12 @@ const EndDialog = ({
   );
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState<number | null | undefined>(undefined);
-  const save = useFormSave(["reason", "fee"]);
+  const save = useFormSave(["reason", "fee", "fate"]);
   const paid = preview.data?.paid ?? 0;
   const ruled = preview.data?.fee ?? 0;
   const fee = typed === undefined ? ruled || null : typed;
   const back = paid - (fee ?? 0);
+  const [fate, setFate] = useState<"back" | "kept" | null>(null);
   return (
     <WriteFormDialog
       isOpen
@@ -53,26 +60,32 @@ const EndDialog = ({
       submitLabel={isNoShow ? "Gelmedi yaz" : "İptal et"}
       cancelLabel="Kapat"
       isSubmitting={save.isSaving}
-      isDirty={reason !== "" || typed !== undefined}
+      isDirty={reason !== "" || typed !== undefined || fate !== null}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          fee === null || fee === 0
-            ? isNoShow
-              ? call("bookings.noShow", { booking })
-              : call("bookings.cancel", { booking, reason })
-            : call("bookings.cancelWithFee", {
-                booking,
-                reason,
-                isNoShow,
-                fee,
-              })
+        const isGivenBack = back > 0 && fate === "back";
+        const isDone = await save.run(
+          () =>
+            (fee === null || fee === 0) && !isGivenBack
+              ? isNoShow
+                ? call("bookings.noShow", { booking })
+                : call("bookings.cancel", { booking, reason })
+              : call("bookings.cancelWithFee", {
+                  booking,
+                  reason,
+                  isNoShow,
+                  fee: fee ?? 0,
+                  isGivenBack,
+                }),
+          back > 0 && fate === null
+            ? [{ field: "fate", message: "Parayı ne yaptığınızı seçin." }]
+            : []
         );
         if (!isDone) return;
         toast.success(
           isNoShow ? "Gelmedi olarak yazıldı." : "Rezervasyon iptal edildi."
         );
-        onEnded(back !== 0);
+        onEnded(back !== 0 && !isGivenBack);
       }}
       size="compact"
       testId="end-dialog"
@@ -83,7 +96,7 @@ const EndDialog = ({
           <FormGridItem span={12}>
             <TextField
               label="Neden"
-              isRequired
+              hint="İsterseniz yazın."
               value={reason}
               onChange={setReason}
               error={save.fieldError("reason")}
@@ -103,18 +116,41 @@ const EndDialog = ({
             error={save.fieldError("fee")}
           />
         </FormGridItem>
-        {(paid > 0 || back < 0) && (
+        {back > 0 ? (
+          <FormGridItem span={12}>
+            <Field
+              label={
+                fee === null || fee === 0
+                  ? `${moneyText(paid) ?? ""} alındı`
+                  : `${moneyText(paid) ?? ""} alındı, ${moneyText(back) ?? ""} artıyor`
+              }
+              isRequired
+              error={save.fieldError("fate")}
+            >
+              {({ id }) => (
+                <ChipGroup<"back" | "kept">
+                  id={id}
+                  label="Alınan para"
+                  options={[
+                    { value: "back", label: "Geri verdim" },
+                    { value: "kept", label: "Hesabında kalsın" },
+                  ]}
+                  value={fate}
+                  onChange={setFate}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        ) : paid > 0 || back < 0 ? (
           <FormGridItem span={12}>
             <p>
               {`Ödenen ${moneyText(paid) ?? ""}. `}
-              {back > 0
-                ? `Misafire ${moneyText(back) ?? ""} iade edilecek; hesabından iade edin.`
-                : back < 0
-                  ? `Misafirden ${moneyText(-back) ?? ""} istenecek.`
-                  : "İade edilecek bir şey kalmıyor."}
+              {back < 0
+                ? `Misafirden ${moneyText(-back) ?? ""} istenecek.`
+                : "Geri verilecek bir şey kalmıyor."}
             </p>
           </FormGridItem>
-        )}
+        ) : null}
       </FormGrid>
     </WriteFormDialog>
   );

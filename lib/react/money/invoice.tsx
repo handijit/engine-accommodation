@@ -92,10 +92,11 @@ const VatDialog = ({
   );
 };
 
-/** Whether a sales invoice stands: issued, and neither cancelled nor rejected. */
-const isIssued = ({ document_type: type, status }: Invoice): boolean =>
-  type === "sales_invoice" &&
+/** Whether an invoice or a return stands: issued, and neither cancelled nor rejected. */
+const isIssued = ({ status }: Invoice): boolean =>
   !["draft", "cancelled", "rejected"].includes(status);
+const isReturn = ({ document_type: type }: Invoice): boolean =>
+  type !== "sales_invoice";
 
 /** Fatura alıcısı: another card for a draft; whose debt it is does not change. */
 const RecipientDialog = ({
@@ -288,7 +289,9 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
               ? [
                   {
                     id: "cancel",
-                    label: "Faturayı iptal et",
+                    label: isReturn(invoice)
+                      ? "İadeyi iptal et"
+                      : "Faturayı iptal et",
                     isWrite: true,
                     isDanger: true,
                     onSelect: () => setAsking({ kind: "cancel", invoice }),
@@ -306,17 +309,31 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
       )}
       {asking?.kind === "cancel" && (
         <AskFirst
-          title="Fatura iptal edilsin mi?"
-          description={`${asking.invoice.number ?? ""} listede "İptal" yazısıyla kalır. Kayıt, borç ve alınan ödeme değişmez; fatura doğru alıcıya yeniden kesilebilir.${
+          title={
+            isReturn(asking.invoice)
+              ? "İade faturası iptal edilsin mi?"
+              : "Fatura iptal edilsin mi?"
+          }
+          description={`${asking.invoice.number ?? ""} listede "İptal" yazısıyla kalır. ${
+            isReturn(asking.invoice)
+              ? "İade edilen fatura yeniden geçerli olur."
+              : "Kayıt, borç ve alınan ödeme değişmez; fatura doğru alıcıya yeniden kesilebilir."
+          }${
             (asking.invoice.e_document_number ?? "") === ""
               ? ""
               : ` ${asking.invoice.e_document_number ?? ""} numaralı e-belge burada iptal edilmez, kesildiği yerde ayrıca iptal edin.`
           }`}
-          confirmLabel="Faturayı iptal et"
+          confirmLabel={
+            isReturn(asking.invoice) ? "İadeyi iptal et" : "Faturayı iptal et"
+          }
           onClose={() => setAsking(null)}
           onConfirm={async () => {
             await call("billing.invoice.cancel", { invoice: id });
-            toast.success("Fatura iptal edildi.");
+            toast.success(
+              isReturn(asking.invoice)
+                ? "İade faturası iptal edildi."
+                : "Fatura iptal edildi."
+            );
             done();
           }}
         />

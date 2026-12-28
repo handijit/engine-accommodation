@@ -255,7 +255,9 @@ describe("a booking that is given up", () => {
       fee: tl(3_000),
       ...more,
     });
-    expect(house.refusal("bookings.cancelWithFee", cancel({}))).toBe("INVALID");
+    expect(house.refusal("bookings.cancelWithFee", cancel({ fee: -1 }))).toBe(
+      "INVALID"
+    );
     house.call("bookings.cancelWithFee", cancel({ reason: "Planı değişti" }));
     const folio = folioOf(house, near);
     expect(folio).toMatchObject({ charged: tl(3_000), left: -tl(1_000) });
@@ -307,7 +309,7 @@ describe("a booking that is given up", () => {
       },
     ]);
     expect(house.issue("folio.close", { folio: folio.id }).message).toContain(
-      "önce tahsil edin"
+      "tahsil edin ya da borç yazın"
     );
   });
 });

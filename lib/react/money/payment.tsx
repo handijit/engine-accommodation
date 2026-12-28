@@ -1,4 +1,4 @@
-import { formatDay, ProgramRefusalError } from "@handijitcom/app-kit";
+import { formatDay } from "@handijitcom/app-kit";
 import {
   PatternState,
   WriteButton,
@@ -55,16 +55,13 @@ const PaymentDialog = ({
     return (
       <ReverseMovementDialog
         movement={{ ...payment, undo: payment.undo }}
+        isReasonRequired={false}
         port={{
           takeBack: async (id, { reason }) => {
-            if (reason === null)
-              throw new ProgramRefusalError({
-                ok: false,
-                code: "INVALID",
-                message: "Nedenini yazın.",
-                fields: [{ field: "reason", message: "Nedenini yazın." }],
-              });
-            await call("billing.collect.reverse", { movement: id, reason });
+            await call("billing.collect.reverse", {
+              movement: id,
+              reason: reason ?? "",
+            });
           },
         }}
         onClose={onClose}

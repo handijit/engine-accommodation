@@ -67,6 +67,8 @@ type BookingRoom = BookingRoomRow & {
   readonly overbookReason: string;
   /** Its check-out can be taken back. */
   readonly canReturn: boolean;
+  /** Its check-in was today and can be taken back. */
+  readonly canUndoEntry: boolean;
   readonly guests: readonly Sleeper[];
 };
 type BookingDetail = {

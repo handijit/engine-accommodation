@@ -36,6 +36,8 @@ type TabOf<Row> = {
   readonly isClosed?: (row: Row, key: string) => boolean;
   readonly onOpen?: (row: Row) => void;
   readonly hint?: string;
+  /** What stands over the rows (what is in the till). */
+  readonly above?: ReactElement;
   /** What is done with several rows at once: rows are then ticked, and these stand over them. */
   readonly bulk?: readonly {
     readonly label: string;
@@ -206,6 +208,7 @@ const TabbedList = ({
       onClearFilter={() => setSearch("")}
       empty={current.empty}
     >
+      {current.above}
       {current.body === undefined ? (
         <RecordTable<AnyRow>
           key={current.id}

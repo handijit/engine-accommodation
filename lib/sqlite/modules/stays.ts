@@ -13,6 +13,7 @@ import {
   OCCUPANT,
   omit,
   nightChoices,
+  roomConflicts,
   usualNight,
 } from "@handijitcom/engine-accommodation";
 import type {
@@ -390,6 +391,81 @@ const staysModule = (
         )
       : [];
   };
+  /** Who is in a room, by their name; null when it is empty or theirs. */
+  const whoIsIn = (room: string, except: string): string | null =>
+    (
+      data.db
+        .prepare(
+          `SELECT g.first_name || ' ' || g.last_name AS name FROM accommodation_stay s
+           JOIN accommodation_stay_guest g ON g.stay_id = s.id AND g.deleted_at IS NULL
+           WHERE s.room_id = ? AND s.left_on IS NULL AND s.deleted_at IS NULL AND s.booking_room_id <> ?
+           ORDER BY g.is_primary DESC, g.created_at LIMIT 1`
+        )
+        .get(room, except) as { name: string } | undefined
+    )?.name ?? null;
+  /** Refuses a room somebody has not left yet, even one who leaves today. */
+  const refuseOccupied = (room: string, except: string): void => {
+    const name = whoIsIn(room, except);
+    if (name === null) return;
+    const { code } = data.db
+      .prepare("SELECT code FROM accommodation_room WHERE id = ?")
+      .get(room) as { code: string };
+    throw accommodationError(
+      "CONFLICT",
+      `${code} odasında ${name} var; önce çıkışını yapın.`,
+      "room",
+      { reason: "roomOccupied" }
+    );
+  };
+  /** Those of the guests who are in another room too, by their number: "Ayşe Yılmaz, 308". */
+  const elsewhere = (
+    given: readonly GuestInput[],
+    bookingRoom: string
+  ): readonly string[] =>
+    given.flatMap(({ firstName, idNo, isWithParent, lastName }) => {
+      if (isWithParent || idNo === "") return [];
+      const found = data.db
+        .prepare(
+          `SELECT m.code AS code FROM accommodation_stay s
+           JOIN accommodation_stay_guest g ON g.stay_id = s.id AND g.deleted_at IS NULL
+           JOIN accommodation_room m ON m.id = s.room_id
+           WHERE s.left_on IS NULL AND s.deleted_at IS NULL AND s.booking_room_id <> ? AND g.id_no = ? LIMIT 1`
+        )
+        .get(bookingRoom, idNo) as { code: string } | undefined;
+      return found === undefined
+        ? []
+        : [`${firstName} ${lastName}, ${found.code}`];
+    });
+  /** A check-in of today that can be taken back; refused when it cannot. */
+  const needEntry = (bookingRoom: string) => {
+    const row = bookings.needRoom(bookingRoom);
+    const all = stays.list({
+      where: "booking_room_id = ?",
+      params: [bookingRoom],
+    }) as StayRow[];
+    const [stay] = all;
+    if (
+      row.status !== "in_house" ||
+      stay === undefined ||
+      stay.entered_on !== clock.today()
+    )
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Yalnız bugün yapılan giriş geri alınır."
+      );
+    if (all.length > 1)
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Misafir başka odaya geçmiş; giriş geri alınmaz."
+      );
+    // They came for the night before, and that day's report says so.
+    if (days.isClosed(row.arrival_on))
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Misafirin ilk gecesi kapatılmış; giriş geri alınmaz, çıkış yapın."
+      );
+    return { row, stay };
+  };
   /** The rooms free for the nights a guest enters for, and what those nights come to. */
   const offerOf = (row: BookingRoomRow, choice: NightChoice) => {
     const { arrivalOn, departureOn } = choice;
@@ -404,7 +480,9 @@ const staysModule = (
     const room =
       row.room_id !== null && rooms.includes(row.room_id)
         ? row.room_id
-        : (rooms[0] ?? null);
+        : (rooms.find((one) => whoIsIn(one, row.id) === null) ??
+          rooms[0] ??
+          null);
     try {
       const { total } = bookings.planChange(row, {
         ...bookings.requestOf(row),
@@ -475,6 +553,19 @@ const staysModule = (
                   ].map((room) => [room, keeping.stateOf(room)])
                 )
               : {},
+            /** Who has not left a room yet, by the room. */
+            occupants: Object.fromEntries(
+              [
+                ...new Set([
+                  ...free,
+                  ...offers.flatMap(({ rooms }) => rooms),
+                  ...(row.room_id === null ? [] : [row.room_id]),
+                ]),
+              ].flatMap((room) => {
+                const name = whoIsIn(room, row.id);
+                return name === null ? [] : [[room, name]];
+              })
+            ),
             people:
               row.adults +
               (JSON.parse(row.child_ages_json) as unknown[]).length,
@@ -533,6 +624,7 @@ const staysModule = (
                 : "Çıkış günü geçmiş; önce tarihleri değiştirin.",
               "bookingRoom"
             );
+          refuseOccupied(room, row.id);
           refuseCrowd(row, given.length);
           refuseUnknown(given, (index) => `guests.${String(index)}.`);
           const patch = bookings.planChange(row, {
@@ -567,7 +659,39 @@ const staysModule = (
           // Who comes later than their first night pays the nights that were kept for them.
           folios.postNights(bookings.needRoom(row.id));
           bookings.settle(row.booking_id);
-          return { stay };
+          return { stay, elsewhere: elsewhere(given, row.id) };
+        },
+      }),
+      // Pressed for the wrong guest or the wrong room: they never came in. Extras written on the
+      // account since stay on it, for the booking is still there.
+      "stays.checkIn.reverse": operation({
+        input: z.object({ bookingRoom: id }),
+        write: true,
+        run: ({ bookingRoom }) => {
+          const { row, stay } = needEntry(bookingRoom);
+          let wasTold = false;
+          for (const guest of guestsOf(stay.id)) {
+            const guestId = guest["id"] as string;
+            for (const told of notices.list({
+              where: "stay_guest_id = ?",
+              params: [guestId],
+            })) {
+              wasTold ||= told["status"] !== "pending";
+              notices.remove(told["id"] as string, told["version"] as number);
+            }
+            guests.remove(guestId, guest["version"] as number);
+          }
+          stays.remove(stay.id, stay.version);
+          folios.unpostNights(row);
+          bookings.updateRoom(bookings.needRoom(row.id), {
+            ...bookings.beforeEntry(row),
+            status: "active",
+          });
+          bookings.settle(row.booking_id);
+          return {
+            /** The police were told of them already: what was entered there is taken back by hand. */
+            wasTold,
+          };
         },
       }),
       "stays.addGuest": operation({
@@ -586,6 +710,52 @@ const staysModule = (
           });
           notice(added, "check_in");
           return { id: added };
+        },
+      }),
+      // Where a guest can move: the rooms free for the nights left, those that take them first.
+      "stays.moveRoom.read": operation({
+        input: z.object({ stay: id }),
+        run: ({ stay }) => {
+          const open = needOpen(stay);
+          const row = bookings.needRoom(open.booking_room_id);
+          const ahead = aheadOf(row);
+          if (ahead.departureOn <= ahead.arrivalOn) return [];
+          const plan = house.planOf(ahead);
+          const people =
+            row.adults + (JSON.parse(row.child_ages_json) as unknown[]).length;
+          return (
+            data.db
+              .prepare(
+                `SELECT m.id AS id, ${roomTitle("m")} AS title, m.room_type_id AS type, y.name AS type_name,
+                   y.max_adults + y.max_children AS most
+                 FROM accommodation_room m JOIN accommodation_room_type y ON y.id = m.room_type_id
+                 WHERE m.deleted_at IS NULL AND m.sellable = 1 ORDER BY m.code_key`
+              )
+              .all() as {
+              id: string;
+              title: string;
+              type: string;
+              type_name: string;
+              most: number;
+            }[]
+          )
+            .filter(
+              (room) =>
+                room.id !== open.room_id &&
+                roomConflicts(room.id, ahead, plan).length === 0 &&
+                whoIsIn(room.id, row.id) === null
+            )
+            .map(({ most, type, ...room }) => ({
+              ...room,
+              isSameType: type === row.room_type_id,
+              isSmall: most < people,
+              state: keeping.isOn() ? keeping.stateOf(room.id) : "clean",
+            }))
+            .sort(
+              (one, other) =>
+                Number(one.isSmall) - Number(other.isSmall) ||
+                Number(other.isSameType) - Number(one.isSameType)
+            );
         },
       }),
       "stays.moveRoom": operation({
@@ -612,6 +782,7 @@ const staysModule = (
               "Çıkış günü gelmiş; önce çıkış tarihini uzatın.",
               "room"
             );
+          refuseOccupied(room, row.id);
           const patch = bookings.planChange(row, {
             ...bookings.requestOf(row),
             room,
@@ -714,11 +885,13 @@ const staysModule = (
             )
             .max(20)
             .default([]),
+          /** What is not paid now stays as the guest's debt. */
+          asDebt: z.boolean().default(false),
           /** The guest's account closes with the booking, its invoice drafted. */
           withInvoice: z.boolean().default(false),
         }),
         write: true,
-        run: ({ stays: left, payments: given, withInvoice }) => {
+        run: ({ stays: left, payments: given, withInvoice, asDebt }) => {
           for (const stay of left) {
             const open = needOpen(stay);
             stays.update(open.id, open.version, {
@@ -749,15 +922,16 @@ const staysModule = (
               ({ kind, status }) => kind === "guest" && status === "open"
             );
           const isOver = !isLeft("active");
-          const owing = own.find((folio) =>
-            isOver ? balanceOf(folio) !== 0 : balanceOf(folio) > 0
-          );
+          const owing = own.find((folio) => {
+            const balance = balanceOf(folio);
+            return balance > 0 ? !asDebt : isOver && balance < 0;
+          });
           if (owing !== undefined) {
             const balance = balanceOf(owing);
             throw accommodationError(
               "BLOCKED",
               balance > 0
-                ? `Hesapta ${money(balance)} kalan var; tahsil edilmeden çıkış yapılmaz.`
+                ? `Hesapta ${money(balance)} kalan var; tahsil edin ya da borç yazın.`
                 : `Misafire ${money(-balance)} iade edilecek; önce hesabından iade edin.`,
               undefined,
               { reason: "openBalance", folio: owing.id, balance }
@@ -767,7 +941,7 @@ const staysModule = (
           return {
             papers,
             invoices: own.flatMap(({ id: folio }) => {
-              folios.close(folio, null);
+              folios.close(folio, { asDebt, dueOn: null });
               const drafted = withInvoice ? invoicing.draft(folio) : null;
               return drafted === null ? [] : [drafted];
             }),

@@ -1,3 +1,4 @@
+import { addDays } from "@handijitcom/date";
 import {
   accommodationError,
   EXTRA,
@@ -162,10 +163,11 @@ const folioModule = (
             folio: shown(row),
             /** What the rooms will still write on it. */
             coming: row.status === "open" ? folios.coming(row) : 0,
+            // What the payer owes elsewhere: money too much on this one is not taken off it.
             previous: Math.max(
               0,
               services.party.ledger.accountSummary(row.account_id as never)
-                .balance - Math.max(0, payments.leftOf(row))
+                .balance - payments.leftOf(row)
             ),
             lines: folios.linesOf(folio).map((line) => ({
               ...omit(line, "folio_id", "version", "updated_at", "deleted_at"),
@@ -255,7 +257,7 @@ const folioModule = (
             );
           const unitPrice =
             line.unitPrice ??
-            (card === null ? 0 : (card["sale_price"] as number) * 100);
+            (card === null ? 0 : (card["sale_price"] as number));
           if (unitPrice === 0)
             throw accommodationError("INVALID", "Fiyatını yazın.", "unitPrice");
           return folios.postExtra(target, {
@@ -337,11 +339,23 @@ const folioModule = (
         input: z.object({
           folio: id,
           withInvoice: z.boolean().default(true),
-          dueOn: day.nullable().default(null),
+          /** The day a company pays in; null: none, left out: the house's own days. */
+          dueOn: day.nullable().optional(),
+          /** What the guest still owes stays as their debt. */
+          asDebt: z.boolean().default(false),
         }),
         write: true,
-        run: ({ folio, withInvoice, dueOn }) => {
-          folios.close(folio, dueOn);
+        run: ({ folio, withInvoice, dueOn, asDebt }) => {
+          folios.close(folio, {
+            asDebt,
+            dueOn:
+              dueOn === undefined
+                ? addDays(
+                    clock.today(),
+                    world.setting<number>("folio.companyDueDays")
+                  )
+                : dueOn,
+          });
           return {
             invoice:
               withInvoice && invoicing.liveOf(folio).length === 0

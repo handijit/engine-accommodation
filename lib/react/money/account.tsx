@@ -81,6 +81,12 @@ const isMovable = ({ about, isStanding }: AccountLine): boolean =>
 const isCorrectable = ({ about, isStanding }: AccountLine): boolean =>
   isStanding && about !== "money" && about !== "lodging_tax";
 
+/** Money taken or given back: put right by taking its receipt back. */
+const isMoney = (
+  line: AccountLine
+): line is AccountLine & { readonly source_id: string } =>
+  line.isStanding && line.about === "money" && line.source_id !== null;
+
 /** Hesap: what was written, what was paid, and what is left of it. */
 const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print, term } = useEngine();
@@ -252,7 +258,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                 <>
                   {detail.previous > 0 && (
                     <Alert tone="info">
-                      {`${row.party_name} bu hesaptan başka ${moneyText(detail.previous) ?? ""} borçlu.`}
+                      {`${row.party_name}: öbür hesaplarında ${moneyText(detail.previous) ?? ""} borcu var.`}
                     </Alert>
                   )}
                   <ContentCard title="Durum">
@@ -540,7 +546,7 @@ const LinesCard = ({
             render: (line) =>
               line.about === "money" ? moneyText(-line.amount) : "",
           },
-          ...(isClosed
+          ...(isClosed && !lines.some(isMoney)
             ? []
             : [
                 {
@@ -549,13 +555,19 @@ const LinesCard = ({
                   isAlwaysVisible: true,
                   isPrintHidden: true,
                   render: (line: AccountLine) =>
-                    isCorrectable(line) ? (
+                    isMoney(line) || (!isClosed && isCorrectable(line)) ? (
                       <WriteButton
                         type="button"
                         variant={UIVariant.SECONDARY}
                         size={UISize.XSMALL}
                         aria-label={`${line.description}: Düzelt`}
-                        onClick={() => onDialog({ kind: "correct", line })}
+                        onClick={() =>
+                          onDialog(
+                            isMoney(line)
+                              ? { kind: "payment", movement: line.source_id }
+                              : { kind: "correct", line }
+                          )
+                        }
                       >
                         Düzelt
                       </WriteButton>

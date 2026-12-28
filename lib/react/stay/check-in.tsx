@@ -47,6 +47,8 @@ type CheckIn = {
   readonly rooms: readonly { readonly id: string; readonly title: string }[];
   /** How each room stands, by its id; none where rooms are not kept here. */
   readonly states: Readonly<Record<string, RoomState>>;
+  /** Who has not left a room yet, by its id. */
+  readonly occupants: Readonly<Record<string, string>>;
   /** The nights the guest may enter for, the rooms free for each and what it comes to. */
   readonly nights: readonly {
     readonly night: Night;
@@ -81,19 +83,30 @@ const CheckInForm = ({
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const { bookingRoom: row, guest, last, people, states } = read;
-  /** " · Kirli" beside a room that is not ready. */
+  /** " · Kirli" beside a room that is not ready, or who has not left it. */
   const stateOf = (id: string | null): string => {
+    const name = read.occupants[id ?? ""];
+    if (name !== undefined) return ` · ${name} içeride`;
     const state = states[id ?? ""] ?? "clean";
     return state === "clean" ? "" : ` · ${String(labelIn(ROOM_STATES, state))}`;
+  };
+  /** How long a room keeps the guest waiting: not at all, for its cleaning, for who is in. */
+  const waitOf = (id: string): number =>
+    read.occupants[id] !== undefined ? 2 : stateOf(id) === "" ? 0 : 1;
+  const insider = (id: string | null): string | undefined =>
+    id === null ? undefined : read.occupants[id];
+  const occupied = (id: string | null): string | null => {
+    const name = insider(id);
+    return name === undefined
+      ? null
+      : `Bu odada ${name} var; önce çıkışını yapın.`;
   };
   /** The rooms free for a night, the ready ones first. */
   const roomsFor = (night: Night | null) =>
     [
       ...(read.nights.find((each) => each.night === night)?.rooms ??
         read.rooms),
-    ].sort(
-      (a, b) => Number(stateOf(a.id) !== "") - Number(stateOf(b.id) !== "")
-    );
+    ].sort((a, b) => waitOf(a.id) - waitOf(b.id));
   const roomFor = (night: Night | null, kept: string | null): string | null => {
     const free = roomsFor(night);
     return kept !== null &&
@@ -130,7 +143,11 @@ const CheckInForm = ({
   const validate = (): string | null => {
     const found = {
       ...(typeof chosen?.why === "string" ? { night: chosen.why } : {}),
-      ...(room === null ? { room: "Odayı seçin." } : {}),
+      ...(room === null
+        ? { room: "Odayı seçin." }
+        : occupied(room) === null
+          ? {}
+          : { room: occupied(room) as string }),
       ...Object.fromEntries(
         persons.flatMap((person, at) =>
           identityIssues(person).map(({ field, message }) => [
@@ -156,15 +173,23 @@ const CheckInForm = ({
   };
   const save = async (): Promise<void> => {
     try {
-      await call("stays.checkIn", {
-        bookingRoom: row.id,
-        room,
-        night,
-        guests: persons.map(guestInput),
-      });
-      toast.success("Giriş yapıldı.", {
-        description: "Kimlik bildirimi bekleyenlere eklendi.",
-      });
+      const { elsewhere } = await call<{ elsewhere: readonly string[] }>(
+        "stays.checkIn",
+        {
+          bookingRoom: row.id,
+          room,
+          night,
+          guests: persons.map(guestInput),
+        }
+      );
+      if (elsewhere.length === 0)
+        toast.success("Giriş yapıldı.", {
+          description: "Kimlik bildirimi bekleyenlere eklendi.",
+        });
+      else
+        toast.warning("Giriş yapıldı; aynı kimlik başka odada da var.", {
+          description: `${elsewhere.join("; ")}. Yanlışsa Odalar sekmesinden girişi geri alın.`,
+        });
       navigation.replace({ view: "booking", id: row.booking });
     } catch (cause) {
       setErrors(refusedFields(cause) ?? {});
@@ -249,7 +274,7 @@ const CheckInForm = ({
             isRequired
             options={options}
             value={room}
-            error={errors["room"]}
+            error={errors["room"] ?? occupied(room) ?? undefined}
             hint={
               options.length === 0
                 ? "Bu tipten boş oda yok; rezervasyondan başka tipten oda verin."
@@ -261,7 +286,7 @@ const CheckInForm = ({
             }}
           />
         </FormGridItem>
-        {stateOf(room) !== "" && (
+        {insider(room) === undefined && stateOf(room) !== "" && (
           <FormGridItem span={12}>
             <Alert tone="warning">
               Bu oda henüz hazır değil; temizlendikten sonra verin ya da başka

@@ -176,7 +176,7 @@ const ACCOMMODATION_SAMPLE: SampleScript<SampleExtra> = (
       ? null
       : add("pricing.extra", {
           name: description,
-          sale_price: price * 100,
+          sale_price: price * 10_000,
           vat_rate: vatRate,
         }).id
   );

@@ -33,6 +33,11 @@ type Payments = {
     how: "cash" | "wire_transfer",
     reason: string
   ) => Paper;
+  /**
+   * Gives a booking's money back today from the till or the bank it came into, the newest first.
+   * Answers the receipts.
+   */
+  readonly giveBack: (booking: string, reason: string) => readonly Paper[];
   /** Pays a card what we owe it. */
   readonly pay: (
     guest: string,
@@ -101,6 +106,35 @@ const createPayments = (
     source_type: MOVEMENT,
     source_id: movement,
   });
+  /** Money out of an account of a booking, by the till or the bank named. */
+  const giveFrom = (
+    folio: FolioRow,
+    amount: number,
+    how: "cash" | "wire_transfer",
+    { cashAccount, why }: { readonly cashAccount: string; readonly why: string }
+  ): Paper => {
+    const { cash } = ledger.pay({
+      accountId: folio.account_id as AccountId,
+      date: clock.today(),
+      amount: amount as Kurus,
+      cashAccountId: cashAccount as never,
+      method: how,
+      description: [`${folio.code} iadesi`, why].filter(Boolean).join(": "),
+      allocate: "oldest",
+    });
+    folios.write(folio.id, [
+      {
+        kind: "refund",
+        about: "money",
+        description: `İade, ${PAID_WITH[how]}`,
+        amount,
+        source_type: MOVEMENT,
+        source_id: cash.sourceId,
+        reason: why,
+      },
+    ]);
+    return paperOf(cash.sourceId);
+  };
   const needGuest = (guest: string): void => {
     if (record(GUEST.id).get(guest) === null)
       throw accommodationError("NOT_FOUND", "Misafir bulunamadı.", "guest");
@@ -158,14 +192,15 @@ const createPayments = (
         }).cash.sourceId;
         ledger.settle(accountId);
       }
-      if (isOpen)
-        folios.write(id, [
+      if (isOpen || folio.kind === "guest")
+        folios.writeMoney(
+          id,
           paymentLine(
             movement,
             amount,
             `${debt === undefined ? "Kapora" : "Tahsilat"}, ${PAID_WITH[how]}`
-          ),
-        ]);
+          )
+        );
       return paperOf(movement);
     },
     collectFrom: (guest, amount, how) => {
@@ -189,14 +224,15 @@ const createPayments = (
           amount: part as Kurus,
         })),
       });
-      // An account still open shows what was paid of it.
+      // An account still open shows what was paid of it; a guest's closed one with a debt does too.
       for (const { movement, part } of parts) {
         if (movement.sourceType !== FOLIO) continue;
         const folio = folios.need(movement.sourceId as string);
-        if (folio.status === "open")
-          folios.write(folio.id, [
-            paymentLine(cash.sourceId, part, `Tahsilat, ${PAID_WITH[how]}`),
-          ]);
+        if (folio.status === "open" || folio.kind === "guest")
+          folios.writeMoney(
+            folio.id,
+            paymentLine(cash.sourceId, part, `Tahsilat, ${PAID_WITH[how]}`)
+          );
       }
       return paperOf(cash.sourceId);
     },
@@ -211,28 +247,38 @@ const createPayments = (
             : "Bu hesapta fazla ödeme yok.",
           "amount"
         );
-      const { cash } = ledger.pay({
-        accountId: folio.account_id as AccountId,
-        date: clock.today(),
-        amount: amount as Kurus,
-        cashAccountId: treasury.accountFor({ method: how }).id,
-        method: how,
-        description: `${folio.code} iadesi: ${reason}`,
-        allocate: "oldest",
+      return giveFrom(folio, amount, how, {
+        cashAccount: treasury.accountFor({ method: how }).id,
+        why: reason,
       });
-      folios.write(id, [
-        {
-          kind: "refund",
-          about: "money",
-          description: `İade, ${PAID_WITH[how]}`,
-          amount,
-          source_type: MOVEMENT,
-          source_id: cash.sourceId,
-          reason,
-        },
-      ]);
-      return paperOf(cash.sourceId);
     },
+    giveBack: (booking, why) =>
+      folios.ofBooking(booking).flatMap((folio) => {
+        let left = folio.status === "open" ? -balanceOf(folio) : 0;
+        return folios
+          .standing(folio.id)
+          .filter(({ about, amount }) => about === "money" && amount < 0)
+          .reverse()
+          .flatMap((line) => {
+            const part = Math.min(left, -line.amount);
+            if (part <= 0) return [];
+            left -= part;
+            const { accountId, method } = treasury.getMovement(
+              line.source_id as MovementId
+            );
+            // What a card paid goes back from the bank: no till holds it.
+            const how = method === "cash" ? "cash" : "wire_transfer";
+            return [
+              giveFrom(folio, part, how, {
+                cashAccount:
+                  method === "card"
+                    ? treasury.accountFor({ method: how }).id
+                    : accountId,
+                why,
+              }),
+            ];
+          });
+      }),
     pay: (guest, amount, how, note) => {
       needGuest(guest);
       const owed = -ledger.accountSummary(guest as AccountId).balance;
@@ -258,26 +304,34 @@ const createPayments = (
     },
     closedOf: (movement) => {
       const closed = shownOf(movement)
-        .map(({ folio_id: folio }) => folios.need(folio))
-        .find(({ status }) => status === "closed");
+        .map(({ amount, folio_id: folio }) => ({
+          ...folios.need(folio),
+          isRefund: amount > 0,
+        }))
+        // What a guest paid becomes their debt again; a refund would leave them paid too much.
+        .find(
+          ({ isRefund, kind, status }) =>
+            status === "closed" && (kind !== "guest" || isRefund)
+        );
       return closed?.code ?? null;
     },
     reverse: (movement, reason) => {
       const shown = shownOf(movement);
-      const back = treasury.takeBack(movement as MovementId, { reason });
+      const back = treasury.takeBack(movement as MovementId, {
+        // The package asks for one; nobody has to write it.
+        reason: reason === "" ? "Geri alındı" : reason,
+      });
       for (const line of shown)
-        folios.write(line.folio_id, [
-          {
-            kind: line.kind,
-            about: "money",
-            description: `${line.description} (geri alındı)`,
-            amount: -line.amount,
-            source_type: MOVEMENT,
-            source_id: movement,
-            reverses_id: line.id,
-            reason,
-          },
-        ]);
+        folios.writeMoney(line.folio_id, {
+          kind: line.kind,
+          about: "money",
+          description: `${line.description} (geri alındı)`,
+          amount: -line.amount,
+          source_type: MOVEMENT,
+          source_id: movement,
+          reverses_id: line.id,
+          reason,
+        });
       // Money of a closed day goes back with a receipt of its own.
       for (const row of back)
         if (row.number !== null)

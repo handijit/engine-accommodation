@@ -1,5 +1,8 @@
 import type { Kurus } from "@handijitcom/decimal";
-import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import {
+  isCommercialDocumentError,
+  SALES_INVOICE_TYPES,
+} from "@handijitcom/domain-commercial-document";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
 import type {
@@ -155,6 +158,26 @@ const billingModule = (
     return document;
   };
 
+  /** Makes a return; one of an invoice that was given back whole names the returns there are. */
+  const whatIsLeft = <Made>(invoice: string, make: () => Made): Made => {
+    try {
+      return make();
+    } catch (error) {
+      if (
+        isCommercialDocumentError(error) &&
+        error.details["reason"] === "NOTHING_REMAINING"
+      )
+        throw accommodationError(
+          "CONFLICT",
+          `Bu faturanın tamamı iade edilmiş: ${invoices
+            .related(invoice)
+            .map(({ number }) => number)
+            .join(", ")}. Yanlışsa önce o iadeyi iptal edin.`
+        );
+      throw error;
+    }
+  };
+
   /** An account's invoice while it is a draft; a return says what its invoice said. */
   const hasOpenVat = ({ finalizedAt, type }: CommercialDocument): boolean =>
     type === SALES_INVOICE && finalizedAt === null;
@@ -307,19 +330,39 @@ const billingModule = (
           amount,
           method: wayOut,
           note: z.string().trim().max(200).default(""),
+          /** The day of the receipt; left out: today. */
+          date: day.optional(),
         }),
         write: true,
-        run: ({ kind, category, amount: sum, method: how, note }) => {
+        run: ({ kind, category, amount: sum, method: how, note, date }) => {
+          if (date !== undefined && date > clock.today())
+            throw accommodationError(
+              "INVALID",
+              "İleri tarihli kayıt yazılmaz.",
+              "date"
+            );
           const { id: movement, number } = treasury.recordMovement({
             kind,
             accountId: treasury.accountFor({ method: how }).id,
             amount: sum as Kurus,
-            date: clock.today(),
+            date: date ?? clock.today(),
             method: how,
             categoryId: categoryOf(kind, category),
             description: note === "" ? category : `${category}: ${note}`,
           });
           return { id: movement, number };
+        },
+      }),
+      /** What is in the till and at the bank now. */
+      "billing.balances": operation({
+        input: nothing,
+        run: () => {
+          const all = treasury.balances().rows;
+          const of = (kind: string): number =>
+            all
+              .filter(({ account }) => account.kind === kind)
+              .reduce((sum, { balance }) => sum + balance, 0);
+          return { cash: of("cash"), bank: of("bank") };
         },
       }),
       /** Gelir-gider defteri: what came in and went out between two days, by its kind. */
@@ -392,10 +435,12 @@ const billingModule = (
               "WRONG_STATUS",
               "İade faturası yalnız kesilmiş satış faturasından hazırlanır."
             );
-          const document = invoices.returnDraft(invoice, {
-            date: clock.today(),
-            ...(lines === undefined ? {} : { lines: lines as never }),
-          });
+          const document = whatIsLeft(invoice, () =>
+            invoices.returnDraft(invoice, {
+              date: clock.today(),
+              ...(lines === undefined ? {} : { lines: lines as never }),
+            })
+          );
           return { id: document.id, version: document.version };
         },
       }),
@@ -453,17 +498,16 @@ const billingModule = (
           return { id: issued.id, number: issued.number };
         },
       }),
-      // The invoice alone is taken back (its number is never given again): the record, its debt and
+      // The invoice, or the return of one, alone is taken back (its number is never given again): the record, its debt and
       // the money taken for it stay as they are, and it can be invoiced again.
       "billing.invoice.cancel": operation({
         input: z.object({ invoice: id }),
         write: true,
         run: ({ invoice }) => {
-          const { finalizedAt, type } = needInvoice(invoice);
-          if (type !== SALES_INVOICE || finalizedAt === null)
+          if (needInvoice(invoice).finalizedAt === null)
             throw accommodationError(
               "WRONG_STATUS",
-              "Yalnız kesilmiş satış faturası iptal edilir."
+              "Yalnız kesilmiş fatura iptal edilir; taslağı silin."
             );
           const { number } = documents.cancel(invoice, {
             reason: "Yanlış kesildi",

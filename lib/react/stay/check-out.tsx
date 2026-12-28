@@ -10,8 +10,6 @@ import {
   Alert,
   Button,
   Checkbox,
-  ChipGroup,
-  Field,
   FormGrid,
   FormGridItem,
   toast,
@@ -19,11 +17,11 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import type { BookingRoom } from "../booking/types";
-import { METHOD_OF, moneyText, useLanding } from "../kit";
-import { usePaper } from "../money/collect";
+import { METHOD_OF, MoneyField, moneyText, useLanding } from "../kit";
+import { MethodField, usePaper } from "../money/collect";
 import type { Paper } from "../money/collect";
 import type { Route } from "../routes";
 
@@ -40,13 +38,11 @@ type Preview = {
     readonly left: number;
   }[];
 };
-type Way = PaymentMethod | "later";
-
-const WAYS: readonly { readonly value: Way; readonly label: string }[] = [
-  { value: "cash", label: "Nakit" },
-  { value: "card", label: "Kart" },
-  { value: "transfer", label: "Havale" },
-];
+type Owing = Preview["accounts"][number];
+/** One of the payments an account is paid with as its guest leaves. */
+type Part = { readonly amount: number | null; readonly method: PaymentMethod };
+/** Half in cash, half by card, a part by the bank: no more is asked for at once. */
+const MOST_PARTS = 3;
 
 /** Çıkış yap: the rooms that leave together, paid for as they do. */
 const CheckOutDialog = ({
@@ -69,7 +65,11 @@ const CheckOutDialog = ({
   const [picked, setPicked] = useState<readonly string[]>(
     rooms.map(({ id }) => id)
   );
-  const [ways, setWays] = useState<Readonly<Record<string, Way>>>({});
+  const [parts, setParts] = useState<Readonly<Record<string, readonly Part[]>>>(
+    {}
+  );
+  const [asDebt, setAsDebt] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [withInvoice, setWithInvoice] = useState(true);
   const stays = rooms
     .filter(({ id }) => picked.includes(id))
@@ -89,8 +89,29 @@ const CheckOutDialog = ({
   const owing = own.filter(({ left }) => left > 0);
   const over = seen?.isOver === true ? own.filter(({ left }) => left < 0) : [];
   // The last room pays as it leaves; one that leaves others behind may pay with them.
-  const wayOf = (id: string | null): Way =>
-    ways[id ?? ""] ?? (seen?.isLast === true ? "cash" : "later");
+  const isLast = seen?.isLast === true;
+  /** What is typed belongs to the rooms ticked and to what they owe. */
+  const keyOf = ({ id, left }: Owing): string =>
+    [id ?? "", left, stays.join()].join("~");
+  const partsOf = (account: Owing): readonly Part[] =>
+    parts[keyOf(account)] ?? [
+      { amount: isLast ? account.left : null, method: "cash" },
+    ];
+  const restOf = (account: Owing): number =>
+    partsOf(account).reduce(
+      (left, { amount }) => left - (amount ?? 0),
+      account.left
+    );
+  const change = (account: Owing, next: readonly Part[]): void => {
+    setParts({ ...parts, [keyOf(account)]: next });
+    setProblem(null);
+  };
+  const isPaying = owing.some((account) =>
+    partsOf(account).some(({ amount }) => (amount ?? 0) > 0)
+  );
+  const debt = isLast
+    ? owing.reduce((sum, account) => sum + Math.max(0, restOf(account)), 0)
+    : 0;
   const isEarly = rooms.some(
     ({ departure_on: day, id }) => picked.includes(id) && day > todayIso()
   );
@@ -104,11 +125,7 @@ const CheckOutDialog = ({
           ? `Oda ${rooms[0]?.room_title ?? ""} boşalır; çıkış için kimlik bildirimi beklemeye başlar.`
           : "Çıkan odaları işaretleyin; her biri boşalır ve çıkış için kimlik bildirimi beklemeye başlar."
       }
-      submitLabel={
-        owing.some(({ id }) => wayOf(id) !== "later")
-          ? "Tahsil et ve çıkış yap"
-          : "Çıkış yap"
-      }
+      submitLabel={isPaying ? "Tahsil et ve çıkış yap" : "Çıkış yap"}
       isSubmitting={save.isSaving}
       isSubmitDisabled={seen === null || over.length > 0}
       submitDisabledReason={
@@ -116,9 +133,16 @@ const CheckOutDialog = ({
           ? "Önce fazla ödemeyi iade edin."
           : "En az bir oda işaretleyin."
       }
-      isDirty={Object.keys(ways).length > 0}
-      error={save.error}
+      isDirty={Object.keys(parts).length > 0 || asDebt}
+      error={problem ?? save.error}
       onSubmit={async () => {
+        const wrong = owing.some((account) => restOf(account) < 0)
+          ? "Alınan tutar kalandan çok; tutarı düzeltin."
+          : debt > 0 && !asDebt
+            ? `Kalan ${moneyText(debt) ?? ""} için ödeme alın ya da “borç yaz”ı işaretleyin.`
+            : null;
+        setProblem(wrong);
+        if (wrong !== null) return;
         const isDone = await save.run(async () => {
           const { invoices, papers } = await call<{
             invoices: readonly { readonly id: string }[];
@@ -126,12 +150,14 @@ const CheckOutDialog = ({
           }>("stays.checkOut", {
             stays,
             withInvoice: seen?.isOver === true && withInvoice,
-            payments: owing.flatMap(({ id, left }) => {
-              const way = wayOf(id);
-              return way === "later"
-                ? []
-                : [{ folio: id, amount: left, method: METHOD_OF[way] }];
-            }),
+            asDebt: debt > 0 && asDebt,
+            payments: owing.flatMap((account) =>
+              partsOf(account).flatMap(({ amount, method }) =>
+                (amount ?? 0) > 0
+                  ? [{ folio: account.id, amount, method: METHOD_OF[method] }]
+                  : []
+              )
+            ),
           });
           const [invoice] = invoices;
           if (invoice === undefined) say("Çıkış yapıldı.", papers[0] ?? null);
@@ -175,30 +201,85 @@ const CheckOutDialog = ({
             </Alert>
           </FormGridItem>
         )}
-        {owing.map(({ id, left, title }) => (
-          <FormGridItem key={id ?? ""} span={12}>
-            <Field label={`${title}: ${moneyText(left) ?? ""} kalan`}>
-              {({ id: control }) => (
-                <ChipGroup<Way>
-                  id={control}
-                  label={`${title}: ödeme türü`}
-                  options={
-                    seen?.isLast === true
-                      ? [...WAYS]
-                      : [
-                          ...WAYS,
-                          { value: "later", label: "Son odayla ödenecek" },
-                        ]
-                  }
-                  value={wayOf(id)}
-                  onChange={(way) => {
-                    if (way !== null) setWays({ ...ways, [id ?? ""]: way });
-                  }}
-                />
-              )}
-            </Field>
+        {owing.map((account) => {
+          const own = partsOf(account);
+          const rest = restOf(account);
+          return (
+            <FormGridItem key={account.id ?? ""} span={12}>
+              <p>{`${account.title}: ${moneyText(account.left) ?? ""} kalan`}</p>
+              <FormGrid>
+                {own.map((part, at) => {
+                  const put = (patch: Partial<Part>): void => {
+                    change(
+                      account,
+                      own.map((each, place) =>
+                        place === at ? { ...each, ...patch } : each
+                      )
+                    );
+                  };
+                  return (
+                    <Fragment key={at}>
+                      <FormGridItem span={6}>
+                        <MoneyField
+                          label={
+                            at === 0 ? "Alınan" : `Alınan (${String(at + 1)})`
+                          }
+                          value={part.amount}
+                          error={
+                            rest < 0 && at === own.length - 1
+                              ? `Kalandan ${moneyText(-rest) ?? ""} fazla.`
+                              : undefined
+                          }
+                          {...(isLast
+                            ? {}
+                            : {
+                                hint: "Boş bırakırsanız son odayla ödenir.",
+                              })}
+                          onChange={(amount) => put({ amount })}
+                        />
+                      </FormGridItem>
+                      <FormGridItem span={6}>
+                        <MethodField
+                          value={part.method}
+                          onChange={(method) => put({ method })}
+                        />
+                      </FormGridItem>
+                    </Fragment>
+                  );
+                })}
+              </FormGrid>
+              {rest > 0 &&
+                own.length < MOST_PARTS &&
+                own.every(({ amount }) => (amount ?? 0) > 0) && (
+                  <Button
+                    type="button"
+                    variant={UIVariant.SECONDARY}
+                    size={UISize.SMALL}
+                    onClick={() =>
+                      change(account, [
+                        ...own,
+                        { amount: rest, method: "card" },
+                      ])
+                    }
+                  >
+                    Kalanı başka türle al
+                  </Button>
+                )}
+            </FormGridItem>
+          );
+        })}
+        {debt > 0 && (
+          <FormGridItem span={12}>
+            <Checkbox
+              label={`Kalan ${moneyText(debt) ?? ""} borç yaz`}
+              checked={asDebt}
+              onChange={(event) => {
+                setAsDebt(event.target.checked);
+                setProblem(null);
+              }}
+            />
           </FormGridItem>
-        ))}
+        )}
         {seen !== null && owing.length === 0 && over.length === 0 && (
           <FormGridItem span={12}>
             <p>Misafirin ödeyeceği bir şey kalmadı.</p>

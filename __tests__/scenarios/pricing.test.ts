@@ -227,7 +227,7 @@ describe("the price list", () => {
         (per) =>
           change("pricing.extra", first, {
             per,
-            sale_price: tl(200),
+            sale_price: 200 * 10_000,
             active: true,
           })["per"]
       )

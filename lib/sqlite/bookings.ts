@@ -120,6 +120,11 @@ type Bookings = {
   /** What a room would be after a change, checked and priced; writes nothing. */
   readonly planChange: (row: BookingRoomRow, request: RoomRequest) => Row;
   readonly updateRoom: (row: BookingRoomRow, patch: Row) => void;
+  /**
+   * The days, the nights and the price a room had before its guests came in: a check-in moves them
+   * when they come late. Empty when the room was changed since.
+   */
+  readonly beforeEntry: (row: BookingRoomRow) => Row;
   /** Writes what a booking's rooms add up to on the booking itself. */
   readonly settle: (booking: string, reason?: string) => void;
   /** Gives up the rooms still to come. */
@@ -128,6 +133,14 @@ type Bookings = {
     status: "cancelled" | "no_show",
     reason: string
   ) => void;
+  /**
+   * Takes back the end of a booking, or of the rooms named: those that ended with it come again.
+   * Answers the rooms whose number was given to somebody else meanwhile.
+   */
+  readonly reopen: (
+    booking: string,
+    bookingRoom: string | null
+  ) => readonly string[];
   readonly remove: (booking: string, version: number) => void;
 };
 
@@ -142,6 +155,18 @@ const spread = (nights: readonly string[], total: number): NightAmount[] => {
 };
 const sum = (nights: readonly NightAmount[]): number =>
   nights.reduce((total, { amount }) => total + amount, 0);
+
+/** What a price or an end says when nobody wrote why. */
+const AGREED_PRICE = "Anlaşılan tutar";
+const NO_REASON = "Belirtilmedi";
+
+/** What a check-in may change of a room beside its number. */
+const ENTRY_COLUMNS: ReadonlySet<string> = new Set([
+  "arrival_on",
+  "departure_on",
+  "nights_json",
+  "total",
+]);
 
 const LIVE = ["active", "in_house", "checked_out"];
 
@@ -358,7 +383,13 @@ const createBookings = (world: AccommodationWorld): Bookings => {
       total: sum(priced),
       price_manual: isManual,
       manual_reason:
-        manual?.reason ?? (isManual ? previous?.manual_reason : ""),
+        manual === null
+          ? isManual
+            ? previous?.manual_reason
+            : ""
+          : manual.reason === ""
+            ? AGREED_PRICE
+            : manual.reason,
       overbook_reason:
         overbookReason === ""
           ? (previous?.overbook_reason ?? "")
@@ -440,7 +471,7 @@ const createBookings = (world: AccommodationWorld): Bookings => {
         .at(-1),
       room_count: told.length,
       total: told.reduce((total, row) => total + row.total, 0),
-      cancel_reason: isEnded ? reason : "",
+      cancel_reason: isEnded ? reason || NO_REASON : "",
       cancelled_on: isEnded ? clock.today() : null,
     });
   };
@@ -468,6 +499,128 @@ const createBookings = (world: AccommodationWorld): Bookings => {
       );
     for (const row of open) rooms.update(row.id, row.version, { status });
     settle(booking, why);
+  };
+
+  type Ended = "cancelled" | "no_show";
+  /** The last step that gave a row its state: when it was, and the state before it. */
+  const turnOf = (
+    table: string,
+    rowId: string
+  ): {
+    readonly seq: number;
+    readonly from: string;
+    readonly changes: Readonly<Record<string, unknown>>;
+  } | null => {
+    const entry = data.journal
+      .read({ table, rowId, limit: Number.MAX_SAFE_INTEGER })
+      .findLast(
+        ({ op, changes }) => op === "update" && Object.hasOwn(changes, "status")
+      );
+    return entry === undefined
+      ? null
+      : {
+          seq: entry.seq,
+          changes: entry.changes,
+          from: (entry.changes["status"] as readonly string[])[0] as string,
+        };
+  };
+  /** The rooms that ended with their booking, not one given up before it. */
+  const endedWith = (
+    booking: string,
+    ended: readonly BookingRoomRow[]
+  ): readonly BookingRoomRow[] => {
+    const head = turnOf(ACCOMMODATION_TABLE.booking.name, booking);
+    const turns = ended
+      .map((row) => ({
+        row,
+        seq: turnOf(ACCOMMODATION_TABLE.booking_room.name, row.id)?.seq ?? 0,
+      }))
+      .sort((one, other) => other.seq - one.seq);
+    // They were written one after the other, the booking right after the last of them.
+    const together = turns.filter(
+      ({ seq }, at) => head !== null && seq === head.seq - at - 1
+    );
+    return (together.length === 0 ? turns : together).map(({ row }) => row);
+  };
+  const beforeEntry: Bookings["beforeEntry"] = (row) => {
+    const moved = Object.entries(
+      turnOf(ACCOMMODATION_TABLE.booking_room.name, row.id)?.changes ?? {}
+    ).filter(([column]) => ENTRY_COLUMNS.has(column)) as [
+      string,
+      readonly [string, string],
+    ][];
+    return moved.every(([column, [, now]]) => row[column] === now)
+      ? Object.fromEntries(moved.map(([column, [before]]) => [column, before]))
+      : {};
+  };
+  const reopen: Bookings["reopen"] = (booking, bookingRoom) => {
+    const head = need(booking);
+    const ended = rowsOf(booking).filter(({ status }) =>
+      (["cancelled", "no_show"] satisfies Ended[] as string[]).includes(status)
+    );
+    const isOver = head.status === "cancelled" || head.status === "no_show";
+    const rows =
+      bookingRoom !== null
+        ? ended.filter(({ id }) => id === bookingRoom)
+        : isOver
+          ? endedWith(booking, ended)
+          : [];
+    if (rows.length === 0)
+      throw accommodationError(
+        "WRONG_STATUS",
+        "Yalnız iptal edilen ya da “Gelmedi” yazılan rezervasyon geri alınır."
+      );
+    const today = clock.today();
+    const moved: string[] = [];
+    for (const row of rows) {
+      if (row.departure_on <= today)
+        throw accommodationError(
+          "WRONG_STATUS",
+          "Çıkış günü geçmiş; yeni rezervasyon yazın."
+        );
+      const ahead = {
+        arrivalOn: row.arrival_on < today ? today : row.arrival_on,
+        departureOn: row.departure_on,
+        except: row.id,
+      };
+      const plan = house.planOf(ahead);
+      const isTaken =
+        row.room_id !== null &&
+        (roomConflicts(row.room_id, ahead, plan).length > 0 ||
+          plan.rooms.find(({ id }) => id === row.room_id)?.isSellable !== true);
+      const type =
+        row.room_id === null || isTaken
+          ? row.room_type_id
+          : roomTypeOf(row.room_id, true);
+      if (
+        (isTaken && setting<string>("core.sellBy") === "room") ||
+        freeByNight(type, { ...ahead, contract: head.contract_id }, plan).some(
+          ({ free }) => free <= 0
+        )
+      )
+        throw accommodationError(
+          "CONFLICT",
+          `${typeOf(world, type)["name"] as string}: bu tarihlerde boş oda kalmadı; başka oda için yeni rezervasyon yazın.`,
+          undefined,
+          { reason: "soldOut" }
+        );
+      if (isTaken) moved.push(row.id);
+      rooms.update(row.id, row.version, {
+        status: "active",
+        ...(isTaken ? { room_id: null } : {}),
+      });
+    }
+    if (
+      isOver &&
+      turnOf(ACCOMMODATION_TABLE.booking.name, booking)?.from === "option"
+    )
+      heads.update(booking, head.version, {
+        status: "option",
+        cancel_reason: "",
+        cancelled_on: null,
+      });
+    settle(booking);
+    return moved;
   };
 
   return {
@@ -587,8 +740,10 @@ const createBookings = (world: AccommodationWorld): Bookings => {
     updateRoom: (row, patch) => {
       rooms.update(row.id, row.version, patch);
     },
+    beforeEntry,
     settle,
     end,
+    reopen,
     remove: (booking, version) => {
       for (const row of rowsOf(booking)) rooms.remove(row.id, row.version);
       heads.remove(booking, version);

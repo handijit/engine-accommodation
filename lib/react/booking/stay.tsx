@@ -22,6 +22,10 @@ type Asked = {
 };
 type Errors = Readonly<Record<string, string>>;
 
+/** The most that are written on one room, whatever it takes. */
+const MOST_ADULTS = 20;
+const MOST_CHILDREN = 10;
+
 const firstStay = ({
   arrivalOn = todayIso(),
   departureOn,
@@ -50,10 +54,20 @@ const stayIssues = (stay: StayDraft): Errors => ({
     : stay.departureOn <= stay.arrivalOn
       ? { departureOn: "Çıkış girişten sonra olmalı." }
       : {}),
-  ...((stay.adults ?? 0) < 1 ? { adults: "En az bir yetişkin yazın." } : {}),
+  ...((stay.adults ?? 0) < 1
+    ? { adults: "En az bir yetişkin yazın." }
+    : (stay.adults as number) > MOST_ADULTS
+      ? {
+          adults: `Hiçbir oda ${String(stay.adults)} kişi almaz; kişileri odalara bölün.`,
+        }
+      : {}),
   ...(agesOf(stay.ages) === null
     ? { childAges: "Yaşları 4, 9 gibi yazın; 17 yaşına kadar çocuktur." }
-    : {}),
+    : (agesOf(stay.ages) as number[]).length > MOST_CHILDREN
+      ? {
+          childAges: `Bir odaya en çok ${String(MOST_CHILDREN)} çocuk yazılır; kişileri odalara bölün.`,
+        }
+      : {}),
 });
 
 /** The stay as the data process is asked; null while it is not whole. */
@@ -78,13 +92,15 @@ const StayFields = ({
   readonly onChange: (patch: Partial<StayDraft>) => void;
 }): ReactElement => {
   const nights = nightCount(stay);
+  // Said as it is typed: the rooms and the price can not be shown for such a stay.
+  const wrong = { ...stayIssues(stay), ...errors };
   return (
     <>
       <FormGridItem span={6}>
         <DayField
           label="Giriş"
           value={stay.arrivalOn}
-          error={errors["arrivalOn"]}
+          error={wrong["arrivalOn"]}
           onChange={(day) => {
             const arrivalOn = day ?? "";
             // The stay keeps its length when only its beginning moves.
@@ -100,7 +116,7 @@ const StayFields = ({
         <DayField
           label={nights > 0 ? `Çıkış (${String(nights)} gece)` : "Çıkış"}
           value={stay.departureOn}
-          error={errors["departureOn"]}
+          error={wrong["departureOn"]}
           onChange={(day) => onChange({ departureOn: day ?? "" })}
         />
       </FormGridItem>
@@ -109,7 +125,7 @@ const StayFields = ({
           label="Yetişkin"
           isRequired
           value={stay.adults}
-          error={errors["adults"]}
+          error={wrong["adults"]}
           onChange={(adults) => onChange({ adults })}
         />
       </FormGridItem>
@@ -119,7 +135,7 @@ const StayFields = ({
           value={stay.ages}
           placeholder="4, 9"
           hint="Çocuk yoksa boş bırakın."
-          error={errors["childAges"]}
+          error={wrong["childAges"]}
           onChange={(ages) => onChange({ ages })}
         />
       </FormGridItem>

@@ -57,6 +57,7 @@ import {
   roomHas,
   searchIn,
 } from "../search";
+import type { Invoicing } from "../invoicing";
 import type { AccommodationWorld } from "../world";
 import { AGENCY_NAME, contractTitle } from "./agency";
 import { roomTitle } from "./rooms";
@@ -66,6 +67,30 @@ const stateSql = (alias: string, now: string): string =>
   `(CASE WHEN ${alias}.status = 'option' AND ${alias}.option_until < '${now}' THEN 'expired' ELSE ${alias}.status END)`;
 const nightsSql = (alias: string): string =>
   `CAST(julianday(${alias}.departure_on) - julianday(${alias}.arrival_on) AS INTEGER)`;
+/** The day a room's guests left: before the one agreed when they went early. */
+const leftOn = (alias: string): string =>
+  `(CASE WHEN ${alias}.status = 'checked_out' AND ${alias}.posted_until < ${alias}.departure_on
+    THEN ${alias}.posted_until ELSE ${alias}.departure_on END)`;
+/** What the nights stayed come to: those not stayed are not asked for. */
+const stayedTotal = (alias: string): string =>
+  `(CASE WHEN ${alias}.status = 'checked_out' AND ${alias}.posted_until < ${alias}.departure_on
+    THEN (SELECT COALESCE(SUM(json_extract(n.value, '$.amount')), 0) FROM json_each(${alias}.nights_json) n
+      WHERE json_extract(n.value, '$.on') < ${alias}.posted_until)
+    ELSE ${alias}.total END)`;
+/** One value of a booking that is over, from its rooms stayed in; its own while it is not. */
+const ofStayed = (value: string, own: string): string =>
+  `(CASE WHEN t.status = 'checked_out' THEN (SELECT ${value} FROM accommodation_booking_room s
+    WHERE s.booking_id = t.id AND s.deleted_at IS NULL AND s.status = 'checked_out') ELSE ${own} END)`;
+const HEAD_LEFT_ON = ofStayed(`MAX(${leftOn("s")})`, "t.departure_on");
+const daysTo = (end: string, alias: string): string =>
+  `CAST(julianday(${end}) - julianday(${alias}.arrival_on) AS INTEGER)`;
+/** The nights of a room as they are shown: those stayed once its guests have left. */
+const shownNights = (row: BookingRoomRow): NightAmount[] => {
+  const nights = JSON.parse(row.nights_json) as NightAmount[];
+  return row.status === "checked_out" && row.posted_until !== null
+    ? nights.filter(({ on }) => on < (row.posted_until as string))
+    : nights;
+};
 /** Whether a booking still to come has a room without its number. */
 const ROOM_MISSING = `EXISTS (SELECT 1 FROM accommodation_booking_room r WHERE r.booking_id = t.id
   AND r.deleted_at IS NULL AND r.status = 'active' AND r.room_id IS NULL)`;
@@ -113,14 +138,14 @@ const bookingRecord = (
     read: ({ id: booking }) => first.get(booking) as RecordServiceRow,
     select: () => `t.code AS code, t.contact_name AS contact_name,
       NULLIF(t.phone_e164, '') AS phone, NULLIF(t.email, '') AS email, t.account_id AS guest,
-      t.arrival_on AS arrival_on, t.departure_on AS departure_on, t.channel AS channel,
+      t.arrival_on AS arrival_on, ${HEAD_LEFT_ON} AS departure_on, t.channel AS channel,
       t.contract_id AS contract, (SELECT ${contractTitle("c")} FROM accommodation_agency_contract c
         ${AGENCY_NAME} WHERE c.id = t.contract_id) AS contract_title,
       (SELECT s.name FROM accommodation_channel s WHERE s.id = t.channel_id) AS channel_name,
       NULLIF(t.voucher_no, '') AS voucher_no, NULLIF(t.segment, '') AS segment,
       NULLIF(t.group_name, '') AS group_name, t.option_until AS option_until,
-      NULLIF(t.note, '') AS note, ${state()} AS state, ${nightsSql("t")} AS nights,
-      t.room_count AS room_count, t.total AS total, t.contact_name || ' · ' || t.code AS title,
+      NULLIF(t.note, '') AS note, ${state()} AS state, ${daysTo(HEAD_LEFT_ON, "t")} AS nights,
+      t.room_count AS room_count, ${ofStayed(`SUM(${stayedTotal("s")})`, "t.total")} AS total, t.contact_name || ' · ' || t.code AS title,
       NULLIF(t.cancel_reason, '') AS cancel_reason, t.cancelled_on AS cancelled_on,
       ${ROOM_MISSING} AS is_room_missing, ${OVERBOOKED} AS is_overbooked`,
     booleans: ["is_room_missing", "is_overbooked"],
@@ -168,10 +193,7 @@ const bookingRecord = (
             adults: value("adults"),
             childAges: [],
             board: value("board"),
-            manual:
-              price === null
-                ? null
-                : { total: price, reason: "Anlaşılan tutar" },
+            manual: price === null ? null : { total: price, reason: "" },
             overbookReason: "",
           },
         ]);
@@ -238,9 +260,9 @@ const bookingRoomRecord = ({ data }: AccommodationWorld): RecordService => {
     select: `t.booking_id AS booking, b.code AS code, b.contact_name AS contact_name,
       NULLIF(b.phone_e164, '') AS phone, t.room_id AS room, ${roomTitle("m")} AS room_title,
       t.room_type_id AS room_type, y.name AS type_name, t.arrival_on AS arrival_on,
-      t.departure_on AS departure_on, ${nightsSql("t")} AS nights, t.adults AS adults,
+      ${leftOn("t")} AS departure_on, ${daysTo(leftOn("t"), "t")} AS nights, t.adults AS adults,
       json_array_length(t.child_ages_json) AS children, t.board_code AS board, t.status AS state,
-      b.status = 'option' AS is_option, t.total AS total,
+      b.status = 'option' AS is_option, ${stayedTotal("t")} AS total,
       (SELECT s.id FROM accommodation_stay s WHERE s.booking_room_id = t.id AND s.left_on IS NULL
         AND s.deleted_at IS NULL) AS stay`,
     booleans: ["is_option"],
@@ -305,10 +327,12 @@ const bookingsModule = (
   bookings: Bookings,
   {
     folios,
+    invoicing,
     payments,
     returns,
   }: {
     readonly folios: Folios;
+    readonly invoicing: Invoicing;
     readonly payments: Payments;
     readonly returns: Returns;
   }
@@ -383,6 +407,16 @@ const bookingsModule = (
     ),
     paid: folios.ofBooking(booking).reduce((sum, folio) => sum + folio.paid, 0),
   });
+  /** Whether a room's one stay began today. */
+  const isEntryOfToday = (bookingRoom: string): boolean => {
+    const { many, since } = data.db
+      .prepare(
+        `SELECT COUNT(*) AS many, MIN(entered_on) AS since FROM accommodation_stay
+         WHERE booking_room_id = ? AND deleted_at IS NULL`
+      )
+      .get(bookingRoom) as { many: number; since: string };
+    return many === 1 && since === clock.today();
+  };
   const taxOf = (nights: readonly NightAmount[]): number =>
     withLodgingTax(
       nights,
@@ -451,20 +485,21 @@ const bookingsModule = (
               .filter(
                 ({ status }) => status !== "cancelled" && status !== "no_show"
               )
-              .reduce(
-                (sum, each) =>
-                  sum + taxOf(JSON.parse(each.nights_json) as NightAmount[]),
-                0
-              ),
+              .reduce((sum, each) => sum + taxOf(shownNights(each)), 0),
             rooms: bookings.rowsOf(booking).map((each) => ({
               ...(world.record(BOOKING_ROOM.id).get(each.id) as object),
               boardLabel: boardLabel(each.board_code),
               childAges: JSON.parse(each.child_ages_json) as number[],
-              nightly: JSON.parse(each.nights_json) as NightAmount[],
+              nightly: shownNights(each),
               manualReason: each.manual_reason,
               overbookReason: each.overbook_reason,
               /** Its check-out can be taken back. */
               canReturn: returns.isOpen(each),
+              /** Its check-in was today and can be taken back. */
+              canUndoEntry:
+                each.status === "in_house" &&
+                isEntryOfToday(each.id) &&
+                !world.days.isClosed(each.arrival_on),
               guests: data.db
                 .prepare(
                   `SELECT g.id AS id, g.first_name || ' ' || g.last_name AS name, s.id AS stay,
@@ -640,26 +675,63 @@ const bookingsModule = (
           booking: id,
           reason: z.string().trim().max(300).default(""),
           isNoShow: z.boolean().default(false),
-          fee: amount,
+          /** What the house keeps; 0: nothing. */
+          fee: kurus,
+          /** The money that is left over was given back; false: it stays on the account. */
+          isGivenBack: z.boolean().default(false),
         }),
         write: true,
-        run: ({ booking, reason: why, isNoShow, fee }) => {
-          if (!isNoShow && why.length < 3)
-            throw accommodationError("INVALID", "Nedenini yazın.", "reason");
+        run: ({ booking, reason: why, isNoShow, fee, isGivenBack }) => {
           bookings.end(
             booking,
             isNoShow ? "no_show" : "cancelled",
             isNoShow ? "Gelmedi" : why
           );
           // It is of the room's price: who pays the rooms pays it.
-          folios.write(folios.roomsOf(booking).id, [
-            {
-              kind: "fee",
-              about: "fee",
-              description: isNoShow ? "Gelmedi kesintisi" : "İptal kesintisi",
-              amount: fee,
-            },
-          ]);
+          if (fee > 0)
+            folios.write(folios.roomsOf(booking).id, [
+              {
+                kind: "fee",
+                about: "fee",
+                description: isNoShow ? "Gelmedi kesintisi" : "İptal kesintisi",
+                amount: fee,
+              },
+            ]);
+          return {
+            papers: isGivenBack ? payments.giveBack(booking, why) : [],
+          };
+        },
+      }),
+      // "İptal" or "Gelmedi" pressed by mistake, or a guest who came after all: the rooms come
+      // again and what was kept is taken off. Money given back was given back.
+      "bookings.reopen": operation({
+        input: z.object({
+          booking: id,
+          /** One room given up of a booking that goes on; null: all that ended with it. */
+          bookingRoom: id.nullable().default(null),
+        }),
+        write: true,
+        run: ({ booking, bookingRoom }) => {
+          const isOver = ["cancelled", "no_show"].includes(
+            bookings.need(booking).status
+          );
+          const moved = bookings.reopen(booking, bookingRoom);
+          if (isOver)
+            for (const { id: folio } of folios.ofBooking(booking)) {
+              const kept = folios
+                .standing(folio)
+                .filter(({ about }) => about === "fee");
+              if (kept.length > 0 && folios.need(folio).status === "closed") {
+                invoicing.dropDraft(folio);
+                folios.reopen(folio);
+              }
+              for (const { id: line } of kept)
+                folios.correct(line, "İptal geri alındı", 0);
+            }
+          return {
+            /** Rooms whose number somebody else has now: they wait for another. */
+            withoutRoom: moved.length,
+          };
         },
       }),
       "bookings.cancel": operation({

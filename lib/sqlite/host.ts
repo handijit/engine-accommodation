@@ -132,7 +132,7 @@ const createAccommodationDataHost = ({
         ),
         ...sector.operations?.(world),
       };
-      registerOutputs(world, bookings, folios, closing);
+      registerOutputs(world, bookings, folios, closing, payments);
       world.services.invoices.ensureSeries();
       world.outputs.install();
       return operations;

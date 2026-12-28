@@ -3,13 +3,16 @@ import { describe, expect, it } from "vitest";
 import { openHouse, tl } from "../support/house";
 import type { House, Row } from "../support/house";
 
-/** The box under a paper: what it says of the account, by its row's name. */
+/** The box at the end of a paper: what was paid for it, by its row's name. */
 const boxOf = (house: House, output: string, record: unknown) => {
   const { html } = house.call<{ html: string }>("outputs.render", {
     output,
     record,
   });
-  const table = /<table class="hd-totals hd-account">.*?<\/table>/su.exec(html);
+  expect(html).not.toMatch(/borcunuz|alacağınız/u);
+  const table = /<table class="hd-totals">\s*<tr><td>Ödenen.*?<\/table>/su.exec(
+    html
+  );
   return Object.fromEntries(
     [
       ...(table?.[0] ?? "").matchAll(
@@ -73,6 +76,9 @@ const oldGuest = () => {
   };
 };
 
+/** The stay's own money: neither the 500 TL from before nor another booking's kapora. */
+const PAID = { Ödenen: "2.000,00 TL", Kalan: "0,00 TL" };
+
 describe("the kapora of another booking", () => {
   it.each(["before", "after"])(
     "is not on a stay's invoice, taken %s its first night",
@@ -85,12 +91,7 @@ describe("the kapora of another booking", () => {
       house.days(1);
       house.call("folio.postNights");
       if (when === "after") kapora(next, tl(2_000));
-      expect(boxOf(house, "invoice", invoice(stay))).toEqual({
-        "Önceki borcunuz": "500,00 TL borçlu",
-        "Bu belge": "2.000,00 TL",
-        Ödenen: "2.000,00 TL",
-        "Toplam borcunuz": "500,00 TL borçlu",
-      });
+      expect(boxOf(house, "invoice", invoice(stay))).toEqual(PAID);
       // The guest's own page still counts it.
       expect(balance()).toBe(-tl(1_500));
     }
@@ -112,46 +113,25 @@ describe("the kapora of another booking", () => {
       expect(html).not.toContain(said);
   });
 
-  it("counts for what its own stay used of it", () => {
-    const { book, booking, house, invoice, kapora, rooms } = oldGuest();
-    const other = book(0, 3);
-    kapora(other, tl(5_000));
-    const stay = house.checkIn(booking, rooms[0]);
-    house.checkIn(other, rooms[1]);
-    house.days(1);
-    // A night of the other stay is written: 2.000 of its 5.000 TL is used, 3.000 waits.
-    expect(boxOf(house, "invoice", invoice(stay))).toMatchObject({
-      "Toplam borcunuz": "500,00 TL borçlu",
-    });
-  });
-
-  it("is no debt once it was given back over the guest's page", () => {
-    const { balance, book, booking, guest, house, invoice, kapora, rooms } =
-      oldGuest();
-    // Two payments for one booking; the first is used first.
-    const other = book(20, 22);
-    kapora(other, tl(1_000));
-    kapora(other, tl(2_000));
-    house.call("billing.pay", { guest, amount: tl(2_500), method: "cash" });
-    expect(balance()).toBe(0);
+  it.each([
+    ["part of the stay", 500, { Ödenen: "500,00 TL", Kalan: "1.500,00 TL" }],
+    ["nothing yet", 0, {}],
+  ])("leaves the invoice to say what was paid: %s", (_, part, said) => {
+    const { booking, house, kapora, rooms } = oldGuest();
+    if (part > 0) kapora(booking, tl(part));
     const stay = house.checkIn(booking, rooms[0]);
     house.days(1);
-    expect(boxOf(house, "invoice", invoice(stay))).toMatchObject({
-      "Toplam borcunuz": "500,00 TL borçlu",
+    const { invoices } = house.call<{ invoices: Row[] }>("stays.checkOut", {
+      stays: [stay],
+      payments: [],
+      asDebt: true,
+      withInvoice: true,
     });
-  });
-
-  it("is the guest's own credit once its booking is cancelled", () => {
-    const { book, booking, house, invoice, kapora, rooms } = oldGuest();
-    const other = book(20, 22);
-    kapora(other, tl(2_000));
-    house.call("bookings.cancel", { booking: other.id, reason: "Vazgeçti" });
-    const stay = house.checkIn(booking, rooms[0]);
-    house.days(1);
-    expect(boxOf(house, "invoice", invoice(stay))).toMatchObject({
-      "Bu belge": "2.000,00 TL",
-      Ödenen: "2.000,00 TL",
-      "Toplam alacağınız": "1.500,00 TL",
+    const [draft] = invoices as [Row];
+    house.call("billing.invoice.issue", {
+      invoice: draft.id,
+      version: draft.version,
     });
+    expect(boxOf(house, "invoice", draft.id)).toEqual(said);
   });
 });
