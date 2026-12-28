@@ -1113,45 +1113,55 @@ const INVARIANTS: readonly {
   },
 ];
 
-it("keeps every random house whole", () => {
-  const run = (steps: Parameters<typeof runWorld<World>>[0]["steps"]) =>
-    runWorld<World>({
-      steps,
-      setup,
-      exec: (world, { op, draws }) => {
-        (STEPS[op] as Step)(world, randomOf(draws));
-      },
-      invariants: INVARIANTS.map(({ name, check }) => ({
-        name,
-        check: (world) => {
-          try {
-            check(world);
-            return null;
-          } catch (error) {
-            return (error as Error).message;
-          }
+/** The houses are built in parts, each with its own time limit; what they did is counted over all. */
+const PARTS = [0, 1, 2, 3];
+const SEEDS = Number(process.env["SEEDS"] ?? 200);
+
+it.each(PARTS)(
+  "keeps every random house whole, part %i",
+  (part) => {
+    const run = (steps: Parameters<typeof runWorld<World>>[0]["steps"]) =>
+      runWorld<World>({
+        steps,
+        setup,
+        exec: (world, { op, draws }) => {
+          (STEPS[op] as Step)(world, randomOf(draws));
         },
-      })),
-      teardown: ({ host }) => {
-        host.close();
-      },
-    });
-  expect(
-    checkWorlds({
-      seeds: Array.from(
-        { length: Number(process.env["SEEDS"] ?? 200) },
-        (_, index) => index + 1
-      ),
-      length: 60,
-      ops: [
-        "bookings.create",
-        "bookings.create",
-        "stays.checkIn",
-        ...Object.keys(STEPS),
-      ],
-      run,
-    })
-  ).toEqual([]);
+        invariants: INVARIANTS.map(({ name, check }) => ({
+          name,
+          check: (world) => {
+            try {
+              check(world);
+              return null;
+            } catch (error) {
+              return (error as Error).message;
+            }
+          },
+        })),
+        teardown: ({ host }) => {
+          host.close();
+        },
+      });
+    expect(
+      checkWorlds({
+        seeds: Array.from({ length: SEEDS }, (_, index) => index + 1).filter(
+          (seed) => seed % PARTS.length === part
+        ),
+        length: 60,
+        ops: [
+          "bookings.create",
+          "bookings.create",
+          "stays.checkIn",
+          ...Object.keys(STEPS),
+        ],
+        run,
+      })
+    ).toEqual([]);
+  },
+  300_000
+);
+
+it("did every operation in some house", () => {
   expect([...done].sort()).toEqual([
     "agency.allotment.setRange",
     "agency.contract.activate",
@@ -1196,4 +1206,4 @@ it("keeps every random house whole", () => {
     "treasury.session.close",
     "undo",
   ]);
-}, 600_000);
+});
