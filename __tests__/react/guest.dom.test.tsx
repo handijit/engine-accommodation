@@ -105,6 +105,11 @@ describe("a guest and what they owe", { timeout: 60_000 }, () => {
     fireEvent.blur(right);
     fireEvent.submit(again.querySelector("form") as HTMLFormElement);
     await waitFor(() => expect(balance(house, guest)).toBe(tl(1_200)));
+    // The notice before it is closed: its "Geri al" would take back what was put right since.
+    await screen.findByText("Borç düzeltildi.");
+    await waitFor(() =>
+      expect(screen.queryByText(/borç yazıldı\.$/)).toBeNull()
+    );
     await takeBack("Borç düzeltildi.");
     await waitFor(() => expect(balance(house, guest)).toBe(tl(1_500)));
 
@@ -116,6 +121,28 @@ describe("a guest and what they owe", { timeout: 60_000 }, () => {
     await waitFor(() => expect(balance(house, guest)).toBe(0));
     await takeBack("Borç silindi.");
     await waitFor(() => expect(balance(house, guest)).toBe(tl(1_500)));
+
+    await open();
+    await within(await screen.findByTestId("hand-debt")).findByText(
+      "Kırılan ayna"
+    );
+    press("Sil", inside("hand-debt"));
+    await waitFor(() => expect(balance(house, guest)).toBe(0));
+    await screen.findByText("Borç silindi.");
+    // Written again on another computer before "Geri al" is pressed here.
+    const { id: charge } = house
+      .engine()
+      .data.db.prepare("SELECT source_id AS id FROM party_movement LIMIT 1")
+      .get() as { id: string };
+    house.call("party.charge.change", {
+      charge,
+      amount: tl(300),
+      date: DAY,
+      description: "Kırılan ayna",
+    });
+    await takeBack("Borç silindi.");
+    await screen.findByText("Bu borç sonradan değişti; geri alınmadı.");
+    expect(balance(house, guest)).toBe(tl(300));
   });
 
   it("opens the account on every movement, each with its booking and its own record", async () => {
@@ -213,6 +240,9 @@ describe("a guest and what they owe", { timeout: 60_000 }, () => {
     await waitFor(() => expect(who.value).toBe(""));
     expect([name.value, phone.value]).toEqual(["Ali Demir", ""]);
 
+    // The name is left, and its list with it.
+    fireEvent.blur(name);
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
     type(phone, "0532 111");
     fireEvent.click(await screen.findByRole("option", { name: /Mehmet Kaya/ }));
     await waitFor(() => expect(who.value).toContain("Mehmet Kaya"));

@@ -75,11 +75,19 @@ it("changes and takes back a debt nothing was collected of, and writes it again 
     date: on(-3),
     description: "Kırılan ayna",
   });
-  house.call("party.charge", was);
-  expect(state().balance).toBe(tl(800));
   expect(house.issue("party.charge.reverse", { charge }).code).toBe(
     "NOT_FOUND"
   );
+  // It stands again under its own id.
+  house.call("party.charge.change", { ...right, amount: tl(800) });
+  expect(state()).toMatchObject({
+    balance: tl(800),
+    debts: [{ date: on(-3), open: tl(800) }],
+  });
+  expect(
+    house.issue("party.charge.change", { ...right, charge: guest, amount: 1 })
+      .code
+  ).toBe("NOT_FOUND");
 });
 
 it("asks before a debt falls below what was collected of it; the money stays the guest's", () => {
@@ -140,4 +148,21 @@ it("shows the debt as it stands, and none once it is taken back", () => {
   });
   house.call("party.charge.reverse", { charge });
   expect(get()).toBeNull();
+});
+
+it("opens the debt from its first row and from the one that puts it right, and from none once it is gone", () => {
+  const { charge, house, lines } = owing();
+  const opens = () =>
+    lines().map(({ document, documentId }) => [document, documentId]);
+  house.call("party.charge.change", {
+    charge,
+    amount: tl(700),
+    date: on(-3),
+    description: "Kırılan ayna",
+  });
+  const rows = opens();
+  expect(rows.length).toBeGreaterThan(1);
+  for (const row of rows) expect(row).toEqual(["charge", charge]);
+  house.call("party.charge.reverse", { charge });
+  expect(opens().map(([document]) => document)).not.toContain("charge");
 });

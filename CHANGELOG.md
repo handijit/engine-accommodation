@@ -65,6 +65,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- "Geri al" of a debt written by hand is of its last change only: the notice before it closes, and a debt changed since
+  is left as it is, said so. One deleted opens from none of its rows and comes back under its own id.
 - The Excel file of a guest's account statement is named after the guest, as its PDF is.
 - A room is not given to a guest while another has not left it, at the check-in or by a move: the refusal says who is
   in. The same person let into a second room is warned of.

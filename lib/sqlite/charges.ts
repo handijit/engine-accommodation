@@ -25,7 +25,8 @@ type Charges = {
   readonly write: (account: string, charge: Charge) => string;
   /**
    * Puts a written debt right; an amount of 0 takes it back. Answers what it was, which "Geri al"
-   * writes again: a movement of the ledger is put right by another, never unwritten.
+   * writes again: a movement of the ledger is put right by another, never unwritten. One taken back
+   * stands again with an amount, under its own id.
    */
   readonly change: (
     id: string,
@@ -38,9 +39,17 @@ type Charges = {
  * The debts written by hand on a card's account ("Borç yaz"): the ledger's alone, no sale and no
  * money. A change is written today, so what was owed on the days before stays as it was.
  */
-const createCharges = ({ clock, services }: AccommodationWorld): Charges => {
+const createCharges = ({
+  clock,
+  data,
+  services,
+}: AccommodationWorld): Charges => {
   const { ledger } = services.party;
   const sourceType = ACCOMMODATION_RECORD_TYPES.charge;
+  const ownerOf = data.db.prepare(
+    `SELECT account_id AS account FROM party_movement
+     WHERE source_type = ? AND source_id = ? LIMIT 1`
+  );
   return {
     get: (sourceId) => {
       const [debt] = ledger.sourceDebts({ sourceType, sourceId });
@@ -63,11 +72,25 @@ const createCharges = ({ clock, services }: AccommodationWorld): Charges => {
     },
     change: (sourceId, { amount, ...charge }, yes) => {
       const [debt] = ledger.sourceDebts({ sourceType, sourceId });
-      if (debt === undefined)
-        throw accommodationError(
-          "NOT_FOUND",
-          "Borç bulunamadı; silinmiş olabilir."
-        );
+      if (debt === undefined) {
+        const owner = ownerOf.get(sourceType, sourceId) as
+          { account: string } | undefined;
+        if (owner === undefined || amount === 0)
+          throw accommodationError(
+            "NOT_FOUND",
+            "Borç bulunamadı; silinmiş olabilir."
+          );
+        const right = { date: clock.today(), description: "", ...charge };
+        ledger.setSourceDebt({
+          accountId: owner.account as AccountId,
+          sourceType,
+          sourceId,
+          amount: amount as Kurus,
+          ...right,
+        });
+        ledger.settle(owner.account as AccountId);
+        return { guest: owner.account, amount: 0, ...right };
+      }
       const { accountId, description, ...was } = debt.movement;
       // One changed since counts from its own day, not from the day of the change.
       const date = was.countsFrom ?? was.date;

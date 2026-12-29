@@ -82,9 +82,15 @@ const createStatement = ({ data, services }: AccommodationWorld): Statement => {
     ],
     [
       ACCOMMODATION_RECORD_TYPES.charge,
-      // What the row opens is the debt itself, to put it right.
+      // Each of its rows opens the debt itself, to put it right; one taken back opens nothing.
       (documentId, { description = "" }) => ({
-        document: "charge",
+        document:
+          ledger.sourceDebts({
+            sourceType: ACCOMMODATION_RECORD_TYPES.charge,
+            sourceId: documentId,
+          }).length === 0
+            ? "movement"
+            : "charge",
         documentId,
         number: "",
         label: "Borç",

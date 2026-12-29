@@ -27,6 +27,14 @@ type HandDebtDialogProps = {
   readonly onDone: () => void;
 };
 
+/** The notice of each debt's last change: only the last one can be taken back. */
+const notices = new Map<string, ReturnType<typeof toast.success>>();
+
+const isSame = (one: Charge | null, other: Charge | null): boolean =>
+  one?.amount === other?.amount &&
+  one?.date === other?.date &&
+  one?.description === other?.description;
+
 /**
  * "Borç yaz": a debt that comes from no work and no invoice. One opened from the statement is shown,
  * corrected or deleted; each of the three is taken back from its message.
@@ -40,37 +48,64 @@ const HandDebtDialog = ({
   const { call } = useEngine();
   const ask = useAcceptQuestion();
   const [isCorrected, setCorrected] = useState(false);
+  const read = (charge: string): Promise<Charge | null> =>
+    call<Charge | null>("party.charge.get", { charge });
   const load = useLoad(
-    () =>
-      debt === undefined
-        ? Promise.resolve(null)
-        : call<Charge | null>("party.charge.get", { charge: debt }),
+    () => (debt === undefined ? Promise.resolve(null) : read(debt)),
     [debt]
   );
-  /** Asks what is to be asked and says what was done; gone back to correct it, nothing is written. */
+  /**
+   * Asks what is to be asked and says what was done; gone back to correct it, nothing is written.
+   * "Geri al" is of the debt as this left it: the notice of an earlier change closes, and pressed
+   * after another change (on another computer) it says so and writes nothing.
+   */
   const write = async <T,>(
     said: string,
     run: (yes: AcceptedAnswers) => Promise<T>,
+    idOf: (written: T) => string,
     back?: (written: T) => (yes: AcceptedAnswers) => Promise<unknown>
   ): Promise<void> => {
     const written = await ask(run);
     if (written === null) return;
-    toast.success(
-      said,
-      back === undefined
-        ? {}
-        : {
-            action: {
-              label: "Geri al",
-              onClick: () =>
-                void write("Geri alındı.", back(written)).catch(
-                  (error: unknown) => toast.error(sayError(error))
-                ),
-            },
-          }
-    );
+    const id = idOf(written);
+    const earlier = notices.get(id);
+    if (earlier !== undefined) toast.dismiss(earlier);
+    notices.delete(id);
+    if (back === undefined) toast.success(said);
+    else {
+      const left = await read(id);
+      const undo = async (): Promise<void> => {
+        if (isSame(await read(id), left))
+          await write("Geri alındı.", back(written), () => id);
+        else toast.warning("Bu borç sonradan değişti; geri alınmadı.");
+      };
+      notices.set(
+        id,
+        toast.success(said, {
+          action: {
+            label: "Geri al",
+            onClick: () =>
+              void undo().catch((error: unknown) =>
+                toast.error(sayError(error))
+              ),
+          },
+        })
+      );
+    }
     onDone();
   };
+  /** What it was, written again. */
+  const again =
+    (charge: string) =>
+    ({ amount, date, description }: Charge) =>
+    (yes: AcceptedAnswers): Promise<unknown> =>
+      call("party.charge.change", {
+        charge,
+        amount,
+        date,
+        description,
+        ...yes,
+      });
   if (debt === undefined)
     return (
       <ChargeDialog
@@ -85,6 +120,7 @@ const HandDebtDialog = ({
                 ...charge,
                 ...yes,
               }),
+            ({ id }) => id,
             ({ id }) =>
               (yes) =>
                 call("party.charge.reverse", { charge: id, ...yes })
@@ -108,8 +144,8 @@ const HandDebtDialog = ({
                 ...charge,
                 ...yes,
               }),
-            (was) => (yes) =>
-              call("party.charge.change", { ...was, charge: debt, ...yes })
+            () => debt,
+            again(debt)
           )
         }
         testId="charge-dialog"
@@ -139,7 +175,8 @@ const HandDebtDialog = ({
                     charge: debt,
                     ...yes,
                   }),
-                (was) => () => call("party.charge", { ...was, guest })
+                () => debt,
+                again(debt)
               ).catch((error: unknown) => {
                 toast.error(sayError(error));
               })
