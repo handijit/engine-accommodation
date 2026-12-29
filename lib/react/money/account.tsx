@@ -21,7 +21,6 @@ import {
 import {
   Alert,
   DataTable,
-  FormGrid,
   StatusBadge,
   TableCheckbox,
   toast,
@@ -36,6 +35,7 @@ import {
   act,
   dayText,
   Fact,
+  Facts,
   labelIn,
   moneyText,
   useLanding,
@@ -280,7 +280,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                     </Alert>
                   )}
                   <ContentCard title="Durum">
-                    <FormGrid>
+                    <Facts>
                       <Fact label="Toplam">{moneyText(row.charged)}</Fact>
                       <Fact label="Ödenen">{moneyText(row.paid)}</Fact>
                       <Fact label={leftLabel(row.left, detail.coming)}>
@@ -322,7 +322,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
                           />
                         </Fact>
                       ))}
-                    </FormGrid>
+                    </Facts>
                   </ContentCard>
                   <LinesCard
                     lines={detail.lines}

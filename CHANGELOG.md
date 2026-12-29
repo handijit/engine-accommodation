@@ -28,6 +28,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- The facts of a booking, a guest, an account, a contract and a payment stand close together and are read at once.
+- "Konaklayanlar" shows what is left and the buttons of a row whole in a small window.
+- The board of "Kat hizmetleri" reads the tasks of each room alone, not every open one for each room.
 - Every screen stays open in its own tab, as it was left: its search, its filters and what is typed. Under every screen
   stands a bar of figures (rooms taken, today's arrivals and departures, what is owed, the till and the bank), each opening the list it is of.
 - F2 asks for a free room every time it is pressed, also over the calendar.

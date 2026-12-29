@@ -12,11 +12,11 @@ import {
   MOVEMENT_KINDS,
   PAYMENT_WAYS,
 } from "@handijitcom/engine-accommodation";
-import { FormGrid, formatMoney, toast, UIVariant } from "@handijitcom/ui";
+import { formatMoney, toast, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { Fact, labelIn, useOpen } from "../kit";
+import { Fact, Facts, labelIn, useOpen } from "../kit";
 
 /** A movement of the till as `billing.payment.detail` answers it. */
 type Payment = Omit<ReverseMovementDialogProps["movement"], "undo"> & {
@@ -118,14 +118,10 @@ const PaymentDialog = ({
         error={null}
       >
         {payment !== null && (
-          <FormGrid>
-            <Fact label="Tutar" span={6}>
-              {formatMoney(payment.amount)}
-            </Fact>
-            <Fact label="Tarih" span={6}>
-              {formatDay(payment.date)}
-            </Fact>
-            <Fact label="Kim" span={6}>
+          <Facts>
+            <Fact label="Tutar">{formatMoney(payment.amount)}</Fact>
+            <Fact label="Tarih">{formatDay(payment.date)}</Fact>
+            <Fact label="Kim">
               {payment.partyName === null ? null : (
                 <Reference
                   text={payment.partyName}
@@ -133,26 +129,22 @@ const PaymentDialog = ({
                 />
               )}
             </Fact>
-            <Fact label="Ödeme türü" span={6}>
+            <Fact label="Ödeme türü">
               {labelIn(PAYMENT_WAYS, payment.method)}
             </Fact>
-            <Fact label="Hesap" span={6}>
-              {payment.accountName}
-            </Fact>
-            <Fact label="Açıklama" span={6}>
-              {payment.description}
-            </Fact>
+            <Fact label="Hesap">{payment.accountName}</Fact>
+            <Fact label="Açıklama">{payment.description}</Fact>
             {payment.closedAccount !== null && (
-              <Fact label="Geri almak için" span={12}>
+              <Fact label="Geri almak için" isWide>
                 {`Önce ${payment.closedAccount} hesabını yeniden açın.`}
               </Fact>
             )}
             {payment.isTakenBack && (
-              <Fact label="Durum" span={12}>
+              <Fact label="Durum" isWide>
                 Geri alındı
               </Fact>
             )}
-          </FormGrid>
+          </Facts>
         )}
       </PatternState>
     </WriteFormDialog>

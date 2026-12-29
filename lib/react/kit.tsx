@@ -20,16 +20,14 @@ import {
   DateField,
   Combobox,
   Field,
-  FormGridItem,
   Input,
   MoneyInput,
-  ReadOnlyValue,
   ScaledInput,
   Select,
   Textarea,
   toast,
 } from "@handijitcom/ui";
-import type { FieldChildProps, FormGridSpan } from "@handijitcom/ui";
+import type { FieldChildProps } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
 
@@ -444,19 +442,37 @@ const refusedFields = (
       )
     : null;
 
-/** A fact of a card: its name over its value, "–" when there is none. */
-const Fact = ({
-  label,
+/** The facts of a card, as many beside each other as fit. */
+const Facts = ({
   children,
-  span = 4,
+}: {
+  readonly children: ReactNode;
+}): ReactElement => <dl className="accommodation-facts">{children}</dl>;
+
+/** A fact: its name over its value, "–" when there is none; a wide one has its own line. */
+const Fact = ({
+  children,
+  isWide = false,
+  label,
 }: {
   readonly label: string;
   readonly children: ReactNode;
-  readonly span?: FormGridSpan;
+  readonly isWide?: boolean;
 }): ReactElement => (
-  <FormGridItem span={span}>
-    <ReadOnlyValue label={label} value={children} />
-  </FormGridItem>
+  <div
+    className={
+      isWide
+        ? "accommodation-facts__fact accommodation-facts__fact--wide"
+        : "accommodation-facts__fact"
+    }
+  >
+    <dt>{label}</dt>
+    <dd>
+      {children === null || children === undefined || children === ""
+        ? "–"
+        : children}
+    </dd>
+  </div>
 );
 
 /** "12 oda", or how many of them are drawn when the list is longer; "10.000+" where a count stopped. */
@@ -483,6 +499,7 @@ export {
   GuestSelect,
   dayText,
   Fact,
+  Facts,
   labelIn,
   LIST_LIMIT,
   METHOD_OF,

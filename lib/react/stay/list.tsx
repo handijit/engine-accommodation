@@ -286,6 +286,20 @@ const OccupantsPage = ({
           ),
       },
       {
+        key: "left",
+        label: "Kalan",
+        isMoney: true,
+        render: (row) => <LeftText kurus={row.left} />,
+      },
+      // Before what may be scrolled to: a row's buttons are never cut by the edge.
+      {
+        key: "actions",
+        srLabel: "İşlemler",
+        isAlwaysVisible: true,
+        isPrintHidden: true,
+        render: actions,
+      },
+      {
         key: "party",
         label: "Kişi",
         render: (row) => partyText(row.adults, row.children),
@@ -296,24 +310,11 @@ const OccupantsPage = ({
         render: (row) => labelIn(BOARDS, row.board),
       },
       {
-        key: "left",
-        label: "Kalan",
-        isMoney: true,
-        render: (row) => <LeftText kurus={row.left} />,
-      },
-      {
         key: "phone",
         label: "Telefon",
         render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
       },
       { key: "code", label: "Rezervasyon no", render: (row) => row.code },
-      {
-        key: "actions",
-        srLabel: "İşlemler",
-        isAlwaysVisible: true,
-        isPrintHidden: true,
-        render: actions,
-      },
     ]);
   const rooms = (
     id: "arriving" | "in" | "leaving",

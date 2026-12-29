@@ -115,7 +115,7 @@ const BOARD = `SELECT m.id AS id, ${roomTitle("m")} AS title, m.floor AS floor, 
   LEFT JOIN accommodation_booking_room r ON r.id = s.booking_room_id
   LEFT JOIN accommodation_booking b ON b.id = r.booking_id
   LEFT JOIN accommodation_hk_task t ON t.id = (SELECT o.id FROM accommodation_hk_task o
-    WHERE o.room_id = m.id AND o.status = 'open' AND o.deleted_at IS NULL
+    WHERE o.room_id = m.id AND +o.status = 'open' AND o.deleted_at IS NULL
     ORDER BY o.kind = 'fault' DESC, o.business_date DESC, o.id DESC LIMIT 1)
   LEFT JOIN employee_staff e ON e.id = t.staff_id
   LEFT JOIN party_contact c ON c.id = e.contact_id

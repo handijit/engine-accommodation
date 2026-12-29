@@ -54,6 +54,7 @@ import {
   act,
   dayText,
   Fact,
+  Facts,
   labelIn,
   moneyText,
   saveCell,
@@ -329,7 +330,7 @@ const BookingPage = ({
                     </Alert>
                   )}
                   <ContentCard title="Rezervasyon">
-                    <FormGrid>
+                    <Facts>
                       <Fact label="Giriş">{formatDay(row.arrival_on)}</Fact>
                       <Fact label="Çıkış">{formatDay(row.departure_on)}</Fact>
                       <Fact label="Oda tutarı (KDV dahil)">
@@ -346,16 +347,6 @@ const BookingPage = ({
                         >
                           {moneyText(-row.discount)}
                         </Fact>
-                      )}
-                      {load.data !== null && (
-                        <FormGridItem span={4}>
-                          <BookingDiscount
-                            // Another discount from outside is another field.
-                            key={JSON.stringify(load.data.discount)}
-                            detail={load.data}
-                            onChanged={changed}
-                          />
-                        </FormGridItem>
                       )}
                       {row.contract_title !== null && (
                         <Fact label="Kontrat">
@@ -385,17 +376,29 @@ const BookingPage = ({
                         </Fact>
                       )}
                       {row.cancel_reason !== null && (
-                        <Fact label="Neden kapandı" span={12}>
+                        <Fact label="Neden kapandı" isWide>
                           {row.cancel_reason}
                         </Fact>
                       )}
-                      <Fact label="Not" span={12}>
+                      <Fact label="Not" isWide>
                         {row.note}
                       </Fact>
-                    </FormGrid>
+                    </Facts>
+                    {load.data !== null && (
+                      <FormGrid>
+                        <FormGridItem span={4}>
+                          <BookingDiscount
+                            // Another discount from outside is another field.
+                            key={JSON.stringify(load.data.discount)}
+                            detail={load.data}
+                            onChanged={changed}
+                          />
+                        </FormGridItem>
+                      </FormGrid>
+                    )}
                   </ContentCard>
                   <ContentCard title={term("guest")}>
-                    <FormGrid>
+                    <Facts>
                       <Fact label="Ad soyad">
                         <Reference
                           text={row.contact_name}
@@ -411,7 +414,7 @@ const BookingPage = ({
                         )}
                       </Fact>
                       <Fact label="E-posta">{row.email}</Fact>
-                    </FormGrid>
+                    </Facts>
                   </ContentCard>
                   {has("messaging") && <RemindersCard of={{ booking: id }} />}
                   <NightsCard rooms={rooms} />

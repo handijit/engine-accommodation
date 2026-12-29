@@ -16,7 +16,7 @@ import type {
   ChildRate,
   EarlyBooking,
 } from "@handijitcom/engine-accommodation";
-import { Alert, FormGrid, toast } from "@handijitcom/ui";
+import { Alert, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -24,7 +24,7 @@ import { bookingColumns, isBookingClosed } from "../booking/columns";
 import { useBookingCells } from "../booking/discount";
 import type { Booking } from "../booking/types";
 import { AskFirst } from "../dialogs/confirm";
-import { act, Fact, labelIn, useLanding, useOpen } from "../kit";
+import { act, Fact, Facts, labelIn, useLanding, useOpen } from "../kit";
 import { filesTab } from "../parts/files";
 import { Related } from "../parts/related";
 import type { Route } from "../routes";
@@ -183,7 +183,7 @@ const ContractPage = ({
                     </Alert>
                   )}
                   <ContentCard title="Kontrat">
-                    <FormGrid>
+                    <Facts>
                       <Fact label="Acenta">
                         <Reference
                           text={row.agency}
@@ -205,7 +205,7 @@ const ContractPage = ({
                           ? "Aynı gün"
                           : `${String(row.release_days)} gün önce`}
                       </Fact>
-                    </FormGrid>
+                    </Facts>
                   </ContentCard>
                 </>
               ),

@@ -11,17 +11,11 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import type { AcceptedAnswers, Charge } from "@handijitcom/app-kit/react";
-import {
-  FormGrid,
-  FormGridItem,
-  formatMoney,
-  ReadOnlyValue,
-  toast,
-  UIVariant,
-} from "@handijitcom/ui";
+import { formatMoney, toast, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { Fact, Facts } from "../kit";
 import type { Named } from "../kit";
 
 type HandDebtDialogProps = {
@@ -165,19 +159,15 @@ const HandDebtDialog = ({
             : "Bu borç silinmiş; dökümde iki satırı durur."}
         </p>
       ) : (
-        <FormGrid>
-          <FormGridItem span={6}>
-            <ReadOnlyValue label="Tutar" value={formatMoney(found.amount)} />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <ReadOnlyValue label="Tarih" value={formatDay(found.date)} />
-          </FormGridItem>
+        <Facts>
+          <Fact label="Tutar">{formatMoney(found.amount)}</Fact>
+          <Fact label="Tarih">{formatDay(found.date)}</Fact>
           {found.description === "" ? null : (
-            <FormGridItem span={12}>
-              <ReadOnlyValue label="Açıklama" value={found.description} />
-            </FormGridItem>
+            <Fact label="Açıklama" isWide>
+              {found.description}
+            </Fact>
           )}
-        </FormGrid>
+        </Facts>
       )}
     </WriteFormDialog>
   );

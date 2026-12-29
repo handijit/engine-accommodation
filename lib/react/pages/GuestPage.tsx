@@ -29,7 +29,6 @@ import {
   Alert,
   DataTable,
   formatPhone,
-  FormGrid,
   StatusBadge,
   toast,
   UISize,
@@ -46,7 +45,15 @@ import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog, useUnmerge } from "../dialogs/guest";
 import type { Merged } from "../dialogs/guest";
 import { Message } from "../dialogs/message";
-import { act, dayText, Fact, labelIn, useLanding, useOpen } from "../kit";
+import {
+  act,
+  dayText,
+  Fact,
+  Facts,
+  labelIn,
+  useLanding,
+  useOpen,
+} from "../kit";
 import type { Named } from "../kit";
 import { HandDebtDialog } from "../money/charge";
 import { CollectFor, PayDialog } from "../money/collect";
@@ -290,7 +297,7 @@ const GuestPage = ({
                       </WriteButton>
                     }
                   >
-                    <FormGrid>
+                    <Facts>
                       <Fact label="Telefon">
                         {guest.phone === null ? null : (
                           <PhoneWithMessage
@@ -310,7 +317,7 @@ const GuestPage = ({
                         {guest.tax_number}
                       </Fact>
                       <Fact label="Vergi dairesi">{guest.tax_office}</Fact>
-                      <Fact label="Adres" span={6}>
+                      <Fact label="Adres">
                         {[guest.address, guest.district, guest.city]
                           .filter(Boolean)
                           .join(", ") || null}
@@ -318,7 +325,7 @@ const GuestPage = ({
                       <Fact label="Kapora">
                         {guest.deposit_required ? "Zorunlu" : "İstenmez"}
                       </Fact>
-                    </FormGrid>
+                    </Facts>
                   </ContentCard>
                   {has("messaging") && <RemindersCard of={{ guest: id }} />}
                   <ContentCard
@@ -334,18 +341,18 @@ const GuestPage = ({
                       </WriteButton>
                     }
                   >
-                    <FormGrid>
+                    <Facts>
                       {(
                         Object.entries(PREFERENCE_FIELDS) as [
                           PreferenceField,
                           string,
                         ][]
                       ).map(([field, label]) => (
-                        <Fact key={field} label={label} span={6}>
+                        <Fact key={field} label={label}>
                           {guest[field]}
                         </Fact>
                       ))}
-                    </FormGrid>
+                    </Facts>
                   </ContentCard>
                 </>
               ),

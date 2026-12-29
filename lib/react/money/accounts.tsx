@@ -42,6 +42,7 @@ import {
   DayField,
   dayText,
   Fact,
+  Facts,
   labelIn,
   LeftText,
   METHOD_OF,
@@ -453,9 +454,13 @@ const Book = ({ round }: { readonly round: number }): ReactElement => {
               </Field>
             </FormGridItem>
           ))}
-          <Fact label="Giren">{moneyText(load.data?.income)}</Fact>
-          <Fact label="Çıkan">{moneyText(load.data?.expense)}</Fact>
-          <Fact label="Kalan">{moneyText(load.data?.net)}</Fact>
+          <FormGridItem span={12}>
+            <Facts>
+              <Fact label="Giren">{moneyText(load.data?.income)}</Fact>
+              <Fact label="Çıkan">{moneyText(load.data?.expense)}</Fact>
+              <Fact label="Kalan">{moneyText(load.data?.net)}</Fact>
+            </Facts>
+          </FormGridItem>
         </FormGrid>
       </ContentCard>
       <TableCard title="Türlerine göre">
