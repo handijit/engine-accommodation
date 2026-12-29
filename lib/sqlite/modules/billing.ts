@@ -30,7 +30,6 @@ import type { Folios } from "../folios";
 import { accept, amount, day, id, method, nothing, reason } from "../input";
 import { SALES_INVOICE } from "../invoicing";
 import type { Invoicing } from "../invoicing";
-import { cashAndBank } from "../money";
 import type { Payments } from "../payments";
 import { MOVED, MOVED_KIND, wayOf } from "../report-parts";
 import { closedSessions, closeTills, tillCounts } from "../till-days";
@@ -193,7 +192,7 @@ const billingModule = (
     } catch (error) {
       if (
         isCommercialDocumentError(error) &&
-        error.details["reason"] === "NOTHING_REMAINING"
+        error.details["reason"] === "NOTHING_TO_RETURN"
       )
         throw accommodationError(
           "CONFLICT",
@@ -406,11 +405,6 @@ const billingModule = (
           });
           return { id: movement, number };
         },
-      }),
-      /** What is in the till and at the bank now. */
-      "billing.balances": operation({
-        input: nothing,
-        run: () => cashAndBank(treasury),
       }),
       /** Gelir-gider defteri: what came in and went out between two days, by its kind. */
       "billing.book.read": operation({

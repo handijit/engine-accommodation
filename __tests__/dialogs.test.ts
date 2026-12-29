@@ -23,3 +23,18 @@ it("asks before a screen of its own drops a draft", () => {
     )
   ).toEqual([]);
 });
+
+// `OpenedTable` draws the link in the row; a bare table's rows would open without saying so.
+it("draws every table whose rows open something with the link in the row", () => {
+  expect(
+    Object.entries(PAGES).flatMap(([path, source]) =>
+      source
+        .split("<DataTable")
+        .slice(1)
+        .some((table) => /^[^/]*?onRowActivate/.test(table)) &&
+      !source.includes("RecordLink")
+        ? [path]
+        : []
+    )
+  ).toEqual([]);
+});

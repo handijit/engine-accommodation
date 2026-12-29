@@ -12,8 +12,7 @@ All notable changes to this package are documented here. The format follows
   day. The fee goes off the account today; money given back stays given back; a room sold since is left to be assigned.
 - `stays.checkIn.reverse`: a check-in of today is taken back with its police notices, its nights and the days it
   changed; extras and money stay.
-- `stays.moveRoom.read` lists the rooms a guest can move to; `billing.balances` says what the till and the bank hold,
-  written above the till's list.
+- `stays.moveRoom.read` lists the rooms a guest can move to.
 - A check-out takes up to three payments for an account, and what is left can be written as the guest's debt; so can
   closing an account.
 - An issued return is cancelled as an invoice is, and an entry of the book takes a day behind.
@@ -28,6 +27,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- The first column of every row that opens a record, a window or a paper is a link; it is changed on the page it opens,
+  not in the cell. The till's list no longer repeats the cash and bank figures of the bar.
 - The facts of a booking, a guest, an account, a contract and a payment stand close together and are read at once.
 - "Konaklayanlar" shows what is left and the buttons of a row whole in a small window.
 - The board of "Kat hizmetleri" reads the tasks of each room alone, not every open one for each room.

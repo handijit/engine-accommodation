@@ -17,7 +17,6 @@ import type { Load } from "@handijitcom/app-kit/program-react";
 import { useAccept } from "@handijitcom/domain-treasury/react";
 import {
   Alert,
-  DataTable,
   FormGrid,
   FormGridItem,
   toast,
@@ -36,7 +35,7 @@ import {
 } from "../kit";
 import type { Named, Page } from "../kit";
 import type { Route } from "../routes";
-import { readOnlyAs } from "../parts/record-table";
+import { OpenedTable, readOnlyAs } from "../parts/record-table";
 
 type OpenRoom = {
   readonly id: string;
@@ -117,7 +116,7 @@ const OpenRooms = ({
 }): ReactElement => {
   const navigation = useNavigation<Route>();
   return (
-    <DataTable<OpenRoom>
+    <OpenedTable<OpenRoom>
       label={label}
       rows={[...rows]}
       getRowKey={(row) => row.id}
@@ -450,7 +449,7 @@ const ClosedDaysPage = (): ReactElement => {
       }}
       testId="closed-days"
     >
-      <DataTable<ClosedDay>
+      <OpenedTable<ClosedDay>
         label="Kapanan günler"
         rows={rows}
         getRowKey={(row) => row.id}

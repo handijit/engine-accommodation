@@ -8,7 +8,7 @@ import {
   FOLIO_STATE_TONES,
   FOLIO_STATES,
 } from "@handijitcom/engine-accommodation";
-import { DataTable, StatusBadge, UISize, UIVariant } from "@handijitcom/ui";
+import { StatusBadge, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -17,7 +17,7 @@ import { CollectFor } from "../money/collect";
 import { PostDialog } from "../money/line-dialogs";
 import type { AccountOfBooking } from "../money/types";
 import type { Route } from "../routes";
-import { readOnlyAs } from "../parts/record-table";
+import { OpenedTable, readOnlyAs } from "../parts/record-table";
 
 /** Hesap: the booking's accounts, and what is done to its own without leaving the page. */
 const BookingAccounts = ({
@@ -80,7 +80,7 @@ const BookingAccounts = ({
           </span>
         }
       >
-        <DataTable<AccountOfBooking>
+        <OpenedTable<AccountOfBooking>
           label="Hesaplar"
           rows={rows}
           getRowKey={(row) => row.id}

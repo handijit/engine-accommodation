@@ -14,7 +14,7 @@ const linesOf = (house: House, folio: string) =>
     lines: (Row & { about: string; amount: number; isStanding: boolean })[];
   }>("folio.detail", { folio });
 const balances = (house: House) =>
-  house.call<{ cash: number; bank: number }>("billing.balances");
+  house.call<{ cash: number; bank: number }>("dashboard.bar");
 const stateOf = (house: House, booking: Row): unknown =>
   house.get("bookings.booking", booking.id)["state"];
 
@@ -364,7 +364,7 @@ describe("a booking given up by mistake", () => {
     const booking = house.book([house.want(house.standard, 0, 2)]);
     deposit(house, booking);
     deposit(house, booking, "wire_transfer");
-    expect(balances(house)).toEqual({ cash: tl(1_000), bank: tl(1_000) });
+    expect(balances(house)).toMatchObject({ cash: tl(1_000), bank: tl(1_000) });
     const { papers } = house.call<{ papers: Row[] }>("bookings.cancelWithFee", {
       booking: booking.id,
       fee: tl(500),
@@ -372,7 +372,7 @@ describe("a booking given up by mistake", () => {
     });
     // 1,500 goes back: all the bank took last, the rest from the till.
     expect(papers).toHaveLength(2);
-    expect(balances(house)).toEqual({ cash: tl(500), bank: 0 });
+    expect(balances(house)).toMatchObject({ cash: tl(500), bank: 0 });
     expect(accountOf(house, booking).left).toBe(0);
     house.call("bookings.reopen", { booking: booking.id });
     expect(accountOf(house, booking).left).toBe(-tl(500));

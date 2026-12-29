@@ -10,7 +10,7 @@ import { useState } from "react";
 import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
 import type { Panel } from "./panel";
-import { RecordTable } from "./record-table";
+import { PICKED, RecordTable } from "./record-table";
 import type { CellsOf } from "./record-table";
 
 /** One tab of a list: the record it lists, by which filters, and how a row is drawn and opened. */
@@ -41,8 +41,6 @@ type TabOf<Row> = {
   readonly hint?: string;
   /** What stands under the tab of the record's `list.totals`, over every row and not the page's. */
   readonly totals?: (sums: Readonly<Record<string, number>>) => string;
-  /** What stands over the rows (what is in the till). */
-  readonly above?: ReactElement;
   /** What is done with several rows at once: rows are then ticked, and these stand over them. */
   readonly bulk?: readonly {
     readonly label: string;
@@ -182,7 +180,7 @@ const TabbedList = ({
   const chosen = rows.filter(({ id }) => picked.has(id));
   const { bulk } = current;
   const ticks: DataTableColumn<AnyRow> = {
-    key: "picked",
+    key: PICKED,
     title: "Seçim",
     isAlwaysVisible: true,
     label: (
@@ -232,7 +230,6 @@ const TabbedList = ({
       onClearFilter={() => setSearch("")}
       empty={current.empty}
     >
-      {current.above}
       {current.body === undefined ? (
         <RecordTable<AnyRow>
           key={current.id}

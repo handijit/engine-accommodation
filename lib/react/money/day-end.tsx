@@ -9,13 +9,13 @@ import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { CashSession } from "@handijitcom/domain-treasury";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
-import { DataTable, formatMoney } from "@handijitcom/ui";
+import { formatMoney } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
-import { readOnlyAs } from "../parts/record-table";
+import { OpenedTable, readOnlyAs } from "../parts/record-table";
 
 /** The till counted once, the difference explained, the day closed. */
 const DayEndWizard = (): ReactElement => {
@@ -87,7 +87,7 @@ const DayEndsPage = (): ReactElement => {
       empty={{ title: "Henüz kapanmış gün yok." }}
       testId="day-ends"
     >
-      <DataTable<CashSession>
+      <OpenedTable<CashSession>
         label="Geçmiş gün sonları"
         rows={closed}
         getRowKey={(row) => row.id}

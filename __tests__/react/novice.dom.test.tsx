@@ -111,7 +111,7 @@ describe("a hand that is new to the program", { timeout: 60_000 }, () => {
     pick(dialog, "Geri verdim");
     fireEvent.click(submit);
     await waitFor(() => expect(stateOf(house, booking)).toBe("cancelled"));
-    expect(house.call("billing.balances")).toMatchObject({ cash: 0 });
+    expect(house.call("dashboard.bar")).toMatchObject({ cash: 0 });
     // Pressed by mistake: it comes back from the same menu.
     fireEvent.click(await screen.findByRole("button", { name: /Diğer/ }));
     fireEvent.click(
@@ -144,7 +144,7 @@ describe("a hand that is new to the program", { timeout: 60_000 }, () => {
     expect(stateOf(house, booking)).toBe("confirmed");
     fireEvent.click(yes);
     await waitFor(() => expect(stateOf(house, booking)).toBe("cancelled"));
-    expect(house.call("billing.balances")).toMatchObject({ cash: -tl(500) });
+    expect(house.call("dashboard.bar")).toMatchObject({ cash: -tl(500) });
   });
 
   it("splits what is paid at the desk and writes the rest as a debt", async () => {

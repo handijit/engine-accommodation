@@ -119,7 +119,9 @@ describe("the tables", { timeout: 120_000 }, () => {
       ),
     ];
     const open: string[] = [];
+    const unlinked: string[] = [];
     let drawn = 0;
+    let linked = 0;
     for (const route of routes) {
       show(house, route);
       await vi
@@ -135,12 +137,21 @@ describe("the tables", { timeout: 120_000 }, () => {
         await Promise.resolve();
       });
       drawn += document.querySelectorAll("tbody tr").length;
+      // A row that opens something says so: its name, day or number is a link. Of an account's
+      // lines only the money opens.
+      for (const row of document.querySelectorAll("tbody tr[tabindex]")) {
+        if (row.querySelector("[data-ui-record-link]") !== null) linked += 1;
+        else if (row.closest('[data-testid="account-lines"]') === null)
+          unlinked.push(`${JSON.stringify(route)}: ${row.textContent}`);
+      }
       open.push(
         ...undeclaredCells().map((each) => `${JSON.stringify(route)}: ${each}`)
       );
       cleanup();
     }
     expect(open).toEqual([]);
+    expect(unlinked).toEqual([]);
+    expect(linked).toBeGreaterThan(100);
     expect(drawn).toBeGreaterThan(150);
   });
 

@@ -148,7 +148,7 @@ const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
     key: "party",
     label: "Kim",
     isAlwaysVisible: true,
-    // The first column opens the row's own receipt; who paid is opened from there.
+    // It opens the row's own receipt; who paid is opened from there.
     render: (row) => row.party_name ?? "–",
   },
   {
@@ -208,22 +208,6 @@ const useInvoiceColumns = (): DataTableColumn<InvoiceRow>[] => {
 };
 
 type Dialog = "book" | "collect" | "pay";
-
-/** Kasada ve bankada ne var. */
-const Balances = ({ round }: { readonly round: number }): ReactElement => {
-  const { call } = useEngine();
-  const load = useLoad(
-    () => call<{ cash: number; bank: number }>("billing.balances"),
-    [round]
-  );
-  return (
-    <p data-testid="till-balances">
-      {load.data === null
-        ? ""
-        : `Kasada ${moneyText(load.data.cash) ?? ""} · Bankada ${moneyText(load.data.bank) ?? ""}`}
-    </p>
-  );
-};
 
 /** Hesaplar ve kasa: who owes what, the invoices, the money that moved and the day end. */
 const AccountsPage = ({
@@ -354,7 +338,6 @@ const AccountsPage = ({
             columns: PAYMENT_COLUMNS,
             onOpen: (row) => setMovement(row.id),
             hint: "Satıra tıklayınca makbuzu açılır; yanlışsa oradan geri alınır",
-            above: <Balances round={round} />,
             empty: {
               title: "Kasada henüz hareket yok.",
               description: "Tahsilat, ödeme ve giderlerin hepsi burada durur.",

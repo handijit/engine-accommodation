@@ -21,6 +21,7 @@ import {
 import {
   Alert,
   DataTable,
+  RecordLink,
   StatusBadge,
   TableCheckbox,
   toast,
@@ -420,6 +421,26 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   );
 };
 
+/** What a line says; the money's opens the payment. */
+const LineName = ({
+  line,
+  onPayment,
+}: {
+  readonly line: AccountLine;
+  readonly onPayment: (movement: string) => void;
+}): ReactElement => {
+  const text =
+    line.qty === 10_000
+      ? line.description
+      : `${line.description} × ${(line.qty / 10_000).toLocaleString("tr")}`;
+  const { about, source_id: movement } = line;
+  return about === "money" && movement !== null ? (
+    <RecordLink onOpen={() => onPayment(movement)}>{text}</RecordLink>
+  ) : (
+    <>{text}</>
+  );
+};
+
 /** The account's lines by their days; those that moved or were taken back stay, said so. */
 const LinesCard = ({
   lines,
@@ -524,9 +545,12 @@ const LinesCard = ({
             isAlwaysVisible: true,
             render: (line) => (
               <>
-                {line.qty === 10_000
-                  ? line.description
-                  : `${line.description} × ${(line.qty / 10_000).toLocaleString("tr")}`}
+                <LineName
+                  line={line}
+                  onPayment={(movement) =>
+                    onDialog({ kind: "payment", movement })
+                  }
+                />
                 {line.about === "extra" &&
                   todayIso(new Date(line.created_at)) !==
                     line.business_date && (
