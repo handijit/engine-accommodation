@@ -143,13 +143,16 @@ const accountColumns = (isClosed: boolean): DataTableColumn<Account>[] =>
     { key: "code", label: "Hesap no", render: (row) => row.code },
   ]);
 
+const kindOf = ({ movement_kind }: PaymentRow): string =>
+  labelIn(MOVEMENT_KINDS, movement_kind) ?? "–";
+
 const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
   {
     key: "party",
     label: "Kim",
     isAlwaysVisible: true,
-    // It opens the row's own receipt; who paid is opened from there.
-    render: (row) => row.party_name ?? "–",
+    // It opens the row's own receipt, who paid is opened from there; money of nobody goes by its kind.
+    render: (row) => row.party_name ?? kindOf(row),
   },
   {
     key: "description",
@@ -175,7 +178,7 @@ const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
       row.is_taken_back ? (
         <StatusBadge tone="neutral">Geri alındı</StatusBadge>
       ) : (
-        (labelIn(MOVEMENT_KINDS, row.movement_kind) ?? "–")
+        kindOf(row)
       ),
   },
   {
@@ -184,7 +187,7 @@ const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
     isAlwaysVisible: true,
     render: (row) => formatDay(row.date),
   },
-  { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
+  { key: "number", label: "Makbuz no", render: (row) => row.number || "–" },
 ]);
 
 /** The invoices' columns: the package's, the name opening the card. */

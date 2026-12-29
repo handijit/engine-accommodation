@@ -140,7 +140,8 @@ describe("the tables", { timeout: 120_000 }, () => {
       // A row that opens something says so: its name, day or number is a link. Of an account's
       // lines only the money opens.
       for (const row of document.querySelectorAll("tbody tr[tabindex]")) {
-        if (row.querySelector("[data-ui-record-link]") !== null) linked += 1;
+        const link = row.querySelector("[data-ui-record-link]");
+        if (/\p{L}|\d/u.test(link?.textContent ?? "")) linked += 1;
         else if (row.closest('[data-testid="account-lines"]') === null)
           unlinked.push(`${JSON.stringify(route)}: ${row.textContent}`);
       }
