@@ -65,6 +65,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- The Excel file of a guest's account statement is named after the guest, as its PDF is.
 - A room is not given to a guest while another has not left it, at the check-in or by a move: the refusal says who is
   in. The same person let into a second room is warned of.
 - An extra put on an account without typing its price was charged a hundred times its card's price.

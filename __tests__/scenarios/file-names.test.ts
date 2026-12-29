@@ -97,6 +97,32 @@ it("names a guest's papers after the guest", () => {
   expect(fileOf(house, "invoice", invoice.id)[2]).toBe(given);
 });
 
+it("names an Excel file as the PDF of the same paper", () => {
+  const { folio, house } = stayed();
+  const { day } = house.today();
+  const name = house.list("folio.folio").rows[0]?.["party_name"];
+  expect(name).toBeTruthy();
+  for (const [params, detail] of [
+    [{}, day],
+    [{ from: "2026-01-01", to: "2026-01-31" }, "2026-01-01 2026-01-31"],
+  ] as const) {
+    const asked = {
+      output: "account-statement",
+      record: folio.guest,
+      params,
+    };
+    const { fileName, tables } = house.call<{
+      fileName: Printed["fileName"];
+      tables: unknown[];
+    }>("outputs.excel", asked);
+    expect(tables).not.toEqual([]);
+    expect(fileName).toEqual({ of: name, document: "Hesap dökümü", detail });
+    expect(fileName).toEqual(
+      print(house, "account-statement", folio.guest, params).fileName
+    );
+  }
+});
+
 it("names a day's list after its day", () => {
   const { house } = stayed();
   const { day } = house.today();

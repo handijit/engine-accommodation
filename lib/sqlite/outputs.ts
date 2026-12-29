@@ -422,7 +422,10 @@ const registerOutputs = (
       company,
       ...accountStatementData(statementOf(id, params)),
     }),
-    excel: (id, params) => accountStatementFile(statementOf(id, params)),
+    // The package's own name says no guest: without it the file is named as the PDF is.
+    excel: (id, params) => ({
+      tables: accountStatementFile(statementOf(id, params)).tables,
+    }),
   });
 
   // --- The booking and the stay --------------------------------------------------------------
