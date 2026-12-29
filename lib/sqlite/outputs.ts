@@ -54,7 +54,6 @@ import { formatPhone } from "@handijitcom/tr";
 import { breakfastOf } from "./breakfast";
 import type { Closing } from "./closing";
 import type { Bookings } from "./bookings";
-import { FOLIO } from "./folios";
 import type { Folios } from "./folios";
 import { LODGING_TAX_CODE, SALES_INVOICE } from "./invoicing";
 import { money, shownDay } from "./money";
@@ -174,10 +173,10 @@ const registerOutputs = (
   const receiptOf = (movement: string, company: Company) => {
     const receipt = treasury.receiptData(movement as never);
     const { partyAccountId } = treasury.getMovement(movement as never);
-    const phone =
-      partyAccountId === null
-        ? null
-        : world.record(GUEST.id).get(partyAccountId)?.["phone"];
+    // Only what a person paid or was paid has a receipt.
+    const phone = world.record(GUEST.id).get(partyAccountId as string)?.[
+      "phone"
+    ];
     const accounts = (accountsOf.all(movement) as { folio: string }[]).map(
       ({ folio }) => folios.need(folio)
     );
@@ -241,11 +240,7 @@ const registerOutputs = (
     code: "cash-close",
     layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
     fileName: (_id, _params, printed) =>
-      fileOf(
-        nameOf("cash-close"),
-        printed["account"],
-        printed["closingDate"] ?? printed["openingDate"]
-      ),
+      fileOf(nameOf("cash-close"), printed["account"], printed["closingDate"]),
     data: (session, company) =>
       sessionPrintData(treasury.sessionSummary(session as never), { company }),
     frozen: (session) =>
@@ -259,13 +254,17 @@ const registerOutputs = (
       throw accommodationError("NOT_FOUND", "Fatura bulunamadı.");
     return document;
   };
+  /** The account an invoice, or its return, is of: every line of it was written there. */
+  const accountOf = (lines: CommercialDocument["lines"]): string => {
+    const [{ origin }] = lines as [CommercialDocument["lines"][number]];
+    return (origin as RecordRef).id;
+  };
   /** What was paid for an invoice and what is left of it: a paper says nothing of other debts. */
   const paidOf = ({ lines, totals, type }: CommercialDocument) => {
     if (type !== SALES_INVOICE) return { isPaidFor: false };
-    const [{ origin }] = lines as [CommercialDocument["lines"][number]];
     const left = Math.min(
       totals.payable,
-      Math.max(0, payments.leftOf(folios.need((origin as RecordRef).id)))
+      Math.max(0, payments.leftOf(folios.need(accountOf(lines))))
     );
     const paid = totals.payable - left;
     return { isPaidFor: paid > 0, paidFor: paid, leftOver: left };
@@ -296,13 +295,7 @@ const registerOutputs = (
       const printed = commercialDocumentPrintData(document, {
         company,
         texts: INVOICE_TEXTS,
-        ...stayOf(
-          document.lines
-            .slice(0, 1)
-            .flatMap(({ origin }) =>
-              origin?.type === FOLIO ? [origin.id as string] : []
-            )
-        ),
+        ...stayOf([accountOf(document.lines)]),
       });
       return {
         ...printed,

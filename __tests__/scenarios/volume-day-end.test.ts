@@ -34,6 +34,8 @@ it.runIf(process.env["VOLUME"] === "1").each([true, false])(
         guest: guest.id,
         amount: tl(100),
         method,
+        // What is taken over the debt is the guest's credit.
+        accept: ["over_debt"],
       });
     };
     const read = (): Till =>

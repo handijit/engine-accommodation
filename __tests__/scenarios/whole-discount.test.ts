@@ -295,6 +295,39 @@ describe("a discount of a whole booking", () => {
     );
     house.call("bookings.discount", ask);
     expect(amount()).toBe(before - tl(10));
+    // The agency's account is closed with its invoice: the guest's share is still discounted alone.
+    const stay = house.checkIn(
+      booking,
+      house.list("rooms.room").rows[0] as Row
+    );
+    house.days(2);
+    house.checkOut([stay]);
+    const folios = house.call<Account[]>("folio.ofBooking", {
+      booking: booking.id,
+    });
+    const agencys = folios.find((folio) => folio["guest"] === agency.id);
+    const guests = folios.find((folio) => folio["guest"] !== agency.id);
+    house.call("folio.close", { folio: agencys?.id });
+    house.call("folio.reopen", { folio: guests?.id });
+    house.call("bookings.discount", { ...ask, discount: { rate: 2_000 } });
+    expect(amount()).toBe(before - tl(20));
+    expect(
+      house.call<{ folio: Account }>("folio.detail", { folio: agencys?.id })
+        .folio.charged
+    ).toBe(agencys?.charged);
+  });
+
+  it("is not given to a stay that costs nothing", () => {
+    const { house, standard } = open();
+    const booking = house.book([
+      house.want(standard, 0, 1, { manual: { total: 0, reason: "Tanıdık" } }),
+    ]);
+    expect(
+      house.issue("bookings.discount", {
+        booking: booking.id,
+        discount: { rate: 1_000 },
+      }).message
+    ).toBe("Bu rezervasyonda iskonto yapılacak ücret yok.");
   });
 
   it("stands under the lines of the papers", () => {

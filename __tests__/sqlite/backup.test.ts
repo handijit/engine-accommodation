@@ -44,6 +44,8 @@ describe("a backup", () => {
     // The file as 1.0.0 left it: the schema's first step, and no day on the room.
     const db = new DatabaseSync(join(world.directory, "data", "data.sqlite"));
     db.exec(`ALTER TABLE accommodation_room DROP COLUMN off_sale_json;
+      ALTER TABLE accommodation_booking DROP COLUMN discount_rate;
+      ALTER TABLE accommodation_booking DROP COLUMN discount_amount;
       UPDATE accommodation_room SET updated_at = '2026-11-05T09:00:00.000Z';
       UPDATE accommodation_schema SET version = 1`);
     db.close();

@@ -15,17 +15,27 @@ const amountOf = (text: string): number =>
   ) / 100;
 
 /** The lines of an invoice as the customer reads them. */
-const linesOf = (html: string) =>
-  [
-    ...(
-      /<thead><tr><th>#<\/th>.*?<tbody>(.*?)<\/tbody>/su.exec(html)?.[1] ?? ""
-    ).matchAll(/<tr>(.*?)<\/tr>/gsu),
-  ].map(([, row = ""]) => {
+const linesOf = (html: string) => {
+  const [, head = "", body = ""] =
+    /<thead><tr>(<th>#<\/th>.*?)<\/tr><\/thead>\s*<tbody>(.*?)<\/tbody>/su.exec(
+      html
+    ) ?? [];
+  // The columns of the code and the discount are printed only when a line fills them.
+  const heads = [...head.matchAll(/<th[^>]*>(.*?)<\/th>/gsu)].map(
+    ([, title = ""]) => title
+  );
+  return [...body.matchAll(/<tr>(.*?)<\/tr>/gsu)].map(([, row = ""]) => {
     const cells = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gsu)].map(
       ([, cell = ""]) => cell
     );
-    const [, , name = "", quantity = "", price = "", off = "", amount = ""] =
-      cells;
+    const under = (title: string): string => cells[heads.indexOf(title)] ?? "";
+    const [name, quantity, price, off, amount] = [
+      under("Açıklama"),
+      under("Miktar"),
+      under("Birim fiyat"),
+      under("İskonto"),
+      under("Tutar"),
+    ];
     return {
       name,
       unit: quantity.replace(/^[\d.,]+\s*/u, ""),
@@ -39,6 +49,7 @@ const linesOf = (html: string) =>
       amount: amountOf(amount),
     };
   });
+};
 
 /** Quantity × unit price − discount is the line's amount, but for the rounding of the price. */
 const expectSums = (html: string): ReturnType<typeof linesOf> => {
