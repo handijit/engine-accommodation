@@ -1,4 +1,4 @@
-import { ListPage, WriteButton } from "@handijitcom/app-kit/react";
+import { ListPage, useTabState, WriteButton } from "@handijitcom/app-kit/react";
 import type { ListPageProps } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
@@ -87,7 +87,7 @@ const TabbedList = ({
   "actions" | "moreActions" | "primaryAction"
 >): ReactElement => {
   const { call } = useEngine();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const panel = [...first, ...panels].find(({ id }) => id === tab);
   const current = tabs.find(({ id }) => id === tab) ?? (tabs[0] as ListTab);

@@ -1,5 +1,10 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { CalendarBoard, Page, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  CalendarBoard,
+  Page,
+  useNavigation,
+  useTabState,
+} from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { BLOCK_KINDS } from "@handijitcom/engine-accommodation";
 import { Button, ChipGroup, UIVariant } from "@handijitcom/ui";
@@ -74,15 +79,20 @@ const CalendarPage = ({
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const today = todayIso();
-  const [date, setDate] = useState(today);
-  const [view, setView] = useState<View>("twoWeeks");
-  const [roomType, setType] = useState<string | null>(null);
-  const [isAsking, setAsking] = useState(isAsked);
+  const [date, setDate] = useTabState("date", today);
+  const [view, setView] = useTabState<View>("view", "twoWeeks");
+  const [roomType, setType] = useTabState<string | null>("type", null);
+  const [isAsking, setAsking] = useState(false);
   const [moved, setMoved] = useState<{
     readonly of: BookingDetail;
     readonly room: BookingRoom;
     readonly patch: Partial<RoomDraft>;
   } | null>(null);
+  const stopAsking = (): void => {
+    setAsking(false);
+    // Coming back to the tab later does not ask again, and F2 does.
+    if (isAsked) navigation.replace({ view: "calendar" });
+  };
   const house = useHouse();
   const span = spanOf(view, date);
   const types = useLoad(
@@ -258,7 +268,15 @@ const CalendarPage = ({
           onRetry={load.reload}
         />
       </Page>
-      {isAsking && <AskDialog onClose={() => setAsking(false)} onBook={book} />}
+      {(isAsking || isAsked) && (
+        <AskDialog
+          onClose={stopAsking}
+          onBook={(start) => {
+            stopAsking();
+            book(start);
+          }}
+        />
+      )}
       {moved !== null && (
         <ChangeRoomDialog
           {...moved}

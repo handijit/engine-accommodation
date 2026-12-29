@@ -6,6 +6,7 @@ import {
   PatternState,
   useNavigation,
   useReadOnly,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import {
   readAll,
@@ -417,7 +418,7 @@ const CloseDayForm = ({
 /** The days closed, each with its report to print again. */
 const ClosedDaysPage = (): ReactElement => {
   const { call, print } = useEngine();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const list = useLoad(
     () =>
       call<Page<ClosedDay>>("nightaudit.list", { limit: LIST_LIMIT, search }),

@@ -134,7 +134,7 @@ const GuestsPage = ({
 }): ReactElement => {
   const { term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const [isAdding, setAdding] = useState(isAsked);
+  const [isAdding, setAdding] = useState(false);
   const kind = tab === "company" || tab === "agency" ? tab : "guest";
   const add = {
     label: `Yeni ${kind === "guest" ? lower("guest") : (labelIn(GUEST_KINDS, kind) ?? "").toLocaleLowerCase("tr-TR")}`,
@@ -226,8 +226,15 @@ const GuestsPage = ({
         ]}
         testId="guests"
       />
-      {isAdding && (
-        <NewGuestDialog kind={kind} onClose={() => setAdding(false)} />
+      {(isAdding || isAsked) && (
+        <NewGuestDialog
+          kind={kind}
+          onClose={() => {
+            setAdding(false);
+            // Coming back to the tab later does not open the form again.
+            if (isAsked) navigation.replace({ view: "guests", tab });
+          }}
+        />
       )}
     </>
   );

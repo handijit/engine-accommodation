@@ -9,7 +9,7 @@ import type { Closing } from "./closing";
 import type { Housekeeping } from "./housekeeping";
 import { roomTitle } from "./modules/rooms";
 import { FOLIO_LEFT } from "./folios";
-import { money, shownDay } from "./money";
+import { shownDay } from "./money";
 import type { AccommodationWorld } from "./world";
 
 /** Something that waits on Bugün: a line with the booking it opens, or the account. */
@@ -34,6 +34,8 @@ type TodayItem = {
   readonly tone: "danger" | "warning";
   /** A reminder's own version: it is ticked off where it stands. */
   readonly version?: number;
+  /** The money it is about, kuruş. */
+  readonly amount?: number;
 };
 /** Bugün's figures, each the count of the list it opens. */
 type TodayFigures = {
@@ -122,7 +124,7 @@ const readToday = (
   const accounts = (
     group: "owing" | "refund" | "overdue",
     condition: string,
-    text: (left: number, due: string) => string,
+    text: (due: string) => string,
     ...params: string[]
   ): TodayItem[] =>
     counted(
@@ -145,7 +147,8 @@ const readToday = (
       id: `${group}:${id}`,
       record: id,
       title: `${name} · ${code}`,
-      text: text(left, due ?? ""),
+      text: text(due ?? ""),
+      amount: Math.abs(left),
       tone: group === "overdue" ? "danger" : "warning",
     }));
   /** The rooms of an open account's booking: whether one is in that state. */
@@ -240,20 +243,20 @@ const readToday = (
     ...accounts(
       "overdue",
       `t.status = 'closed' AND t.due_on < ?1 AND ${FOLIO_LEFT} > 0`,
-      (left, due) => `${money(left)} kaldı; ödeme tarihi ${shownDay(due)} idi.`,
+      (due) => `Ödeme tarihi ${shownDay(due)} idi.`,
       today
     ),
     ...accounts(
       "owing",
       `t.status = 'open' AND t.kind = 'guest' AND t.charged > t.paid AND (${hasRoom("r.status = 'in_house' AND r.departure_on <= ?1")}
           OR NOT ${hasRoom("r.status IN ('active','in_house')")})`,
-      (left) => `Çıkıyor ya da çıktı; ${money(left)} tahsil edilecek.`,
+      () => "Çıkıyor ya da çıktı; tahsil edilecek.",
       today
     ),
     ...accounts(
       "refund",
       `t.status = 'open' AND t.paid > t.charged AND NOT ${hasRoom("r.status IN ('active','in_house')")}`,
-      (left) => `Fazla ödemesi var; ${money(-left)} iade edilecek.`
+      () => "Fazla ödemesi var; iade edilecek."
     ),
     ...items(
       "overbooked",

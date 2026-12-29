@@ -15,6 +15,7 @@ import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import { formatNumber } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
+import { moneyText } from "../kit";
 import type { Page } from "../kit";
 import { finishReminder } from "../parts/reminders";
 import type { Route } from "../routes";
@@ -36,6 +37,7 @@ type Today = {
     readonly text: string;
     readonly tone: "danger" | "warning";
     readonly version?: number;
+    readonly amount?: number;
   }[];
   /** How many wait in all: `items` may hold fewer. */
   readonly waiting: number;
@@ -135,6 +137,9 @@ const TodayPage = (): ReactElement => {
         id: item.id,
         title: item.title,
         meta: item.text,
+        ...(item.amount === undefined
+          ? {}
+          : { amount: moneyText(item.amount) as string }),
         status: BADGES[item.tone],
         onOpen: () =>
           navigation.navigate(

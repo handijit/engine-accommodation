@@ -291,7 +291,7 @@ const ContractPage = ({
           onConfirm={async () => {
             await call("agency.contract:remove", { id, version: row.version });
             toast.success("Kontrat silindi.");
-            land({ view: "prices", tab: "contracts" });
+            land({ view: "prices", tab: "contracts" }, "replace");
           }}
         />
       )}

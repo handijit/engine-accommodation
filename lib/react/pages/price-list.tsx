@@ -165,9 +165,14 @@ const PriceForm = ({
   const { call } = useEngine();
   const today = todayIso();
   const shown = draft ?? current;
-  const [rows, setRows] = useState(() =>
-    gridOf(shown?.lines ?? [], types, boards, seasons)
-  );
+  // Only what is typed is kept here: a room type or a season added in another tab has its line too.
+  const [typed, setTyped] = useState<ReadonlyMap<string, Row>>(new Map());
+  const read = gridOf(shown?.lines ?? [], types, boards, seasons);
+  const readKeys = new Set(read.map(keyOf));
+  const rows = [
+    ...read.map((row) => typed.get(keyOf(row)) ?? row),
+    ...[...typed.values()].filter((row) => !readKeys.has(keyOf(row))),
+  ];
   const [from, setFrom] = useState(
     draft?.effectiveFrom ??
       (current === null
@@ -276,7 +281,7 @@ const PriceForm = ({
         toast.error("Genel fiyat listesi boş; önce Fiyatlar'dan yazın.");
         return;
       }
-      setRows(gridOf(own.current.lines, types, boards, seasons));
+      setTyped(new Map(own.current.lines.map((line) => [keyOf(line), line])));
       const opened = firstBoard(own.current.lines);
       setFirst(opened);
       setBoard(opened);
@@ -403,19 +408,16 @@ const PriceForm = ({
           ]}
           onChange={(changes) => {
             setDirty(true);
-            setRows((kept) =>
-              kept.map((line) =>
-                changes
-                  .filter(({ rowKey }) => rowKey === keyOf(line))
-                  .reduce<Row>(
-                    (next, { columnKey, value }) => ({
-                      ...next,
-                      [columnKey]: value,
-                    }),
-                    line
-                  )
-              )
-            );
+            setTyped((before) => {
+              const next = new Map(before);
+              for (const { columnKey, rowKey, value } of changes) {
+                const line =
+                  next.get(rowKey) ?? rows.find((row) => keyOf(row) === rowKey);
+                if (line !== undefined)
+                  next.set(rowKey, { ...line, [columnKey]: value });
+              }
+              return next;
+            });
           }}
           empty={{
             title: "Önce odaları yazın.",

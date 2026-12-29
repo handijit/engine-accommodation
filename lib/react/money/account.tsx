@@ -5,6 +5,7 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  useTabTitle,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
@@ -113,6 +114,7 @@ const AccountPage = ({ id }: { readonly id: string }): ReactElement => {
   }, [id, round]);
   const detail = load.data?.detail ?? null;
   const row = detail?.folio ?? null;
+  useTabTitle(row === null ? null : `${row.title} · ${row.code}`);
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();

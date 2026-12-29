@@ -278,7 +278,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                         version: invoice.version,
                       });
                       toast.success("Fatura taslağı silindi.");
-                      navigation.navigate({
+                      navigation.replace({
                         view: "account",
                         id: invoice.folio,
                       });

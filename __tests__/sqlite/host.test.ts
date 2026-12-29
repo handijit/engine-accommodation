@@ -75,7 +75,7 @@ describe("the migration chain", () => {
     db.exec(`INSERT INTO accommodation_booking
       (id, version, created_at, updated_at, code, code_key, status, contact_name, channel, booked_at,
        arrival_on, departure_on, room_count, total)
-      VALUES ('b1', 1, '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z', 'RZ-000001', 'rz-000001',
+      VALUES ('00000000-0000-4000-8000-000000000001', 1, '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z', 'RZ-000001', 'rz-000001',
        'confirmed', 'Ayşe Yılmaz', 'phone', '2026-12-01T09:00:00.000Z', '2026-12-22', '2026-12-24', 1, 600000)`);
     const read = () =>
       db.prepare("SELECT * FROM accommodation_booking").get() as object;

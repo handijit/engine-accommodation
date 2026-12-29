@@ -8,6 +8,7 @@ import {
   TableCard,
   useAccountStatus,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { StatementRow } from "@handijitcom/app-kit/react";
@@ -473,7 +474,7 @@ const GuestPage = ({
               "party.account:remove",
               { id, version: guest.version }
             );
-            land({ view: "guests" });
+            land({ view: "guests" }, "replace");
             toast.success(`${guest.name} silindi.`, {
               action: {
                 label: "Geri al",
@@ -513,7 +514,7 @@ const AccountTab = ({
   const { call, print, excel } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const [range, setRange] = useState<Period>();
+  const [range, setRange] = useTabState<Period | undefined>("range", undefined);
   const [opened, setOpened] = useState<Opened | null>(null);
   const days = {
     ...(range?.from ? { from: range.from } : {}),

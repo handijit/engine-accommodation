@@ -6,6 +6,7 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  useTabTitle,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
@@ -164,6 +165,7 @@ const BookingPage = ({
     []
   );
   const row = load.data?.booking ?? null;
+  useTabTitle(row === null ? null : `${row.contact_name} · ${row.code}`);
   const rooms = load.data?.rooms ?? [];
   const tax = load.data?.lodgingTax ?? 0;
   const today = todayIso();
@@ -522,7 +524,7 @@ const BookingPage = ({
               version: row.version,
             });
             toast.success("Rezervasyon silindi.");
-            land({ view: "bookings" });
+            land({ view: "bookings" }, "replace");
           }}
         />
       ) : dialog.kind === "leave" ? (

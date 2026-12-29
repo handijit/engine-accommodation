@@ -92,7 +92,7 @@ describe("one page", { timeout: 60_000 }, () => {
     write(/^Kapora/, "300000");
     press("Rezervasyonu kaydet");
     await screen.findAllByText(/fazlası misafirin alacağı olur/);
-    press("Düzelt");
+    fireEvent.click(await screen.findByRole("button", { name: "Düzelt" }));
     expect(house.list("bookings.booking").rows).toEqual([]);
     write(/^Kapora/, "500");
     await waitFor(() => expect(isHeld("Rezervasyonu kaydet")).toBe(false));
@@ -263,6 +263,8 @@ describe("one page", { timeout: 60_000 }, () => {
     });
     show(house, { view: "guest", id });
     fireEvent.click(await screen.findByRole("tab", { name: /^Hesap/ }));
+    fireEvent.click(await screen.findByRole("combobox", { name: "Dönem" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Tarih seç" }));
     await screen.findByLabelText("Başlangıç");
     expect(screen.queryByText("Önceki dönemden devreden")).toBeNull();
     fireEvent.change(screen.getByLabelText("Bitiş"), {

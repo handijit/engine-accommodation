@@ -43,12 +43,7 @@ const Screen = ({
     case "today":
       return <TodayPage />;
     case "calendar":
-      return (
-        <CalendarPage
-          key={String(route.isAsking ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <CalendarPage {...omit(route, "view")} />;
     case "bookings":
       return <BookingsPage {...omit(route, "view")} />;
     case "channel-import":
@@ -78,12 +73,7 @@ const Screen = ({
     case "closed-days":
       return <ClosedDaysPage />;
     case "guests":
-      return (
-        <GuestsPage
-          key={String(route.isAdding ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <GuestsPage {...omit(route, "view")} />;
     case "guest":
       return <GuestPage key={route.id} {...omit(route, "view")} />;
     case "rooms":

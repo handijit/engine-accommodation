@@ -3,6 +3,7 @@ import {
   ListPage,
   useNavigation,
   useReadOnly,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { CashSession } from "@handijitcom/domain-treasury";
@@ -10,7 +11,6 @@ import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import { DataTable, formatMoney } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
 import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
@@ -50,7 +50,7 @@ const DayEndWizard = (): ReactElement => {
 const DayEndsPage = (): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const list = useLoad(
     () =>
       call<Page<CashSession>>("treasury.session.list", {

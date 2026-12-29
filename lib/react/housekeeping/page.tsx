@@ -2,6 +2,7 @@ import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   KanbanBoard,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -81,7 +82,7 @@ const RoomBoard = ({
   readonly onOpen: (room: BoardRoom) => void;
   readonly onMove: (room: BoardRoom, state: RoomState) => void;
 }): ReactElement => {
-  const [staff, setStaff] = useState(EVERYBODY);
+  const [staff, setStaff] = useTabState("staff", EVERYBODY);
   const today = todayIso();
   const people = [
     ...new Map(

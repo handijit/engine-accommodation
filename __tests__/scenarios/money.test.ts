@@ -266,7 +266,11 @@ describe("a booking that is given up", () => {
     const folio = folioOf(house, near);
     expect(folio).toMatchObject({ charged: tl(3_000), left: -tl(1_000) });
     expect(house.today().items).toMatchObject([
-      { group: "refund", text: expect.stringContaining("1.000") as string },
+      {
+        group: "refund",
+        text: "Fazla ödemesi var; iade edilecek.",
+        amount: tl(1_000),
+      },
     ]);
     expect(house.refusal("folio.close", { folio: folio.id })).toBe("BLOCKED");
     house.call("billing.refund", {
@@ -305,11 +309,11 @@ describe("a booking that is given up", () => {
     });
     const folio = folioOf(house, booking);
     expect(folio.left).toBe(tl(3_000));
-    // A whole amount has its kuruş, as on every screen.
     expect(house.today().items.slice(1)).toMatchObject([
       {
         group: "owing",
-        text: "Çıkıyor ya da çıktı; 3.000,00 TL tahsil edilecek.",
+        text: "Çıkıyor ya da çıktı; tahsil edilecek.",
+        amount: tl(3_000),
       },
     ]);
     expect(house.issue("folio.close", { folio: folio.id }).message).toContain(

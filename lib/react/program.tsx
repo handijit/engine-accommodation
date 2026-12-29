@@ -23,6 +23,7 @@ import type { AccommodationProgramDefinition } from "@handijitcom/engine-accommo
 import { useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
+import { BAR } from "./bar";
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
@@ -196,6 +197,8 @@ const AccommodationProgram: FC<AccommodationProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      tabs
+      bar={BAR}
       shortcuts={shortcuts}
       isWriteRoute={isWriteRoute}
       search={

@@ -89,7 +89,10 @@ const PricesPage = ({
         <ContractDialog
           row={null}
           onClose={() => setAdding(false)}
-          onSaved={(id) => navigation.navigate({ view: "contract", id })}
+          onSaved={(id) => {
+            setAdding(false);
+            navigation.navigate({ view: "contract", id });
+          }}
         />
       )}
     </>
