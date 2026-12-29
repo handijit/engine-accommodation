@@ -122,6 +122,11 @@ it("closes the window of a new guest, and goes back to the list from one deleted
   expect(
     within(strip()).queryByRole("button", { name: /Mehmet Kaya/ })
   ).toBeNull();
+  // Its tab is closed: "Geri al" opens the page again, from whatever screen is on view.
+  fireEvent.click(screen.getByRole("link", { name: "Raporlar" }));
+  await screen.findByRole("heading", { name: "Raporlar" });
+  fireEvent.click(await screen.findByRole("button", { name: "Geri al" }));
+  await screen.findByRole("heading", { name: "Mehmet Kaya" });
 });
 
 it("asks for a free room every time F2 is pressed", async () => {

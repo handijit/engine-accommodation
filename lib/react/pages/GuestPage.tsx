@@ -8,6 +8,7 @@ import {
   TableCard,
   useAccountStatus,
   useNavigation,
+  useShellNavigate,
   useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
@@ -126,6 +127,7 @@ const GuestPage = ({
 }): ReactElement => {
   const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const openFromNotice = useShellNavigate<Route>();
   const land = useLanding();
   const house = useHouse();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -484,7 +486,7 @@ const GuestPage = ({
                       id,
                       version: gone.version,
                     });
-                    navigation.navigate({ view: "guest", id });
+                    openFromNotice({ view: "guest", id });
                   }),
               },
             });

@@ -2,6 +2,7 @@ import { FORM_FIELDS } from "@handijitcom/engine-accommodation";
 import {
   DuplicateNotice,
   useNavigation,
+  useShellNavigate,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -89,6 +90,7 @@ const NewGuestDialog = ({
 }): ReactElement => {
   const { call, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const openFromNotice = useShellNavigate<Route>();
   return (
     <ProgramRecordDialog
       renderField={knownGuest((id) => {
@@ -116,7 +118,7 @@ const NewGuestDialog = ({
                 action: {
                   label: "Kaydı aç",
                   onClick: () =>
-                    navigation.navigate({ view: "guest", id: first.id }),
+                    openFromNotice({ view: "guest", id: first.id }),
                 },
               });
           },

@@ -34,7 +34,8 @@ All notable changes to this package are documented here. The format follows
 - A price list has a line for a room type or a season added in another tab, beside what is typed in it.
 - A deleted guest's, booking's or contract's tab goes back to its list; a saved window closes before a page opens.
 - "Bugün" gives the money of a row in a column of its own.
-- Needs app-kit 8.34 and React 19.2.
+- A button of a notice ("Geri al", "Kaydı aç") opens its page also when the tab it came from is closed.
+- Needs app-kit 8.35, domain-commercial-document 2.32 and React 19.2.
 - Rezervasyonlar opens with its first tab, Kesin; a price list's first board is the one whose prices are shown.
 - The confirmation of a guest who pays and the statement of a stay say where to pay: the IBANs written in the company's
   settings. A saved PDF is named after the guest, the paper and its number or day.

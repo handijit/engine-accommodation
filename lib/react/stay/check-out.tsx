@@ -1,5 +1,5 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { useNavigation, WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useShellNavigate, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -60,7 +60,7 @@ const CheckOutDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const land = useLanding();
-  const navigation = useNavigation<Route>();
+  const openFromNotice = useShellNavigate<Route>();
   const say = usePaper();
   const save = useFormSave();
   const accept = useAccept();
@@ -174,7 +174,7 @@ const CheckOutDialog = ({
               action: {
                 label: "Faturayı aç",
                 onClick: () =>
-                  navigation.navigate({ view: "invoice", id: invoice.id }),
+                  openFromNotice({ view: "invoice", id: invoice.id }),
               },
             });
         });
