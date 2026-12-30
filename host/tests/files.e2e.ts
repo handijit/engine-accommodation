@@ -40,12 +40,12 @@ test("a booking's papers", async () => {
     .click();
   await look(page, "ek-ekle");
   await expect(
-    page.getByText("dekont", { exact: false }).first()
+    page.getByText("dekont", { exact: false }).filter({ visible: true }).first()
   ).toBeVisible();
   await menu(page, "Misafirler");
   await toFiles();
   await expect(
-    page.getByText("dekont", { exact: false }).first()
+    page.getByText("dekont", { exact: false }).filter({ visible: true }).first()
   ).toBeVisible();
   await look(page, "ek-dolu");
   await app.close();

@@ -89,7 +89,12 @@ test("the money of a day", async () => {
     await press(button(page, "Faturayı kes"));
     await expect(page.getByText("Fatura kesildi.")).toBeVisible();
     // The lodging tax stands among the amounts by its name.
-    await expect(page.getByText(/^Konaklama vergisi/i).first()).toBeVisible();
+    await expect(
+      page
+        .getByText(/^Konaklama vergisi/i)
+        .filter({ visible: true })
+        .first()
+    ).toBeVisible();
     await press(button(page, /^(Faturayı y|Y)azdır$/).first());
     within();
     await isPrintable(page);
@@ -150,10 +155,12 @@ test("the money of a day", async () => {
     await button(page, "Gün sonu").first().click();
     await page
       .getByLabel(/Sayılan tutar/)
+      .filter({ visible: true })
       .first()
       .fill("1000");
     await page
       .getByLabel(/Fark nedeni/)
+      .filter({ visible: true })
       .first()
       .fill("Bankaya yatırıldı");
     await button(page, "Kasayı kapat").click();

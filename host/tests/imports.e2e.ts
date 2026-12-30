@@ -114,7 +114,10 @@ test("a file of every kind is brought in and taken back, from CSV and Excel", as
         const seen =
           place?.price === undefined
             ? page.getByRole("cell", { name: file.seen }).first()
-            : page.getByText(place.price, { exact: true }).first();
+            : page
+                .getByText(place.price, { exact: true })
+                .filter({ visible: true })
+                .first();
         await expect(seen).toBeVisible();
         await look(page, `aktar-${file.channel}-${way}`);
         await button(page, "Geri al").first().click();

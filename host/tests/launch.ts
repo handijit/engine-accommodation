@@ -61,6 +61,8 @@ export const passFirstStart = async (
   // What the house is, then its name.
   await page.getByText("Otel", { exact: true }).click();
   await page.getByRole("button", { name: "İleri" }).click();
+  // After a wipe the program loads anew: until then its settings hold a field of the same name.
+  await page.getByRole("heading", { name: /kurulumu$/ }).waitFor();
   await page.getByRole("textbox", { name: /Firma adı/ }).fill(company);
   await page.getByRole("button", { name: "İleri" }).click();
   await page

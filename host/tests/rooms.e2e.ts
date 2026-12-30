@@ -27,7 +27,7 @@ test("the rooms of a day", async () => {
   await passFirstStart(page, { company: "Deniz Otel", isSample: true });
   const board = page.getByTestId("rooms-board");
   const card = (room: string): Locator =>
-    board.getByText(room, { exact: true }).first();
+    board.getByText(room, { exact: true }).filter({ visible: true }).first();
 
   await test.step("G8: the rooms are given out, a clean one is marked", async () => {
     await menu(page, "Kat hizmetleri");

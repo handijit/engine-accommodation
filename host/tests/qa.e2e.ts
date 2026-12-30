@@ -18,6 +18,7 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
+import { pressedOf } from "./buttons";
 import { menu as press, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
@@ -113,13 +114,16 @@ const REPORTS = [
   "Acenta satışları",
 ];
 
-/** Every screen of the engine, with its tabs and dialogs. */
+/**
+ * Every screen of the engine, with its tabs and dialogs. A menu item comes back on the tab it was
+ * left on: a page with tabs is opened on its first by name.
+ */
 const ROUTES = [
   { name: "Bugün", open: { menu: "Bugün" } },
   { name: "Doluluk takvimi", open: { menu: "Doluluk takvimi" } },
   {
     name: "Rezervasyonlar",
-    open: { menu: "Rezervasyonlar" },
+    open: on("Rezervasyonlar", /^Opsiyon/),
     tabs: [
       "Opsiyon",
       "Kesin",
@@ -163,7 +167,7 @@ const ROUTES = [
   },
   {
     name: "Konaklayanlar",
-    open: { menu: "Konaklayanlar" },
+    open: on("Konaklayanlar", /^Gelecekler/),
     tabs: [
       "Gelecekler",
       "İçeride",
@@ -181,7 +185,7 @@ const ROUTES = [
   },
   {
     name: "Hesaplar ve kasa",
-    open: { menu: "Hesaplar ve kasa" },
+    open: on("Hesaplar ve kasa", /^Açık hesaplar/),
     tabs: [
       "Açık hesaplar",
       "Kapalı",
@@ -219,7 +223,7 @@ const ROUTES = [
   },
   {
     name: "Kat hizmetleri",
-    open: { menu: "Kat hizmetleri" },
+    open: on("Kat hizmetleri", /^Odalar/),
     tabs: ["Odalar", "Kayıp eşya", "Kapananlar"],
     dialogs: [dialog("Bugünü dağıt")],
   },
@@ -234,7 +238,7 @@ const ROUTES = [
   },
   {
     name: "Personel",
-    open: { menu: "Personel" },
+    open: on("Personel", /^Çalışanlar/),
     tabs: ["Çalışanlar", "Ayrılanlar"],
     dialogs: [dialog("Yeni personel")],
   },
@@ -260,7 +264,7 @@ const ROUTES = [
   },
   {
     name: "Misafirler",
-    open: { menu: "Misafirler" },
+    open: on("Misafirler", /^Misafirler/),
     tabs: [
       "Misafirler",
       "Firmalar",
@@ -284,13 +288,13 @@ const ROUTES = [
   },
   {
     name: "Odalar",
-    open: { menu: "Odalar" },
+    open: on("Odalar", /^Odalar/),
     tabs: ["Odalar", "Oda tipleri", "Satış dışı"],
     dialogs: [dialog("Yeni oda")],
   },
   {
     name: "Fiyatlar",
-    open: { menu: "Fiyatlar" },
+    open: on("Fiyatlar", /^Fiyatlar/),
     tabs: ["Fiyatlar", "Acenta kontratları", "Ek hizmetler", "Kurallar"],
   },
   {
@@ -329,7 +333,11 @@ const ROUTES = [
     name: `Rapor: ${name}`,
     open: async (page: QaPage) => {
       await menu(asPage(page), "Raporlar");
-      await asPage(page).getByText(name, { exact: true }).first().click();
+      await asPage(page)
+        .getByText(name, { exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
     },
   })),
   ...[
@@ -371,7 +379,16 @@ const numbered = (
   Object.fromEntries(
     Array.from({ length: most }, (_, count) => [labelOf(count), screen])
   );
-const TARGETS: Readonly<Record<string, string>> = {
+/** Where a figure of the bar lands: on its list, whatever it reads that day. */
+const FIGURES: readonly (readonly [RegExp, string])[] = [
+  [/^Dolu oda [\d•−-]/u, "Konaklayanlar"],
+  [/^Bugün gelecek [\d•−-]/u, "Konaklayanlar"],
+  [/^Bugün çıkacak [\d•−-]/u, "Konaklayanlar"],
+  [/^Alacak [\d•−-]/u, "Misafirler"],
+  [/^Kasa [\d•−-]/u, "Hesaplar ve kasa"],
+  [/^Banka [\d•−-]/u, "Hesaplar ve kasa"],
+];
+const NAMED: Readonly<Record<string, string>> = {
   // A tile of Bugün lands on the list its number counts.
   ...Object.fromEntries(
     Object.entries({
@@ -396,6 +413,11 @@ const TARGETS: Readonly<Record<string, string>> = {
   "Örnek Kanal: listeyi al": "Kanal listesi al",
   "Gün sonu yap": "Gün sonu",
 };
+const TARGETS = new Proxy<Record<string, string>>(NAMED, {
+  get: (named, label) =>
+    named[String(label)] ??
+    FIGURES.find(([begins]) => begins.test(String(label)))?.[1],
+});
 
 test("QA gates", async () => {
   test.setTimeout(30 * 60_000);
@@ -429,8 +451,7 @@ const ALL = ROUTES.map((route) => {
     ? { ...route, open: (page: QaPage) => menu(asPage(page), open.menu) }
     : route;
 });
-for (let from = 0; from < ALL.length; from += GROUP) {
-  const group = ALL.slice(from, from + GROUP);
+for (const [at, { buttons, routes: group }] of pressedOf(ALL).entries()) {
   test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
     test.setTimeout(30 * 60_000);
     const { app, page } = await launchHost();
@@ -442,6 +463,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       terms,
       rules,
       routes: group,
+      buttons,
       targets: TARGETS,
       viewports: [{ width: 1280, height: 800 }],
       themes: ["light"],
@@ -450,7 +472,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       page,
       { ...qa, genericVerbs: [...qa.genericVerbs, LEAVE] },
       {
-        out: join(REPORTS_FOLDER, `buttons-${from / GROUP}`),
+        out: join(REPORTS_FOLDER, `buttons-${String(at)}`),
         checks: ["buttons"],
       }
     );
@@ -501,7 +523,11 @@ test("QA guided tours", async () => {
     // Every tour Yardım lists, run to its end: a step whose target is not found is a finding.
     tours: {
       open: (each) =>
-        asPage(each).getByText("Yardım", { exact: true }).first().click(),
+        asPage(each)
+          .getByText("Yardım", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .click(),
     },
   });
   const report = await runQa(page, qa, {
