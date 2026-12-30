@@ -262,7 +262,11 @@ const BookingPage = ({
                       : `${String(row.room_count)} oda`,
                   ].join(" · ")}
                   {" · "}
-                  <MoneyLine {...row} />
+                  <MoneyLine
+                    amount={row.amount}
+                    paid={row.paid}
+                    left={row.left}
+                  />
                 </>
               ),
             })}

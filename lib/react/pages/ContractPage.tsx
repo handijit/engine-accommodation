@@ -237,7 +237,9 @@ const ContractPage = ({
                 <ContractRules
                   // Saved terms are a form of their own again.
                   key={detail.contract.version}
-                  {...detail}
+                  contract={detail.contract}
+                  childRates={detail.childRates}
+                  earlyBooking={detail.earlyBooking}
                   onSaved={changed}
                 />
               ),
