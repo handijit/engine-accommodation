@@ -239,6 +239,8 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                 "billing.invoice.return",
                 { invoice: invoice.id }
               );
+              // Left open, the question would wait over this invoice for a second return.
+              onClose();
               navigation.navigate({ view: "invoice", id: draft });
             }}
           />

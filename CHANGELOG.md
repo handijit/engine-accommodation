@@ -65,6 +65,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A window no longer waits over its screen after another page was opened from it: the guest of a payment, the card that may
+  be the same person, the account of a guest who paid too much. A return asked for once is prepared once.
 - "Geri al" of a debt written by hand is of its last change only: the notice before it closes, and a debt changed since
   is left as it is, said so. One deleted opens from none of its rows and comes back under its own id.
 - The Excel file of a guest's account statement is named after the guest, as its PDF is.

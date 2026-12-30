@@ -55,6 +55,7 @@ const PaymentDialog = ({
     [movement]
   );
   const payment = load.data;
+  const openGuest = open("guest", payment?.guest);
   if (isReversing && payment !== null && payment.undo !== null)
     return (
       <ReverseMovementDialog
@@ -125,7 +126,14 @@ const PaymentDialog = ({
               {payment.partyName === null ? null : (
                 <Reference
                   text={payment.partyName}
-                  onOpen={open("guest", payment.guest)}
+                  onOpen={
+                    openGuest &&
+                    (() => {
+                      // The list under it stays in its tab: come back to, it has no window over it.
+                      onClose();
+                      openGuest();
+                    })
+                  }
                 />
               )}
             </Fact>

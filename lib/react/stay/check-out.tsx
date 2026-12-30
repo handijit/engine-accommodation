@@ -300,7 +300,11 @@ const CheckOutDialog = ({
                 type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.XSMALL}
-                onClick={() => land({ view: "account", id: id as string })}
+                onClick={() => {
+                  // The booking stays in its tab: come back to, it is asked again from the start.
+                  onClose();
+                  land({ view: "account", id: id as string });
+                }}
               >
                 Hesabı aç
               </Button>

@@ -234,7 +234,11 @@ const MergeDialog = ({
               label: row.name,
               ...(row.phone === null ? {} : { detail: formatPhone(row.phone) }),
             }))}
-            onOpen={(id) => navigation.navigate({ view: "guest", id })}
+            onOpen={(id) => {
+              // The card stays in its tab: come back to, it does not have the window over it.
+              onClose();
+              navigation.navigate({ view: "guest", id });
+            }}
             onUse={(id) => {
               const row = found.data?.find((each) => each.id === id);
               if (row !== undefined) setOther({ id, name: row.name });
