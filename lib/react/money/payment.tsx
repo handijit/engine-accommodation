@@ -119,7 +119,7 @@ const PaymentDialog = ({
         error={null}
       >
         {payment !== null && (
-          <Facts>
+          <Facts isOptional>
             <Fact label="Tutar">{formatMoney(payment.amount)}</Fact>
             <Fact label="Tarih">{formatDay(payment.date)}</Fact>
             <Fact label="Kim">

@@ -334,7 +334,7 @@ const BookingPage = ({
                     </Alert>
                   )}
                   <ContentCard title="Rezervasyon">
-                    <Facts>
+                    <Facts isOptional>
                       <Fact label="Giriş">{formatDay(row.arrival_on)}</Fact>
                       <Fact label="Çıkış">{formatDay(row.departure_on)}</Fact>
                       <Fact label="Oda tutarı (KDV dahil)">
@@ -402,7 +402,7 @@ const BookingPage = ({
                     )}
                   </ContentCard>
                   <ContentCard title={term("guest")}>
-                    <Facts>
+                    <Facts isOptional>
                       <Fact label="Ad soyad">
                         <Reference
                           text={row.contact_name}

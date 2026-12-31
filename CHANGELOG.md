@@ -27,6 +27,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- A record's summary leaves out what was never written instead of a row of "–"; the facts are app-kit's own list.
 - The first column of every row that opens a record, a window or a paper is a link; it is changed on the page it opens,
   not in the cell. The till's list no longer repeats the cash and bank figures of the bar.
 - The facts of a booking, a guest, an account, a contract and a payment stand close together and are read at once.
@@ -60,8 +61,9 @@ All notable changes to this package are documented here. The format follows
   still closes with nothing over.
 - An invoice given back says "İade edildi" in the list and asks for nothing more; one given back in part asks for the
   rest alone. VAT is written once, in the totals under an invoice.
-- Requires @handijitcom/domain-treasury ^3.19.0, @handijitcom/domain-commercial-document ^2.29.0,
-  @handijitcom/domain-party ^1.26.0 and @handijitcom/domain-employee ^1.9.0.
+- Requires @handijitcom/app-kit ^8.39.0, @handijitcom/electron ^2.10.0, @handijitcom/report ^1.10.0, @handijitcom/ui ^4.35.1.
+- Requires @handijitcom/domain-treasury ^3.21.1, @handijitcom/domain-commercial-document ^2.32.0,
+  @handijitcom/domain-party ^1.28.2 and @handijitcom/domain-employee ^1.11.0.
 
 ### Fixed
 

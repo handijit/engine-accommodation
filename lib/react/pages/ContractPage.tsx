@@ -183,7 +183,7 @@ const ContractPage = ({
                     </Alert>
                   )}
                   <ContentCard title="Kontrat">
-                    <Facts>
+                    <Facts isOptional>
                       <Fact label="Acenta">
                         <Reference
                           text={row.agency}

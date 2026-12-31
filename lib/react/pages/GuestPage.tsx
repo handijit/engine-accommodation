@@ -297,7 +297,7 @@ const GuestPage = ({
                       </WriteButton>
                     }
                   >
-                    <Facts>
+                    <Facts isOptional>
                       <Fact label="Telefon">
                         {guest.phone === null ? null : (
                           <PhoneWithMessage
