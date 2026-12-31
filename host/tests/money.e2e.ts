@@ -164,6 +164,10 @@ test("the money of a day", async () => {
       .first()
       .fill("Bankaya yatırıldı");
     await button(page, "Kasayı kapat").click();
+    // So large a gap is asked about once more.
+    const asked = page.getByRole("dialog", { name: "Kaydetmeden önce" });
+    await expect(asked).toContainText("kasada olması gerekenden");
+    await asked.getByRole("button", { name: "Evet, yine de" }).click();
     await button(page, "Geçmiş gün sonları")
       .or(page.getByRole("tab", { name: /^Kasa/ }))
       .first()

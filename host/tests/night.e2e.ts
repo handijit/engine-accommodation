@@ -44,10 +44,18 @@ test("the night of a hotel", async () => {
     await look(page, "giris-bu-gece");
     await night.getByRole("radio", { name: "Önceki gece" }).click();
     await look(page, "giris-onceki-gece");
+    // The screen left half written waits in its tab; closing the tab asks before it is dropped.
     await menu(page, "Bugün");
-    await button(dialog(page), "Sil ve çık").click({
-      timeout: 3_000,
-    });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const open = page.getByRole("navigation", { name: "Açık sekmeler" });
+    await open.getByRole("button", { name: /^Giriş yap(?!.*kapat$)/ }).click();
+    await expect(
+      night.getByRole("radio", { name: "Önceki gece" })
+    ).toBeChecked();
+    await open
+      .getByRole("button", { name: /^Giriş yap.* sekmesini kapat$/ })
+      .click();
+    await button(dialog(page), "Sil ve kapat").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
