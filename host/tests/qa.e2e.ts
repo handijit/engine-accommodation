@@ -28,7 +28,7 @@ const REPORTS_FOLDER = join(import.meta.dirname, "../qa-report");
 const ENGINE = engineOf(ROOT);
 
 /** Leaves a half-filled screen; it names no screen itself, as "Aç" does not. */
-const LEAVE = "Kaydetmeden devam et";
+const LEAVE = "Sil ve çık";
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;

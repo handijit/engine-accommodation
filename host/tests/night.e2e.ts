@@ -45,7 +45,7 @@ test("the night of a hotel", async () => {
     await night.getByRole("radio", { name: "Önceki gece" }).click();
     await look(page, "giris-onceki-gece");
     await menu(page, "Bugün");
-    await button(dialog(page), "Kaydetmeden devam et").click({
+    await button(dialog(page), "Sil ve çık").click({
       timeout: 3_000,
     });
     await expect(page.getByRole("dialog")).toHaveCount(0);
