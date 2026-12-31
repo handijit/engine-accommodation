@@ -80,6 +80,17 @@ const more = (name: string) => ({
     await asPage(page).getByRole("menuitem", { name, exact: true }).click();
   },
 });
+/** An account's closing: its next step is the page's own button, else it is in the menu. */
+const closing = {
+  name: "Kapat ve fatura",
+  open: async (page: QaPage) => {
+    const next = asPage(page)
+      .getByRole("button", { name: closing.name, exact: true })
+      .first();
+    if (await next.isVisible()) await next.click();
+    else await more(closing.name).open(page);
+  },
+};
 /** A page behind a list page's "Diğer işlemler". */
 const under = (item: string, name: string) => async (page: QaPage) => {
   await menu(asPage(page), item);
@@ -149,8 +160,9 @@ const ROUTES = [
   },
   {
     name: "Yeni rezervasyon",
+    // The button is the bookings' tabs'.
     open: async (page: QaPage) => {
-      await menu(asPage(page), "Rezervasyonlar");
+      await on("Rezervasyonlar", /^Opsiyon/)(page);
       await click(asPage(page), "Yeni rezervasyon");
     },
   },
@@ -207,7 +219,7 @@ const ROUTES = [
       more("Hesaba ekle"),
       more("İndirim yap"),
       more("Kim ödeyecek"),
-      more("Kapat ve fatura"),
+      closing,
       onRow("Düzelt"),
       onLine("Taşı"),
       onLine("Böl"),
