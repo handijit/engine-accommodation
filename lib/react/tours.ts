@@ -117,7 +117,8 @@ const TASKS: readonly (GuidedTour<Route> & {
         title: "Sıradaki adım",
         content:
           "Bu düğme rezervasyonun durumuna göre değişir: Kesinleştir, Giriş yap, Çıkış yap.",
-        route: { view: "bookings" },
+        // Named, for the page comes back on "Tümü" of the step before: one given up has no button.
+        route: { view: "bookings", tab: "confirmed" },
         open: listRow,
       },
     ],

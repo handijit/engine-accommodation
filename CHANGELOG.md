@@ -65,6 +65,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- The last step of the tour "Giriş yapın" shows its button: it opened the first booking of "Tümü", which may be one given up.
 - A window no longer waits over its screen after another page was opened from it: the guest of a payment, the card that may
   be the same person, the account of a guest who paid too much. A return asked for once is prepared once.
 - "Geri al" of a debt written by hand is of its last change only: the notice before it closes, and a debt changed since
