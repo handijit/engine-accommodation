@@ -148,7 +148,9 @@ const kindOf = ({ movement_kind }: PaymentRow): string =>
 
 const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
   {
+    // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
     key: "party",
+    isWrapped: true,
     label: "Kim",
     isAlwaysVisible: true,
     // It opens the row's own receipt, who paid is opened from there; money of nobody goes by its kind.
@@ -156,6 +158,7 @@ const PAYMENT_COLUMNS: DataTableColumn<PaymentRow>[] = readOnlyAs("final", [
   },
   {
     key: "description",
+    isWrapped: true,
     label: "Açıklama",
     render: (row) => row.description || "–",
   },
