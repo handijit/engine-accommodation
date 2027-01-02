@@ -1,7 +1,7 @@
 {
   "engine": {
     "name": "@handijitcom/engine-accommodation",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "program": {
     "menu": "719850a16b777e85",
