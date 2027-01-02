@@ -1,7 +1,7 @@
 // A reminder in the built host: the sample's own is ticked off on Bugün and taken back, one is
 // written in the table of a guest's card, changed in its cell and ticked off there.
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { button, menu, openRow } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
@@ -19,7 +19,10 @@ test("what the desk is to do", async () => {
   page.setDefaultTimeout(8_000);
   await passFirstStart(page, { company: "Deniz Otel", isSample: true });
   await menu(page, "Bugün");
-  const sample = page.getByText("Kapora dekontunu iste");
+  // Pages stay open in their tabs: only what is on the screen counts.
+  const shown = (text: string): Locator =>
+    page.getByText(text).filter({ visible: true });
+  const sample = shown("Kapora dekontunu iste");
   await expect(sample).toBeVisible();
   await look(page, "hatirlatma-bugun");
   await button(page, "Yapıldı").first().click();
@@ -46,10 +49,10 @@ test("what the desk is to do", async () => {
   await page.keyboard.press("Enter");
   await expect(button(page, /Pastayı sipariş et: Yapıldı/)).toBeVisible();
   await menu(page, "Bugün");
-  await expect(page.getByText("Pastayı sipariş et")).toBeVisible();
+  await expect(shown("Pastayı sipariş et")).toBeVisible();
   await menu(page, "Misafirler");
   await openRow(page, /Ayşe Yılmaz/);
   await button(page, /Pastayı sipariş et: Yapıldı/).click();
-  await expect(page.getByText("Bekleyen hatırlatma yok.")).toBeVisible();
+  await expect(shown("Bekleyen hatırlatma yok.")).toBeVisible();
   await app.close();
 });

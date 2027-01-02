@@ -70,7 +70,9 @@ test("the rooms of a day", async () => {
   });
 
   await test.step("the day's lists are printed", async () => {
+    // The page comes back with the tab it was left on.
     await menu(page, "Kat hizmetleri");
+    await tab(page, /^Odalar/);
     await button(page, "Temizlik listesini yazdır").click();
     await look(page, "kat-liste");
     await isPrintable(page);
