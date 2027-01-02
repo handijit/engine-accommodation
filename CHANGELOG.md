@@ -6,12 +6,7 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- A long name or description takes a second line in the till's payments, and a guest's account: the amounts beside it
-  no longer leave the window at 1280 pixels.
-
-## [1.1.0] - 2026-12-31
+## [1.1.0] - 2027-01-02
 
 ### Added
 
@@ -47,7 +42,7 @@ All notable changes to this package are documented here. The format follows
 - A deleted guest's, booking's or contract's tab goes back to its list; a saved window closes before a page opens.
 - "Bugün" gives the money of a row in a column of its own.
 - A button of a notice ("Geri al", "Kaydı aç") opens its page also when the tab it came from is closed.
-- Needs app-kit 8.35, domain-commercial-document 2.32 and React 19.2.
+- Needs app-kit 8.39.2, ui 4.36.2, domain-commercial-document 2.32 and React 19.2.
 - Rezervasyonlar opens with its first tab, Kesin; a price list's first board is the one whose prices are shown.
 - The confirmation of a guest who pays and the statement of a stay say where to pay: the IBANs written in the company's
   settings. A saved PDF is named after the guest, the paper and its number or day.
@@ -74,6 +69,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A long name or description takes a second line in the till's payments, and a guest's account: the amounts beside it
+  no longer leave the window at 1280 pixels.
+- A date typed while a suggested one arrives keeps its digits (ui 4.36.2).
 - The last step of the tour "Giriş yapın" shows its button: it opened the first booking of "Tümü", which may be one given up.
 - A window no longer waits over its screen after another page was opened from it: the guest of a payment, the card that may
   be the same person, the account of a guest who paid too much. A return asked for once is prepared once.
