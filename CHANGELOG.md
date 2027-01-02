@@ -31,7 +31,8 @@ All notable changes to this package are documented here. The format follows
 
 - A record's summary leaves out what was never written instead of a row of "–"; the facts are app-kit's own list.
 - The first column of every row that opens a record, a window or a paper is a link; it is changed on the page it opens,
-  not in the cell. The till's list no longer repeats the cash and bank figures of the bar.
+  not in the cell. A guest's bookings begin with their day. The till's list no longer repeats the cash and bank figures
+  of the bar.
 - The facts of a booking, a guest, an account, a contract and a payment stand close together and are read at once.
 - "Konaklayanlar" shows what is left and the buttons of a row whole in a small window.
 - The board of "Kat hizmetleri" reads the tasks of each room alone, not every open one for each room.

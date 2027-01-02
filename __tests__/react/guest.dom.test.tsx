@@ -183,6 +183,19 @@ describe("a guest and what they owe", { timeout: 60_000 }, () => {
     await screen.findByTestId("booking");
   });
 
+  it("opens a booking of the guest by its day, not by a room's number", async () => {
+    const house = smallHotel({ program: PROGRAM });
+    const guest = known(house);
+    house.book([house.want(house.standard, 1, 2)], { guest: guest.id });
+    show(house, { view: "guest", id: guest.id, tab: "bookings" });
+    const day = await screen.findByRole("button", {
+      name: on(1).split("-").reverse().join("."),
+    });
+    expect(day.closest("td")?.cellIndex).toBe(0);
+    fireEvent.click(day);
+    await screen.findByTestId("booking");
+  });
+
   it("discounts a booking on its page and in the list, and says why it cannot", async () => {
     const house = smallHotel({ program: PROGRAM });
     const booking = house.book([house.want(house.standard, 1, 2)]);

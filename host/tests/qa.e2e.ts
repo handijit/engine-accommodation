@@ -33,13 +33,16 @@ const LEAVE = "Sil ve çık";
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
 
-/** A menu item; a screen left with something entered on it asks first. */
-const menu = async (page: Page, item: string): Promise<void> => {
-  await press(page, item);
+/** A screen left with something entered on it asks first. */
+const answerLeaving = async (page: Page): Promise<void> => {
   // The question is drawn with the next frame.
   await page.waitForTimeout(50);
   const leave = page.getByRole("button", { name: LEAVE });
   if (await leave.isVisible()) await leave.click();
+};
+const menu = async (page: Page, item: string): Promise<void> => {
+  await press(page, item);
+  await answerLeaving(page);
 };
 
 const section = (name: string) => ({
@@ -52,8 +55,11 @@ const section = (name: string) => ({
 
 const click = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).first().click();
-const tab = (page: Page, name: RegExp) =>
-  page.getByRole("tab", { name }).first().click();
+/** A tab of a list; the rules of the one left ask as a screen does. */
+const tab = async (page: Page, name: RegExp): Promise<void> => {
+  await page.getByRole("tab", { name }).first().click();
+  await answerLeaving(page);
+};
 /** A menu item on one of its tabs. */
 const on =
   (item: string, name: RegExp) =>
@@ -425,9 +431,12 @@ const NAMED: Readonly<Record<string, string>> = {
   "Örnek Kanal: listeyi al": "Kanal listesi al",
   "Gün sonu yap": "Gün sonu",
 };
+/** A guest's booking is opened by its day. */
+const DAY = /^\d{2}\.\d{2}\.\d{4}$/u;
 const TARGETS = new Proxy<Record<string, string>>(NAMED, {
   get: (named, label) =>
     named[String(label)] ??
+    (DAY.test(String(label)) ? "Rezervasyonlar" : undefined) ??
     FIGURES.find(([begins]) => begins.test(String(label)))?.[1],
 });
 

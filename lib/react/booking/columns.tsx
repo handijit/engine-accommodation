@@ -22,9 +22,24 @@ const OPEN_STATES: readonly string[] = [
 const isBookingClosed = ({ contract, state }: Booking, key: string): boolean =>
   !OPEN_STATES.includes(state) || (key === "channel" && contract !== null);
 
+const ROOM: DataTableColumn<Booking> = {
+  key: "room_codes",
+  label: "Oda",
+  readOnly: "page",
+  render: (row) => row.room_codes ?? `${String(row.room_count)} oda, no yok`,
+};
+const ARRIVAL: DataTableColumn<Booking> = {
+  key: "arrival_on",
+  readOnly: "page",
+  label: "Giriş",
+  isAlwaysVisible: true,
+  render: (row) => formatDay(row.arrival_on),
+};
+
 /**
- * A booking's row wherever it is listed; on a guest's page without the name. Its days change on
- * its page, where each room has its own.
+ * A booking's row wherever it is listed. On a guest's page it has no name and begins with its day:
+ * the first column opens the booking, and a room's number there would promise the room. Its days
+ * change on its page, where each room has its own.
  */
 const bookingColumns = ({
   hasOption = false,
@@ -42,19 +57,7 @@ const bookingColumns = ({
           render: (row: Booking) => row.contact_name,
         },
       ]),
-  {
-    key: "room_codes",
-    label: "Oda",
-    readOnly: "page",
-    render: (row) => row.room_codes ?? `${String(row.room_count)} oda, no yok`,
-  },
-  {
-    key: "arrival_on",
-    readOnly: "page",
-    label: "Giriş",
-    isAlwaysVisible: true,
-    render: (row) => formatDay(row.arrival_on),
-  },
+  ...(isOfGuest ? [ARRIVAL, ROOM] : [ROOM, ARRIVAL]),
   {
     key: "departure_on",
     readOnly: "page",
