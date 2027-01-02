@@ -72,7 +72,8 @@ All notable changes to this package are documented here. The format follows
 
 - A long name or description takes a second line in the till's payments, and a guest's account: the amounts beside it
   no longer leave the window at 1280 pixels.
-- A date typed while a suggested one arrives keeps its digits (ui 4.36.2).
+- A date typed while a suggested one arrives keeps its digits (ui 4.36.3).
+- A stay keeps its nights while its arrival is typed: 31.10.2026 typed over 02.02.2027 made five nights of two.
 - The last step of the tour "Giriş yapın" shows its button: it opened the first booking of "Tümü", which may be one given up.
 - A window no longer waits over its screen after another page was opened from it: the guest of a payment, the card that may
   be the same person, the account of a guest who paid too much. A return asked for once is prepared once.

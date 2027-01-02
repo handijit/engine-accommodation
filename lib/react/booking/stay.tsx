@@ -1,4 +1,5 @@
 import { todayIso } from "@handijitcom/app-kit";
+import { useDayRange } from "@handijitcom/app-kit/react";
 import { nightCount } from "@handijitcom/engine-accommodation";
 import { FormGridItem } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -92,6 +93,12 @@ const StayFields = ({
   readonly onChange: (patch: Partial<StayDraft>) => void;
 }): ReactElement => {
   const nights = nightCount(stay);
+  // The stay keeps its length when only its beginning moves.
+  const days = useDayRange(
+    { start: stay.arrivalOn, end: stay.departureOn },
+    ({ start, end }) => onChange({ arrivalOn: start, departureOn: end }),
+    { keeps: "length" }
+  );
   // Said as it is typed: the rooms and the price can not be shown for such a stay.
   const wrong = { ...stayIssues(stay), ...errors };
   return (
@@ -101,15 +108,7 @@ const StayFields = ({
           label="Giriş"
           value={stay.arrivalOn}
           error={wrong["arrivalOn"]}
-          onChange={(day) => {
-            const arrivalOn = day ?? "";
-            // The stay keeps its length when only its beginning moves.
-            onChange(
-              arrivalOn !== "" && nights > 0
-                ? { arrivalOn, departureOn: plusDays(arrivalOn, nights) }
-                : { arrivalOn }
-            );
-          }}
+          onChange={(day) => days.setStart(day ?? "")}
         />
       </FormGridItem>
       <FormGridItem span={6}>
@@ -117,7 +116,7 @@ const StayFields = ({
           label={nights > 0 ? `Çıkış (${String(nights)} gece)` : "Çıkış"}
           value={stay.departureOn}
           error={wrong["departureOn"]}
-          onChange={(day) => onChange({ departureOn: day ?? "" })}
+          onChange={(day) => days.setEnd(day ?? "")}
         />
       </FormGridItem>
       <FormGridItem span={6}>
