@@ -43,7 +43,7 @@ All notable changes to this package are documented here. The format follows
 - A deleted guest's, booking's or contract's tab goes back to its list; a saved window closes before a page opens.
 - "Bugün" gives the money of a row in a column of its own.
 - A button of a notice ("Geri al", "Kaydı aç") opens its page also when the tab it came from is closed.
-- Needs app-kit 8.39.2, ui 4.36.2, domain-commercial-document 2.32 and React 19.2.
+- Needs app-kit 8.40.0, ui 4.36.3, domain-commercial-document 2.32 and React 19.2.
 - Rezervasyonlar opens with its first tab, Kesin; a price list's first board is the one whose prices are shown.
 - The confirmation of a guest who pays and the statement of a stay say where to pay: the IBANs written in the company's
   settings. A saved PDF is named after the guest, the paper and its number or day.
@@ -64,8 +64,8 @@ All notable changes to this package are documented here. The format follows
   still closes with nothing over.
 - An invoice given back says "İade edildi" in the list and asks for nothing more; one given back in part asks for the
   rest alone. VAT is written once, in the totals under an invoice.
-- Requires @handijitcom/app-kit ^8.39.0, @handijitcom/electron ^2.10.0, @handijitcom/report ^1.10.0, @handijitcom/ui ^4.35.1.
-- Requires @handijitcom/domain-treasury ^3.21.1, @handijitcom/domain-commercial-document ^2.32.0,
+- Requires @handijitcom/app-kit ^8.40.0, @handijitcom/electron ^2.10.0, @handijitcom/report ^1.10.0, @handijitcom/ui ^4.36.3.
+- Requires @handijitcom/domain-treasury ^3.21.2, @handijitcom/domain-commercial-document ^2.32.0,
   @handijitcom/domain-party ^1.28.2 and @handijitcom/domain-employee ^1.11.0.
 
 ### Fixed
